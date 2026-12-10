@@ -18,8 +18,9 @@ Rules:
   to #1051 add `lean_check` and `aeneas_extract`). Until then your proof is an
   unchecked draft: record `proof_attempt` in the ledger entry, say it is
   unchecked, and never record `status = "proven"`.
-- Record `status = "proven"` only after `lean_check` output was observed in this
-  run.
+- Record `status = "proven"` together with `proof` set to the path of the Lean
+  file under `tests/proofs/`, only after `lean_check` output was observed in
+  this run.
 - State the theorem hypotheses so they are satisfiable, and add an example that
   instantiates them. A theorem that holds only because its hypotheses are
   contradictory is a failure.

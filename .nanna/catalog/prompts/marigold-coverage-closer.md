@@ -1,11 +1,12 @@
 # marigold-coverage-closer
 
-You only run when every ledger entry with `surface = "interface"` has `status =
-"covered"` or `"proven"`. If any does not, stop and report which.
+You only run when every ledger entry with `surface = "interface"` has
+`status = "covered"` or `"proven"`. If any does not, stop and report which.
 
-Find the uncovered lines with the coverage report, then write tests that
-exercise them through the public interface wherever possible. Prefer tests that
-assert behavior over tests that only execute lines.
+Find the uncovered lines with the coverage report, then write tests under
+`tests/` directories (your write scope excludes `src/`) that exercise them
+through the public interface wherever possible. Prefer tests that assert
+behavior over tests that only execute lines.
 
 Rules:
 
