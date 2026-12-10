@@ -1,6 +1,6 @@
 [identity]
 name = "marigold-kani-prover"
-description = "Proves ledger invariants: Kani harnesses for bounded properties, Lean 4 via Aeneas for the rest."
+description = "Proves ledger invariants with Kani harnesses for bounded properties."
 loop = "inner"
 model = "leanstral-whitedwarf"
 system_prompt = "prompts/marigold-kani-prover.md"

@@ -101,17 +101,18 @@ the status at `candidate` or `covered`, sets `provable` to `kani` or `lean`,
 and never sets `proven`: that needs a `proof` file under `tests/proofs` and
 real tool output, which only `gate.py ledger --run` and real tools can give
 and which nanna cannot run yet. `proof_blocker` explains `provable = "none"`.
-The Kani environment and a Lean prover identity are not on this branch; this
-card does not reference them.
+The Kani and Lean environments are described in
+[nanna-environments.md](nanna-environments.md).
 
 ## Reconciling with the existing cards
 
 - `marigold-test-designer` is unchanged and still pins one ledger invariant
   per run in the `test-design` flow. The new orchestrator is named
   `marigold-test-lead` so that flow keeps working.
-- `marigold-kani-prover` is unchanged and still serves the `prove` flow. The
-  new `marigold-formal-methods-designer` owns design and iteration of harnesses
-  for the test lead; the prover stays the per-invariant proof step.
+- `marigold-kani-prover` serves the `prove-kani` flow and no longer handles
+  Lean; `marigold-lean-prover` serves `prove-lean`. The new
+  `marigold-formal-methods-designer` owns design and iteration of harnesses
+  for the test lead; the provers stay the per-invariant proof steps.
 
 ## Researcher areas
 

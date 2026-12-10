@@ -25,7 +25,7 @@ identity = "pr-shepherd"
 [[flow.judge]]
 kind = "diff"
 max_lines = 400
-forbid_paths = ["publish.sh", ".github/**", ".inchworm/**", "inchworm.toml", "deny.toml", "codecov.yml", ".cargo-husky/**", "flake.nix", "flake.lock", ".devcontainer/**", ".nanna/**"]
+forbid_paths = ["publish.sh", ".github/**", ".inchworm/**", "inchworm.toml", "deny.toml", "codecov.yml", ".cargo-husky/**", "flake.nix", "flake.lock", ".devcontainer/**", ".nanna/**", ".nanna/environments/**"]
 
 [[flow.judge]]
 kind = "nanna_clean"
@@ -62,7 +62,7 @@ identity = "pr-shepherd"
 [[flow.judge]]
 kind = "diff"
 max_lines = 600
-forbid_paths = ["publish.sh", ".github/**", ".inchworm/**", "inchworm.toml", "deny.toml", "codecov.yml", ".cargo-husky/**", "flake.nix", "flake.lock", ".devcontainer/**", ".nanna/**", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "marigold/src/**", "marigold-*/src/**", "marigold-*/benches/**", "**/build.rs", "scripts/**"]
+forbid_paths = ["publish.sh", ".github/**", ".inchworm/**", "inchworm.toml", "deny.toml", "codecov.yml", ".cargo-husky/**", "flake.nix", "flake.lock", ".devcontainer/**", ".nanna/**", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "marigold/src/**", "marigold-*/src/**", "marigold-*/benches/**", "**/build.rs", "scripts/**", ".nanna/environments/**"]
 
 [[flow.judge]]
 kind = "nanna_clean"
@@ -89,7 +89,7 @@ identity = "pr-shepherd"
 [[flow.judge]]
 kind = "diff"
 max_lines = 600
-forbid_paths = ["publish.sh", ".github/**", ".inchworm/**", "inchworm.toml", "deny.toml", "codecov.yml", ".cargo-husky/**", "flake.nix", "flake.lock", ".devcontainer/**", ".nanna/**", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "marigold/src/**", "marigold-*/src/**", "marigold-*/benches/**", "**/build.rs", "scripts/**"]
+forbid_paths = ["publish.sh", ".github/**", ".inchworm/**", "inchworm.toml", "deny.toml", "codecov.yml", ".cargo-husky/**", "flake.nix", "flake.lock", ".devcontainer/**", ".nanna/**", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "marigold/src/**", "marigold-*/src/**", "marigold-*/benches/**", "**/build.rs", "scripts/**", ".nanna/environments/**"]
 
 [[flow.judge]]
 kind = "nanna_clean"
@@ -99,8 +99,8 @@ mode = "draft_pr"
 blocking = "required"
 
 [[flow]]
-name = "prove"
-trigger = { kind = "label", label = "inchworm:prove" }
+name = "prove-kani"
+trigger = { kind = "label", label = "inchworm:prove-kani" }
 base = "main"
 max_attempts = 2
 retry_on = ["agent_failed", "judge_rejected"]
@@ -116,7 +116,34 @@ identity = "pr-shepherd"
 [[flow.judge]]
 kind = "diff"
 max_lines = 800
-forbid_paths = ["publish.sh", ".github/**", ".inchworm/**", "inchworm.toml", "deny.toml", "codecov.yml", ".cargo-husky/**", "flake.nix", "flake.lock", ".devcontainer/**", ".nanna/**", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "marigold/src/**", "marigold-*/src/**", "marigold-*/benches/**", "**/build.rs", "scripts/**"]
+forbid_paths = ["publish.sh", ".github/**", ".inchworm/**", "inchworm.toml", "deny.toml", "codecov.yml", ".cargo-husky/**", "flake.nix", "flake.lock", ".devcontainer/**", ".nanna/**", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "marigold/src/**", "marigold-*/src/**", "marigold-*/benches/**", "**/build.rs", "scripts/**", ".nanna/environments/**"]
+
+[[flow.judge]]
+kind = "nanna_clean"
+
+[flow.outcome]
+mode = "draft_pr"
+blocking = "required"
+
+[[flow]]
+name = "prove-lean"
+trigger = { kind = "label", label = "inchworm:prove-lean" }
+base = "main"
+max_attempts = 2
+retry_on = ["agent_failed", "judge_rejected"]
+
+[[flow.step]]
+name = "prove"
+identity = "marigold-lean-prover"
+
+[[flow.step]]
+name = "publish"
+identity = "pr-shepherd"
+
+[[flow.judge]]
+kind = "diff"
+max_lines = 800
+forbid_paths = ["publish.sh", ".github/**", ".inchworm/**", "inchworm.toml", "deny.toml", "codecov.yml", ".cargo-husky/**", "flake.nix", "flake.lock", ".devcontainer/**", ".nanna/**", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "marigold/src/**", "marigold-*/src/**", "marigold-*/benches/**", "**/build.rs", "scripts/**", ".nanna/environments/**"]
 
 [[flow.judge]]
 kind = "nanna_clean"
@@ -147,7 +174,7 @@ identity = "marigold-review-duplication"
 [[flow.judge]]
 kind = "diff"
 max_lines = 800
-forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "marigold/src/**", "marigold-*/src/**", "marigold-*/benches/**", "**/build.rs", "scripts/**"]
+forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "marigold/src/**", "marigold-*/src/**", "marigold-*/benches/**", "**/build.rs", "scripts/**", "flake.nix", "flake.lock", ".nanna/environments/**"]
 
 [[flow.judge]]
 kind = "nanna_clean"
@@ -178,7 +205,7 @@ identity = "marigold-review-alignment"
 [[flow.judge]]
 kind = "diff"
 max_lines = 800
-forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "marigold/src/**", "marigold-*/src/**", "marigold-*/benches/**", "**/build.rs", "scripts/**"]
+forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "marigold/src/**", "marigold-*/src/**", "marigold-*/benches/**", "**/build.rs", "scripts/**", "flake.nix", "flake.lock", ".nanna/environments/**"]
 
 [[flow.judge]]
 kind = "nanna_clean"
@@ -209,7 +236,7 @@ identity = "marigold-review-scope"
 [[flow.judge]]
 kind = "diff"
 max_lines = 800
-forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "marigold/src/**", "marigold-*/src/**", "marigold-*/benches/**", "**/build.rs", "scripts/**"]
+forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "marigold/src/**", "marigold-*/src/**", "marigold-*/benches/**", "**/build.rs", "scripts/**", "flake.nix", "flake.lock", ".nanna/environments/**"]
 
 [[flow.judge]]
 kind = "nanna_clean"
@@ -240,7 +267,7 @@ identity = "marigold-review-secondary-impact"
 [[flow.judge]]
 kind = "diff"
 max_lines = 600
-forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**"]
+forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "flake.nix", "flake.lock", ".nanna/environments/**"]
 
 [[flow.judge]]
 kind = "nanna_clean"
@@ -271,7 +298,7 @@ identity = "marigold-review-alignment"
 [[flow.judge]]
 kind = "diff"
 max_lines = 1000
-forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**"]
+forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "flake.nix", "flake.lock", ".nanna/environments/**"]
 
 [[flow.judge]]
 kind = "nanna_clean"
@@ -298,7 +325,7 @@ identity = "marigold-research-grammar"
 [[flow.judge]]
 kind = "diff"
 max_lines = 400
-forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**"]
+forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "flake.nix", "flake.lock", ".nanna/environments/**"]
 
 [[flow.judge]]
 kind = "nanna_clean"
@@ -325,7 +352,7 @@ identity = "marigold-research-runtime"
 [[flow.judge]]
 kind = "diff"
 max_lines = 400
-forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**"]
+forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "flake.nix", "flake.lock", ".nanna/environments/**"]
 
 [[flow.judge]]
 kind = "nanna_clean"
@@ -352,7 +379,7 @@ identity = "marigold-research-analyzer-lsp"
 [[flow.judge]]
 kind = "diff"
 max_lines = 400
-forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**"]
+forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "flake.nix", "flake.lock", ".nanna/environments/**"]
 
 [[flow.judge]]
 kind = "nanna_clean"
@@ -379,7 +406,7 @@ identity = "marigold-research-integrations"
 [[flow.judge]]
 kind = "diff"
 max_lines = 400
-forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**"]
+forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "flake.nix", "flake.lock", ".nanna/environments/**"]
 
 [[flow.judge]]
 kind = "nanna_clean"
@@ -406,7 +433,7 @@ identity = "marigold-research-docs"
 [[flow.judge]]
 kind = "diff"
 max_lines = 400
-forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**"]
+forbid_paths = [".github/**", ".inchworm/**", ".nanna/**", "inchworm.toml", "codecov.yml", "deny.toml", "publish.sh", "install.sh", "Cargo.toml", "**/Cargo.toml", "examples/**", "flake.nix", "flake.lock", ".nanna/environments/**"]
 
 [[flow.judge]]
 kind = "nanna_clean"

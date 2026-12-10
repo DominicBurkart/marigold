@@ -1,6 +1,6 @@
 # marigold test-design inchworm
 
-Four test-design identities, an invariant ledger, a manual gate, and three
+Five test-design identities, an invariant ledger, a manual gate, and four
 inchworm flows that find interface invariants without a pinning test, pin them
 with tests, then close coverage, and prove what can be proven. Everything is
 meant to run on local models. The root `inchworm.toml` also holds ten
@@ -20,17 +20,19 @@ Cards live in `.nanna/catalog/`.
 - `marigold-coverage-closer` (gemma4:e4b). Writes only test directories. Closes
   remaining coverage, only after the interface gate passes.
 - `marigold-kani-prover` (leanstral-whitedwarf). Writes only `tests/proofs/**`
-  and `tests/invariants.toml`. Kani harnesses (bounded) and Lean 4 via Aeneas
-  (unbounded).
+  and `tests/invariants.toml`. Kani harnesses (bounded).
+- `marigold-lean-prover` (leanstral-whitedwarf). Writes only
+  `tests/proofs/lean/**` and `tests/invariants.toml`. Lean 4 proofs over Aeneas
+  translations (unbounded); the only card mapped to the `lean` environment.
 
 ## Flows
 
 The root `inchworm.toml` holds the repository's `[offramp]`, `[auditor]` and
-`[merge]` tables, the existing `issue` flow, these three flows and the ten
-flows of the card family (fourteen flows in all).
+`[merge]` tables, the existing `issue` flow, these four flows and the ten
+flows of the card family (fifteen flows in all).
 `inchworm.toml` is listed in `.nanna/protected.toml`. The `inchworm` binary is
 not installed on the machine that edited this file, so the file is checked only
-as valid TOML; run `inchworm validate` before relying on it. Each of the three
+as valid TOML; run `inchworm validate` before relying on it. Each of the four
 flows below is label-triggered, ends with the same `publish` step
 (`pr-shepherd`) as the `issue` flow, and ends in a draft PR.
 
@@ -38,8 +40,18 @@ flows below is label-triggered, ends with the same `publish` step
   Can run once the pi broker (nanna-coder #962) lands.
 - `close-coverage`, label `inchworm:coverage`. Steps: close, publish. Cannot
   run: needs the coverage tool (nanna-coder #1049 to #1051).
-- `prove`, label `inchworm:prove`. Steps: prove, publish. Cannot run: needs the
-  kani and lean tools (nanna-coder #1049 to #1051).
+- `prove-kani`, label `inchworm:prove-kani`. Steps: prove, publish. Cannot run:
+  needs the kani tool (nanna-coder #1049 to #1051).
+- `prove-lean`, label `inchworm:prove-lean`. Steps: prove, publish. Cannot run:
+  needs the lean tools (nanna-coder #1049 to #1051).
+
+Until nanna-coder #1049 to #1051 land (`kani_verify`, `coverage_report`,
+`aeneas_extract`, `lean_check`), `prove-kani` and `prove-lean` produce
+unchecked draft proofs only: they record `proof_attempt` in the ledger and never
+`proven`. The images are
+Nix-defined (see [docs/nanna-environments.md](../../docs/nanna-environments.md)),
+and the `lean` image lacks the Aeneas Lean library, so generated Lean cannot
+compile yet.
 
 No flow can reach `pr_open` yet. The flows are configuration only until nanna
 creates the branch and the PR.
@@ -48,8 +60,8 @@ The coverage tool and the kani and lean tools are not available yet
 (nanna-coder #1049 to #1051), so the closer and prover identities list only the
 tools nanna has (`read_file`, `list_directory`, `search`, `git_status`,
 `git_diff`, `write_file`, `cargo_check`, `cargo_test`). Their prompts name the
-missing tools; until those exist, `close-coverage` and `prove` cannot do their
-job and must not be dispatched.
+missing tools; until those exist, `close-coverage`, `prove-kani` and
+`prove-lean` cannot do their job and must not be dispatched.
 
 ## Enforcement of "no production edits"
 
@@ -62,9 +74,9 @@ production code. Two layers enforce this:
 - Each flow's diff judge uses the `issue` flow's `forbid_paths` (CI, release
   scripts, `.nanna/**`, `.inchworm/**`, `inchworm.toml`, `deny.toml`,
   `codecov.yml`, `flake.nix`, `flake.lock`, `.devcontainer/**`,
-  `.cargo-husky/**`) plus `install.sh`, every `Cargo.toml`, `examples/**`,
-  `marigold/src/**`, `marigold-*/src/**`, `marigold-*/benches/**`,
-  `**/build.rs` and `scripts/**`.
+  `.nanna/environments/**`, `.cargo-husky/**`) plus `install.sh`, every
+  `Cargo.toml`, `examples/**`, `marigold/src/**`, `marigold-*/src/**`,
+  `marigold-*/benches/**`, `**/build.rs` and `scripts/**`.
 
 Residual risk: `forbid_paths` is a path blocklist and cannot express "only test
 code". Test code that lives inside `src/` files (`#[cfg(test)]` modules,
@@ -241,8 +253,8 @@ and Kani cannot translate it; each carries
 ## Schedule
 
 Inchworm has no time trigger yet (inchworm issue 13). Until it lands, apply
-`inchworm:test-design` weekly and `inchworm:prove` after invariants are
-covered.
+`inchworm:test-design` weekly and `inchworm:prove-kani` and
+`inchworm:prove-lean` after invariants are covered.
 
 ## Install
 
@@ -302,6 +314,7 @@ leading `<s>` from the Modelfile TEMPLATE.
   in containers yet, and no flow can reach `pr_open`.
 - The coverage tool and the kani and lean tools do not exist (nanna-coder #1049
   to #1051), and identities have no container image field (nanna-coder #1041,
-  #1012). The image must provide `cargo-kani`, `cargo-tarpaulin`, Lean 4 and
-  Aeneas. `close-coverage` and `prove` cannot run until these land.
+  #1012). The Nix images provide `cargo-kani`, `cargo-tarpaulin`, Lean 4 and
+  Aeneas. `close-coverage`, `prove-kani` and `prove-lean` cannot run until
+  these land.
 - `local only` is not enforced by nanna (nanna-coder #1048).
