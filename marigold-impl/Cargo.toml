@@ -41,7 +41,7 @@ pin-utils = "0.1.0"
 opentelemetry = { version = "=0.33.0", default-features = false, features = ["trace", "metrics"], optional = true }
 opentelemetry_sdk = { version = "=0.33.0", default-features = false, features = ["trace", "metrics"], optional = true }
 opentelemetry-otlp = { version = "=0.33.0", default-features = false, features = ["http-proto", "reqwest-blocking-client", "reqwest-rustls", "trace", "metrics"], optional = true }
-pin-project-lite = { version = "=0.2.17", optional = true }
+pin-project-lite = { version = "=0.2.19", optional = true }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["full"]}
