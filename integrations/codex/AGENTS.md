@@ -14,3 +14,20 @@ still says `ok: true`. Also read the information diagnostics:
 for a stream variable a Rust binding with a `get()` method. Ignore them only in
 that case; otherwise they usually mean a typo, so fix them. The result reports
 `error_count`, `warning_count` and `info_count`.
+
+Error codes:
+
+- `syntax-error`: the text does not match the grammar. While a file has one,
+  no other diagnostics are reported.
+- `redeclared-stream-variable`: a stream variable is declared more than once.
+  It is reported at each later declaration; rename that declaration.
+- `undefined-enum`, `undefined-type`, `bounds-violation`, `cyclic-bound` and
+  `bound-division-by-zero`: an unknown enum or an invalid bounded type.
+- `input-too-large`: the file is over 10 MiB and was not checked.
+- `invalid-program` and `codegen-error`: the program parses but cannot be
+  turned into code; the message says why.
+- `invalid-bound-operation`: reserved; nothing emits it today.
+
+`resolver-diagnostics-truncated` is information: more than 50 redeclaration or
+undefined-name diagnostics were found, and only the first 50 of that kind are
+reported. Fix those and check again.

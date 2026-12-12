@@ -64,19 +64,36 @@ on Claude Code 2.1.289). Whether a model that ends its turn immediately after
 the edit acts on them is UNVERIFIED. As a backstop, have the agent run
 `marigold check` before it finishes.
 
-Diagnostics have three severities. Errors mean the program is invalid. The
-only warning is `undefined-stream-variable` for a variable read before it is
-declared, which is almost always a real mistake. An undeclared stream variable
-(a Rust binding with a `get()` method can satisfy it), `undefined-fn` and
-`undefined-struct` are information, because Marigold fns and structs normally
-live in Rust code surrounding the program inside `m!()`; the message says the
-name may be a Rust item in scope and can be ignored in that case.
+Diagnostics have three severities.
+
+Errors mean the program is invalid:
+
+- `syntax-error`: the text does not match the grammar. While a file has one,
+  no other diagnostics are reported, including `redeclared-stream-variable`.
+- `redeclared-stream-variable`: a stream variable is declared more than once.
+  It is reported at each later declaration; fix it by renaming that
+  declaration.
+- `undefined-enum`, `undefined-type`, `bounds-violation`, `cyclic-bound` and
+  `bound-division-by-zero`: an unknown enum or an invalid bounded type.
+- `input-too-large`: the file is over 10 MiB and was not checked.
+- `invalid-program` and `codegen-error`: the program parses but cannot be
+  turned into code; the message says why.
+- `invalid-bound-operation`: reserved; nothing emits it today.
+
+The only warning is `undefined-stream-variable` for a variable read before it
+is declared, which is almost always a real mistake. An undeclared stream
+variable (`undefined-stream-variable` again; a Rust binding with a `get()`
+method can satisfy it), `undefined-fn` and `undefined-struct` are
+information, because Marigold fns and structs normally live in Rust code
+surrounding the program inside `m!()`; the message says the name may be a Rust
+item in scope and can be ignored in that case.
 `resolver-diagnostics-truncated` is also information: more than 50
-undefined-name diagnostics were found; only the first 50 are reported.
-Fix those and check again. `marigold check` exits 0 for warnings and
-information and 1 on any error, and, if the MCP server is registered,
-`marigold_check` returns `ok: true` with `error_count`, `warning_count` and
-`info_count`. The
+redeclaration or undefined-name diagnostics were found, and only the first 50
+of that kind are reported. Fix those and check again.
+
+`marigold check` exits 0 for warnings and information and 1 on any error, and,
+if the MCP server is registered, `marigold_check` returns `ok: true` when
+there are no errors, with `error_count`, `warning_count` and `info_count`. The
 Claude Code LSP client shows information diagnostics at information level; how
 Claude Code surfaces them to the model is UNVERIFIED. The plugin ships a
 `marigold` skill that tells Claude this.
