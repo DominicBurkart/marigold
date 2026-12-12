@@ -175,9 +175,10 @@ If you registered the MCP server, also run `claude mcp remove marigold`
 - Current documentation lists `restartOnCrash` and `shutdownTimeout` as valid
   optional fields. The claim that older versions skip a whole server when they
   are set is UNVERIFIED; the fields are omitted to stay safe.
-- The plugin version in `.claude-plugin/plugin.json` is not tied to the crate
-  version. Because `version` is set, installed users stay pinned to it until it
-  changes (per the plugin manifest reference). Bump it by hand in every
-  change that alters the plugin, then users run `claude plugin update`
+- The plugin version in `.claude-plugin/plugin.json` equals the
+  `marigold-lsp` crate version; a test in the `tests` crate fails when they
+  differ. Because `version` is set, installed users stay pinned to it until it
+  changes (per the plugin manifest reference), so a plugin change reaches them
+  with the next crate version, after they run `claude plugin update`
   (documented in the plugin CLI reference,
   <https://code.claude.com/docs/en/plugins/cli-reference>).
