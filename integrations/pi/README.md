@@ -15,7 +15,13 @@ Marigold language support for the [pi](https://pi.dev) coding agent.
 
 ## Diagnostic severities
 
-- `error`: fix it.
+- `error`: fix it. The codes are `syntax-error` (which hides all other
+  diagnostics until fixed), `redeclared-stream-variable` (a stream variable
+  declared more than once; reported at each later declaration; rename it),
+  `undefined-enum`, `undefined-type`, `bounds-violation`, `cyclic-bound`,
+  `bound-division-by-zero`, `input-too-large`, `invalid-program`,
+  `codegen-error` and `invalid-bound-operation` (reserved; nothing emits it
+  today).
 - `warning`: review and fix it; the only warning is
   `undefined-stream-variable` for a variable read before the line that
   declares it, such as `a = a`.
@@ -23,8 +29,8 @@ Marigold language support for the [pi](https://pi.dev) coding agent.
   declared, `undefined-fn` and `undefined-struct`; fix them unless the name
   is a Rust item in scope inside `m!()` (a stream variable may be a Rust
   binding with a `get()` method). `resolver-diagnostics-truncated`
-  reports that more than 50 undefined-name diagnostics were found for a
-  file and only the first 50 are reported.
+  reports that more than 50 redeclaration or undefined-name diagnostics were
+  found for a file and only the first 50 of that kind are reported.
 
 ## Navigation tools
 

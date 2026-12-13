@@ -60,7 +60,11 @@ the real symbol.
 ## Diagnostic codes
 
 - `syntax-error`: the text does not match the grammar; the location is
-  where parsing stopped.
+  where parsing stopped. While a file has one, no other diagnostics are
+  reported.
+- `redeclared-stream-variable` (error): a stream variable is declared more
+  than once. It is reported at each later declaration; rename that
+  declaration.
 - `undefined-enum`: `range(Name)` names an enum that is not declared in
   the program.
 - `bounds-violation`: an `int[min, max]` or `uint[min, max]` field has
@@ -72,8 +76,12 @@ the real symbol.
   when read before declared): a stream variable is read before the line
   that declares it, or by its own declaration, or is never declared; read
   only variables declared above.
+- `bound-division-by-zero`: a bound expression divides by zero.
 - `input-too-large`: the file is over the 10 MiB limit and was not
   checked.
+- `invalid-program` and `codegen-error`: the program parses but cannot be
+  turned into code; the message says why.
+- `invalid-bound-operation`: reserved; nothing emits it today.
 
 Warnings and information do not make a file invalid, but they usually
 point at a mistake.
@@ -94,9 +102,9 @@ Information:
   Rust item in scope inside `m!()`, in which case it can be ignored.
 - `undefined-struct`: `struct=T` names a struct that is not declared. Fix
   it unless the name is a Rust item in scope inside `m!()`.
-- `resolver-diagnostics-truncated`: more than 50 undefined-name
-  diagnostics were found; only the first 50 are reported. Fix the listed
-  ones and check again.
+- `resolver-diagnostics-truncated`: more than 50 redeclaration or
+  undefined-name diagnostics were found; only the first 50 of that kind are
+  reported. Fix the listed ones and check again.
 
 Do not treat a result with no errors as clean while warnings remain.
 
