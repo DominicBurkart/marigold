@@ -500,7 +500,7 @@ impl StructDeclarationNode {
                 for (field_name, field_type) in bounded_fields {
                     if let Some(bounds) = bounds_map.get(field_name) {
                         let upper_field = field_name.to_uppercase();
-                        let cardinality = (bounds.max - bounds.min + 1) as u128;
+                        let cardinality = bounds.max.abs_diff(bounds.min).saturating_add(1);
                         let field_type_str = field_type
                             .primitive_to_type_string_with_resolved_bounds(
                                 Some(bounds.min),

@@ -16,6 +16,29 @@ characters. Only `.marigold` files up to 10 MiB can be read.
 - `marigold_references`: every reference to the symbol at a position.
 - `marigold_complexity`: cardinality, time and space for each stream.
 
+## Diagnostic codes
+
+Errors (`ok` is false):
+
+- `syntax-error`: the text does not match the grammar. While a file has one,
+  no other diagnostics are reported.
+- `redeclared-stream-variable`: a stream variable is declared more than once.
+  It is reported at each later declaration; rename that declaration.
+- `undefined-enum`, `undefined-type`, `bounds-violation`, `cyclic-bound` and
+  `bound-division-by-zero`: an unknown enum or an invalid bounded type.
+- `input-too-large`: the file is over 10 MiB and was not checked.
+- `invalid-program` and `codegen-error`: the program parses but cannot be
+  turned into code; the message says why.
+- `invalid-bound-operation`: reserved; nothing emits it today.
+
+Warning: `undefined-stream-variable` for a variable read before it is
+declared.
+
+Information: `undefined-stream-variable` for a name that is not declared,
+`undefined-fn`, `undefined-struct`, and `resolver-diagnostics-truncated` (more
+than 50 redeclaration or undefined-name diagnostics; only the first 50 of that
+kind are reported).
+
 ## Prerequisites
 
 - The `marigold-lsp` binary on your `PATH`, built from a version that includes
