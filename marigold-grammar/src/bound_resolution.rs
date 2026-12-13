@@ -108,7 +108,7 @@ pub struct ResolvedBound {
 impl ResolvedBound {
     pub fn cardinality(&self) -> u128 {
         if self.max >= self.min {
-            (self.max - self.min + 1) as u128
+            self.max.abs_diff(self.min).saturating_add(1)
         } else {
             0
         }
@@ -257,7 +257,7 @@ impl<'a> BoundResolver<'a> {
                         if right_val == 0 {
                             Err(ResolutionError::DivisionByZero)
                         } else {
-                            Ok(left_val / right_val)
+                            Ok(left_val.saturating_div(right_val))
                         }
                     }
                 }
@@ -277,7 +277,7 @@ impl<'a> BoundResolver<'a> {
                 BoundOp::Len => Ok(len as i128),
                 BoundOp::Cardinality => Ok(len as i128),
                 BoundOp::Min => Ok(0),
-                BoundOp::Max => Ok((len - 1) as i128),
+                BoundOp::Max => Ok(len as i128 - 1),
             };
         }
 
@@ -290,7 +290,7 @@ impl<'a> BoundResolver<'a> {
                     BoundOp::Len | BoundOp::Cardinality => {
                         let min = self.resolve_expr(&field_info.min, visited, context)?;
                         let max = self.resolve_expr(&field_info.max, visited, context)?;
-                        Ok(max - min + 1)
+                        Ok(max.saturating_sub(min).saturating_add(1))
                     }
                 };
             }
@@ -334,6 +334,27 @@ mod tests {
             name: name.to_string(),
             fields: vec![(field.to_string(), field_type)],
         })
+    }
+
+    #[test]
+    fn extreme_bounds_do_not_overflow() {
+        let max = i128::MAX;
+        for source in [
+            "enum E {}\nstruct S { a: int[0, E.max()] }".to_string(),
+            format!("struct S {{ a: int[-{max} - 1, {max}] }}\nstruct T {{ b: int[0, a.len()] }}"),
+            format!("struct S {{ a: int[0, (-{max} - 1) / -1] }}"),
+        ] {
+            let _ = crate::marigold_check(&source);
+            let _ = crate::marigold_parse(&source);
+        }
+        let bound = ResolvedBound {
+            struct_name: "S".to_string(),
+            field_name: "a".to_string(),
+            min: i128::MIN,
+            max: i128::MAX,
+            is_signed: true,
+        };
+        assert_eq!(bound.cardinality(), u128::MAX);
     }
 
     #[test]
