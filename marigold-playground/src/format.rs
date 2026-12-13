@@ -67,21 +67,36 @@ pub(crate) fn parses_as_statements(code: &str) -> bool {
 }
 
 const MAX_PLAIN_DIGITS: usize = 15;
+const MAX_EXACTLY_FORMATTED_BITS: u64 = 4096;
+
+fn scientific(tenths: u64, exponent: usize) -> String {
+    let (tenths, exponent) = if tenths >= 100 {
+        (10, exponent + 1)
+    } else {
+        (tenths, exponent)
+    };
+    format!("~{}.{}e{exponent}", tenths / 10, tenths % 10)
+}
 
 pub(crate) fn cardinality(cardinality: &Cardinality) -> String {
     let Cardinality::Exact(n) = cardinality else {
         return cardinality.to_string();
     };
+    if n.bits() > MAX_EXACTLY_FORMATTED_BITS {
+        let words = n.iter_u64_digits();
+        let lower_words = words.len() - 2;
+        let top = words
+            .rev()
+            .take(2)
+            .fold(0.0, |top, word| top * 2f64.powi(64) + word as f64);
+        let log = top.log10() + (lower_words * 64) as f64 * 2f64.log10();
+        let tenths = (10f64.powf(log.fract()) * 10.0).round();
+        return scientific(tenths as u64, log as usize);
+    }
     let digits = n.to_string();
     if digits.len() <= MAX_PLAIN_DIGITS {
         return digits;
     }
-    let lead: u32 = digits[..3].parse().unwrap_or(0);
-    let mut mantissa = (lead + 5) / 10;
-    let mut exponent = digits.len() - 1;
-    if mantissa >= 100 {
-        mantissa = 10;
-        exponent += 1;
-    }
-    format!("~{}.{}e{exponent}", mantissa / 10, mantissa % 10)
+    let lead: u64 = digits[..3].parse().unwrap_or(0);
+    scientific((lead + 5) / 10, digits.len() - 1)
 }

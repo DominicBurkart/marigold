@@ -132,7 +132,18 @@ fn quoted_length(text: &str) -> usize {
             return i + 1;
         }
     }
-    text.find('\n').unwrap_or(text.len())
+    text.len()
+}
+
+fn prefixed_literal_length(text: &str) -> Option<usize> {
+    let body = text.strip_prefix(['b', 'c'])?;
+    if body.starts_with('"') {
+        Some(1 + quoted_length(body))
+    } else if body.starts_with('\'') {
+        char_literal_length(body).map(|length| 1 + length)
+    } else {
+        raw_string_length(body).map(|length| 1 + length)
+    }
 }
 
 fn raw_string_length(text: &str) -> Option<usize> {
@@ -179,7 +190,9 @@ pub(crate) fn lex(source: &str) -> Vec<Token> {
                 body.find("*/").map_or(rest.len(), |end| end + 4),
                 Some(TokenClass::Comment),
             )
-        } else if let Some(length) = raw_string_length(rest) {
+        } else if let Some(length) =
+            raw_string_length(rest).or_else(|| prefixed_literal_length(rest))
+        {
             (length, Some(TokenClass::String))
         } else if c == '"' {
             (quoted_length(rest), Some(TokenClass::String))

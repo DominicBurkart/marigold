@@ -339,14 +339,26 @@ mod tests {
     #[test]
     fn extreme_bounds_do_not_overflow() {
         let max = i128::MAX;
-        for source in [
-            "enum E {}\nstruct S { a: int[0, E.max()] }".to_string(),
-            format!("struct S {{ a: int[-{max} - 1, {max}] }}\nstruct T {{ b: int[0, a.len()] }}"),
-            format!("struct S {{ a: int[0, (-{max} - 1) / -1] }}"),
-        ] {
-            let _ = crate::marigold_check(&source);
-            let _ = crate::marigold_parse(&source);
-        }
+        let codes = |source: &str| -> Vec<&str> {
+            crate::marigold_check(source)
+                .iter()
+                .map(|d| d.code)
+                .collect()
+        };
+
+        let empty = "enum E {}\nstruct S { a: int[0, E.max()] }";
+        assert_eq!(codes(empty), ["bounds-violation"]);
+        assert!(crate::marigold_parse(empty).is_err());
+
+        let quotient = format!("struct S {{ a: int[0, (-{max} - 1) / -1] }}");
+        let rust = crate::marigold_parse(&quotient).unwrap();
+        assert!(rust.contains(&format!("A_MAX: u128 = {max};")), "{rust}");
+
+        let full =
+            format!("struct S {{ a: int[-{max} - 1, {max}] }}\nstruct T {{ b: int[0, a.len()] }}");
+        let rust = crate::marigold_parse(&full).unwrap();
+        assert!(rust.contains(&format!("B_MAX: u128 = {max};")), "{rust}");
+
         let bound = ResolvedBound {
             struct_name: "S".to_string(),
             field_name: "a".to_string(),

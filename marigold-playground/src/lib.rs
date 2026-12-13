@@ -11,10 +11,13 @@ use marigold_grammar::line_index::{ColumnUnit, LineIndex};
 use marigold_grammar::symbols::{SymbolIndex, SymbolKind};
 use serde::Serialize;
 
-pub use guard::{MAX_OPENERS, MAX_SOURCE_BYTES, MAX_UNITS};
+pub use guard::MAX_SOURCE_BYTES;
 pub use lex::{Token, TokenClass};
 
 const MAX_LABEL_CHARS: usize = 80;
+const TOO_COMPLEX: &str = "program is nested or chained too deeply for the playground";
+const INVALID_RUST: &str =
+    "the generated code is not valid Rust; check the function bodies and types";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -249,19 +252,31 @@ pub fn inspect(source: &str) -> Inspection {
         return oversize(source);
     }
     let mut tokens = lex::lex(source);
-    if guard::exceeds_structural_limits(source) {
-        let message = format!(
-            "program is too deeply nested or too long for the playground (limits: {MAX_OPENERS} \
-             opening brackets, {MAX_UNITS} words and symbols)"
-        );
-        return rejected(source, "too-complex", message, tokens);
+    if guard::exceeds_source_limits(source) {
+        return rejected(source, "too-complex", TOO_COMPLEX.to_string(), tokens);
     }
     let positions = Positions::new(source);
     let mut diagnostics = check(source, &positions);
     let mut rust = None;
     if diagnostics.iter().all(|d| d.severity != Severity::Error) {
         match marigold_grammar::marigold_parse(source) {
-            Ok(code) => rust = format::pretty(&code),
+            Ok(code) if guard::exceeds_rust_depth(&code) => diagnostics.push(positions.diagnostic(
+                Severity::Error,
+                "too-complex",
+                TOO_COMPLEX.to_string(),
+                whole(source),
+            )),
+            Ok(code) => {
+                rust = format::pretty(&code);
+                if rust.is_none() {
+                    diagnostics.push(positions.diagnostic(
+                        Severity::Error,
+                        "invalid-rust",
+                        INVALID_RUST.to_string(),
+                        invalid_rust_range(source),
+                    ));
+                }
+            }
             Err(e) => diagnostics.push(positions.diagnostic(
                 Severity::Error,
                 "codegen-error",
@@ -269,22 +284,11 @@ pub fn inspect(source: &str) -> Inspection {
                 whole(source),
             )),
         }
-        if rust.is_none() && diagnostics.iter().all(|d| d.severity != Severity::Error) {
-            diagnostics.push(
-                positions.diagnostic(
-                    Severity::Error,
-                    "invalid-rust",
-                    "the generated code is not valid Rust; check the function bodies and types"
-                        .to_string(),
-                    invalid_rust_range(source),
-                ),
-            );
-        }
     }
     let mut streams = Vec::new();
     let mut program = None;
     if rust.is_some() {
-        if guard::exceeds_analysis_limits(source, &tokens) {
+        if guard::exceeds_analysis_limits(source) {
             diagnostics.push(positions.diagnostic(
                 Severity::Warning,
                 "analysis-skipped",

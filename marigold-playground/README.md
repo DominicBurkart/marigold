@@ -49,10 +49,17 @@ sorted, do not overlap, and are one of `keyword`, `function`, `type`, `number`,
 | Condition | Diagnostic code |
 | --- | --- |
 | Source over 64 KiB (no tokens are returned) | `input-too-large` |
-| Over 256 of `(`, `[`, `{`, `<` or 4000 words and symbols | `too-complex` |
-| Very large combinatoric sizes (warning, no streams) | `analysis-skipped` |
+| Nesting or chains too deep, or a number over 1000 digits | `too-complex` |
+| Expensive combinatorics (warning, no streams) | `analysis-skipped` |
 
-If a call throws, discard the WebAssembly instance and load a new one.
+`src/guard.rs` holds the exact thresholds. Before the recursive parser runs, it
+counts brackets, `select_all` calls and runs of symbols in the source. Before the
+generated Rust is formatted, it bounds the depth of its token tree. The bounds
+keep the JavaScript engine's call stack, which is much smaller than the
+WebAssembly stack, within what a 250 KB stack allows under Node.
+
+A page should still run these calls in a worker with a timeout, and discard the
+WebAssembly instance if a call throws.
 
 ## Features of the generated Rust
 
@@ -76,4 +83,6 @@ cargo build --release --target wasm32-unknown-unknown -p marigold-playground
 wasm-bindgen --target web --out-dir target/marigold-playground-web \
   target/wasm32-unknown-unknown/release/marigold_playground.wasm
 node marigold-playground/smoke.mjs target/marigold-playground-web
+node --stack-size=500 --liftoff-only marigold-playground/smoke.mjs \
+  target/marigold-playground-web
 ```
