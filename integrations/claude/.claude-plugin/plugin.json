@@ -1,6 +1,6 @@
 {
   "name": "marigold-lsp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Marigold language server: diagnostics, hover, and go-to-definition for .marigold files",
   "author": { "name": "Marigold contributors" },
   "repository": "https://github.com/DominicBurkart/marigold",

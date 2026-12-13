@@ -15,6 +15,24 @@ After you edit a `.marigold` file, the language server reports diagnostics on
 your next turn. Fix every error, fix every warning, and read every information
 diagnostic before finishing.
 
+Error: the program is invalid.
+
+- `syntax-error`: the text does not match the grammar. While a file has one,
+  no other diagnostics are reported, so check again after fixing it.
+- `redeclared-stream-variable`: a stream variable is declared more than once.
+  It is reported at each later declaration; rename that declaration.
+- `undefined-enum`: `range(Name)` names an enum that is not declared.
+- `undefined-type`: a bound expression such as `Name.len()` refers to an
+  unknown enum or field.
+- `bounds-violation`: an `int[min, max]` or `uint[min, max]` field has
+  min > max, or a negative min for `uint`.
+- `cyclic-bound`: bound expressions refer to each other in a cycle.
+- `bound-division-by-zero`: a bound expression divides by zero.
+- `input-too-large`: the file is over 10 MiB and was not checked.
+- `invalid-program` and `codegen-error`: the program parses but cannot be
+  turned into code; the message says why.
+- `invalid-bound-operation`: reserved; nothing emits it today.
+
 Warning: does not make a file invalid, but is almost always a real mistake.
 
 - `undefined-stream-variable`: a stream variable is read before the line that
@@ -29,8 +47,9 @@ structs normally live in the Rust code around the program.
 - `undefined-fn`: a function named in `map`, `filter`, `fold` and the like is
   not declared with `fn` in this program.
 - `undefined-struct`: `struct=T` names a struct that is not declared.
-- `resolver-diagnostics-truncated`: more than 50 undefined-name diagnostics
-  were found; only the first 50 are reported. Fix those and check again.
+- `resolver-diagnostics-truncated`: more than 50 redeclaration or
+  undefined-name diagnostics were found; only the first 50 of that kind are
+  reported. Fix those and check again.
 
 Ignore these information diagnostics only when the name is a Rust item
 in scope inside `m!()`; otherwise fix it. `marigold check` exits 0 for
