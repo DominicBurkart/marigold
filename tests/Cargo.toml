@@ -16,7 +16,7 @@ otel-otlp = ["otel", "marigold/otel-otlp"]
 
 [dependencies.marigold]
 path = "../marigold"
-version = "=0.2.0"
+version = "=0.3.0"
 
 [dependencies.marigold-grammar]
 path = "../marigold-grammar"
