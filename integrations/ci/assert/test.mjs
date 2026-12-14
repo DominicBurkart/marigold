@@ -99,3 +99,30 @@ test("parseArgs validates scope", () => {
   assert.equal(parseArgs(["f", "--after", "1", "--contains", "a", "--scope", "tool-results"]).scope, "tool-results");
   assert.throws(() => parseArgs(["f", "--after", "1", "--contains", "a", "--scope", "x"]));
 });
+
+test("--result restricts the search to one tool result", () => {
+  const two = [
+    {
+      index: 2,
+      turn: 2,
+      request: {
+        messages: [
+          { role: "tool", content: "first nav" },
+          { role: "tool", content: "second hover" },
+        ],
+      },
+    },
+  ];
+  const base = { after: 1, scope: "tool-results" };
+  assert.equal(check(two, { ...base, result: 1, contains: "first" }).ok, true);
+  assert.equal(check(two, { ...base, result: 1, contains: "second" }).ok, false);
+  assert.equal(check(two, { ...base, result: 2, contains: "second", absent: "first" }).ok, true);
+  assert.equal(check(two, { ...base, result: 3, contains: "second" }).ok, false);
+});
+
+test("parseArgs validates --result", () => {
+  const argv = ["f", "--after", "1", "--contains", "a"];
+  assert.equal(parseArgs([...argv, "--scope", "tool-results", "--result", "2"]).result, 2);
+  assert.throws(() => parseArgs([...argv, "--result", "2"]));
+  assert.throws(() => parseArgs([...argv, "--scope", "tool-results", "--result", "0"]));
+});
