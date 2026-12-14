@@ -67,3 +67,13 @@ jobs:
     - run:           bash integrations/ci/${{ matrix.harness }}/run.sh
       env:
         MARIGOLD_LSP_BIN: ${{ runner.temp }}/bin/marigold-lsp
+    - if:            matrix.harness == 'opencode'
+      run:           bash integrations/ci/opencode/run.sh
+      env:
+        OPENCODE_MARIGOLD_MCP: 1
+        MARIGOLD_LSP_BIN: ${{ runner.temp }}/bin/marigold-lsp
+    - run:           bash integrations/ci/mutation/run.sh ${{ matrix.harness }}
+    - if:            matrix.harness == 'opencode'
+      run:           bash integrations/ci/mutation/run.sh opencode
+      env:
+        OPENCODE_MARIGOLD_MCP: 1

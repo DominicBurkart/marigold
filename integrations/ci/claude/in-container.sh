@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCENARIO=${1:?usage: in-container.sh broken|valid}
+SCENARIO=${1:?usage: in-container.sh broken|valid|nav|mcp-nav}
 CI_DIR=/repo/integrations/ci
 WORK=/work
 PROJECT=$WORK/project
@@ -15,6 +15,9 @@ MOCK_TURN_DELAY_MS=${MOCK_TURN_DELAY_MS:-3000}
 start_mock anthropic "$CI_DIR/scripts/$SCENARIO.json" "$LOG"
 
 cd "$PROJECT"
+if [ "$SCENARIO" = mcp-nav ]; then
+  claude mcp add marigold -- marigold-lsp mcp
+fi
 set +e
 timeout "${CLAUDE_TIMEOUT:-180}" env \
   ANTHROPIC_BASE_URL="http://127.0.0.1:$MOCK_PORT" \
@@ -25,7 +28,7 @@ timeout "${CLAUDE_TIMEOUT:-180}" env \
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
   claude -p "Create hello_world.marigold, then check it." \
     --plugin-dir /repo/integrations/claude \
-    --allowedTools "Edit,Write,Read" \
+    --allowedTools "Edit,Write,Read,LSP,mcp__marigold" \
     --output-format text \
     >"$WORK/claude-$SCENARIO.out" 2>"$WORK/claude-$SCENARIO.err"
 claude_rc=$?

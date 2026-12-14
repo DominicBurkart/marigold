@@ -5,7 +5,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../../.." && pwd)
 VERSION=${HARNESS_VERSION:-$(tr -d '[:space:]' <"$HERE/VERSION")}
 CF_HASH=$(sha256sum "$HERE/Containerfile" | cut -c1-8)
-IMAGE=localhost/marigold-ci-claude:$VERSION-$CF_HASH
+IMAGE=${HARNESS_IMAGE:-localhost/marigold-ci-claude:$VERSION-$CF_HASH}
 RUN_ID=$$
 FAILED=0
 CONTAINERS=()
@@ -57,10 +57,14 @@ run_scenario() {
 
 run_scenario broken
 run_scenario valid
+run_scenario nav
+run_scenario mcp-nav
 
 echo
 echo "=== summary (Claude Code $VERSION) ==="
 echo "${RESULT[broken]}  broken file: later request contains undefined-fn"
 echo "${RESULT[valid]}  valid file (control): undefined-fn absent"
+echo "${RESULT[nav]}  LSP tool: goToDefinition and hover (with complexity) return the declaration"
+echo "${RESULT[mcp-nav]}  MCP server: marigold_definition and marigold_complexity return the declaration"
 if [ "$FAILED" -eq 0 ]; then echo "PASS"; else echo "FAIL"; fi
 exit "$FAILED"

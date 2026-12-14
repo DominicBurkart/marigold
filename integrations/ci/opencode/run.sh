@@ -5,7 +5,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../../.." && pwd)
 VERSION=${HARNESS_VERSION:-$(tr -d '[:space:]' <"$HERE/VERSION")}
 CF_HASH=$(sha256sum "$HERE/Containerfile" | cut -c1-8)
-IMAGE=localhost/marigold-ci-opencode:$VERSION-$CF_HASH
+IMAGE=${HARNESS_IMAGE:-localhost/marigold-ci-opencode:$VERSION-$CF_HASH}
 RUN_ID=$$
 FAILED=0
 CONTAINERS=()
@@ -60,11 +60,13 @@ if [ "${OPENCODE_MARIGOLD_MCP:-0}" = 1 ]; then
   run_scenario mcp-info
   run_scenario mcp-warning
   run_scenario mcp-valid
+  run_scenario mcp-nav
   echo
   echo "=== summary (opencode $VERSION, marigold MCP server registered) ==="
   echo "${RESULT[mcp-info]}  information diagnostic reaches the model via the marigold_check MCP tool"
   echo "${RESULT[mcp-warning]}  warning diagnostic reaches the model via the marigold_check MCP tool"
   echo "${RESULT[mcp-valid]}  valid file (control): MCP result has no diagnostics"
+  echo "${RESULT[mcp-nav]}  marigold_definition and marigold_complexity return the declaration"
 else
   run_scenario error
   run_scenario info
@@ -73,6 +75,7 @@ else
   run_scenario valid
   run_scenario edit-error
   run_scenario edit-info
+  run_scenario nav
 
   echo
   echo "=== summary (opencode $VERSION) ==="
@@ -83,6 +86,7 @@ else
   echo "${RESULT[valid]}  valid file (control): no diagnostics"
   echo "${RESULT[edit-error]}  edit tool turns a valid file into an error-severity one: diagnostic shown"
   echo "${RESULT[edit-info]}  edit tool turns a valid file into an information-severity one: characterization (see README)"
+  echo "${RESULT[nav]}  experimental lsp tool: goToDefinition and hover (with complexity) return the declaration"
 fi
 if [ "$FAILED" -eq 0 ]; then echo "PASS"; else echo "FAIL"; fi
 exit "$FAILED"

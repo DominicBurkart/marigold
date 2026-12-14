@@ -1,0 +1,6 @@
+[
+  {"tool_call": {"name": "exec_command", "arguments": {"cmd": "printf 'y = range(0, 2)\\nx = range(0, 7)\\nx.return\\ny.return\\n' > {file}"}}},
+  {"tool_call": {"name": "marigold_definition", "namespace": "mcp__marigold", "arguments": {"path": "{file}", "line": 3, "column": 1}}},
+  {"tool_call": {"name": "marigold_complexity", "namespace": "mcp__marigold", "arguments": {"path": "{file}"}}},
+  {"text": "Wrote hello_world.marigold and navigated it."}
+]

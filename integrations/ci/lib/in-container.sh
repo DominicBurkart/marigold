@@ -27,8 +27,17 @@ stop_mock() {
   [ -n "${MOCK_PID:-}" ] && kill "$MOCK_PID" 2>/dev/null || true
 }
 
+NAV_MCP_DEFINITION='"definition":{"column":1,"end_column":2,"end_line":2,"line":2},"found":true'
+NAV_MCP_COMPLEXITY='"cardinality":"7","collects_input":false,"column":1,"description":"x = input"'
+
+nav_assert() {
+  node "$CI_DIR/assert/assert-diagnostic.mjs" "$1" --after 3 \
+    --scope tool-results --result "$2" --contains "$3"
+}
+
 run_assertions() {
   local log=$1 scenario=$2
+  local rc=0
   case "$scenario" in
     broken)
       node "$CI_DIR/assert/assert-diagnostic.mjs" "$log" --after 1 \
@@ -37,6 +46,17 @@ run_assertions() {
     valid)
       node "$CI_DIR/assert/assert-diagnostic.mjs" "$log" --after 1 \
         --contains hello_world.marigold --absent undefined-fn
+      ;;
+    nav)
+      nav_assert "$log" 2 "Defined in hello_world.marigold:2:1" || rc=1
+      nav_assert "$log" 3 "x = range(0, 7)" || rc=1
+      nav_assert "$log" 3 "cardinality: 7 · time: O(1) per whole stream" || rc=1
+      return "$rc"
+      ;;
+    mcp-nav)
+      nav_assert "$log" 2 "$NAV_MCP_DEFINITION" || rc=1
+      nav_assert "$log" 3 "$NAV_MCP_COMPLEXITY" || rc=1
+      return "$rc"
       ;;
     *)
       echo "unknown scenario $scenario" >&2
