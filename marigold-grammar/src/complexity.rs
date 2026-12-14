@@ -537,8 +537,8 @@ impl Symbolic {
     ///
     /// The analyzer prints at most 3 levels for every program in the repository's corpus. Its
     /// output does not parse back exactly when the printed tree is more than 60 levels deep or
-    /// a path costs more than 60 (3 per `min`, `P` or `C`, 1 per `≤`): for example 61 stacked
-    /// filters, `5` followed by 61 `^2`, or 15 nested `P(` around 16 `≤`.
+    /// a path costs more than 60 (3 per `min`, `P` or `C`, 1 per `≤`): for example `5` followed by
+    /// 61 `^2`, or 15 nested `P(` around 16 `≤`.
     ///
     /// ```
     /// use marigold_grammar::complexity::Symbolic;
@@ -1343,7 +1343,10 @@ fn propagate_cardinality(cardinality: Symbolic, kind: &StreamFunctionKind) -> Sy
     match kind {
         StreamFunctionKind::Map | StreamFunctionKind::OkOrPanic => cardinality,
         StreamFunctionKind::Filter | StreamFunctionKind::FilterMap | StreamFunctionKind::Ok => {
-            Symbolic::Filtered(Box::new(cardinality))
+            match cardinality {
+                Symbolic::Filtered(_) => cardinality,
+                _ => Symbolic::Filtered(Box::new(cardinality)),
+            }
         }
         StreamFunctionKind::Permutations(k) => Symbolic::Permutations {
             n: Box::new(cardinality),
@@ -2071,7 +2074,19 @@ mod tests {
         let card = Symbolic::Constant(BigUint::from(100u64));
         let r1 = propagate_cardinality(card, &StreamFunctionKind::Filter);
         let r2 = propagate_cardinality(r1.clone(), &StreamFunctionKind::Filter);
-        assert!(matches!(r2, Symbolic::Filtered(inner) if matches!(*inner, Symbolic::Filtered(_))));
+        assert_eq!(r2, r1);
+        assert_eq!(r2.to_string(), "\u{2264}100");
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn repeated_filtering_never_stacks_bound_markers(n in 0u64..1_000_000, filters in 1usize..8) {
+            let mut card = Symbolic::Constant(BigUint::from(n));
+            for _ in 0..filters {
+                card = propagate_cardinality(card, &StreamFunctionKind::Filter);
+            }
+            proptest::prop_assert_eq!(card.to_string(), format!("\u{2264}{}", n));
+        }
     }
 
     #[test]
