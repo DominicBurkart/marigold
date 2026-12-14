@@ -1,7 +1,8 @@
 # Harness CI
 
 Optional test infrastructure. It checks the claim "a coding agent's edit of a
-`.marigold` file receives `marigold-lsp` diagnostics" inside an isolated
+`.marigold` file receives `marigold-lsp` diagnostics, and the agent's
+navigation tools return the right declaration and complexity" inside an isolated
 rootless podman container, with a scripted fake model server. It needs no
 credentials and makes no network model calls. Nothing here affects building or
 using Marigold, and no Rust crate depends on it.
@@ -69,6 +70,34 @@ a `<new-diagnostics>` block, which is why the script reads the file twice.
   contains `undefined-fn`.
 
 The run prints a PASS or FAIL summary and exits non-zero on failure.
+
+## Navigation
+
+Every harness writes `y = range(0, 2)`, `x = range(0, 7)`, `x.return` and
+`y.return`, asks for the definition of `x` at line 3, column 1 (the answer is
+line 2) and for hover or complexity. Each assertion reads one tool result
+(`--result <n>`, counted over the tool results in the request), so the written
+source and the other call cannot satisfy it.
+
+| Harness  | Scenario  | Tools called                                    |
+| -------- | --------- | ----------------------------------------------- |
+| Claude   | `nav`     | `LSP` `goToDefinition` and `hover`              |
+| Claude   | `mcp-nav` | `marigold_definition` and `marigold_complexity` |
+| Codex    | `nav`     | `marigold_definition` and `marigold_complexity` |
+| opencode | `nav`     | experimental `lsp` `goToDefinition` and `hover` |
+| opencode | `mcp-nav` | `marigold_definition` and `marigold_complexity` |
+
+Codex has no hover: it offers the model no LSP tool and the MCP server has no
+hover tool.
+
+### Mutation check
+
+`mutation/empty-server.mjs` stands in for `marigold-lsp`: it completes the
+handshakes, advertises definition and hover, lists the same tool names, and
+returns nothing. `bash integrations/ci/mutation/run.sh <harness>` runs a
+harness against it and passes only if every navigation assertion failed on the
+client's own wording for an empty answer, so a server that never answered does
+not count.
 
 ## Codex CLI
 
@@ -174,7 +203,8 @@ like `write` on opencode 1.19.3.
 Set `OPENCODE_MARIGOLD_MCP=1` to also register `marigold-lsp mcp` in the
 generated `opencode.json`. The switch is off by default and then the scenarios
 above are run unchanged. With it set, `run.sh` runs only `mcp-info`,
-`mcp-warning` and `mcp-valid`, using `scripts/opencode-mcp-*.json`.
+`mcp-warning`, `mcp-valid` and `mcp-nav`, using `scripts/opencode-mcp-*.json`.
+CI runs both modes.
 
 ```bash
 OPENCODE_MARIGOLD_MCP=1 MARIGOLD_LSP_BIN=target/release/marigold-lsp \
@@ -210,6 +240,11 @@ opencode forwards only the text content of the MCP result, not the server's
 Result, opencode 1.19.3: registering the MCP server gives the model
 information and warning diagnostics on demand: yes. After `write` hides them,
 one call to `marigold_marigold_check` returns both.
+
+## HARNESS_IMAGE
+
+Set `HARNESS_IMAGE` to choose the image tag that `run.sh` builds or reuses. An
+existing image with that tag is not rebuilt.
 
 ## HARNESS_VERSION
 

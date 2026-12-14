@@ -98,6 +98,17 @@ Claude Code LSP client shows information diagnostics at information level; how
 Claude Code surfaces them to the model is UNVERIFIED. The plugin ships a
 `marigold` skill that tells Claude this.
 
+## Go-to-definition and hover
+
+Verified on Claude Code 2.1.289 in the container harness, with a scripted model
+and the plugin loaded with `--plugin-dir`. The built-in `LSP` tool was in the
+tool list without extra settings. For
+`y = range(0, 2)`, `x = range(0, 7)`, `x.return`, `y.return` on four lines,
+`goToDefinition` at line 3, character 1 returned
+`Defined in hello_world.marigold:2:1`, and `hover` there returned
+`x = range(0, 7)` with `cardinality: 7`, time and space. Whether a real model
+chooses to call the tool: UNVERIFIED.
+
 ## Checking from the command line and MCP
 
 `marigold check` needs the CLI built with the `cli` feature:
@@ -123,8 +134,13 @@ claude mcp add marigold -- marigold-lsp mcp
 ```
 
 Add `--scope project` or `--scope user` before the server name to change where
-the registration is stored. The syntax was checked against the Claude Code MCP
-docs.
+the registration is stored. On Claude Code 2.1.289, with a scripted model, the
+first command (default scope) made `mcp__marigold__marigold_definition` and
+`mcp__marigold__marigold_complexity` callable, and both returned the expected
+declaration and cardinality. The model received the server's JSON
+(`structuredContent`). The MCP server has no hover tool;
+`marigold_complexity` is how it reports complexity. The `--scope` options were
+checked against the Claude Code MCP docs only.
 
 ## Binary not on the PATH
 
