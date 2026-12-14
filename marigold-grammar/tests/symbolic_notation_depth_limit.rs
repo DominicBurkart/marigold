@@ -270,8 +270,14 @@ fn default_output_past_the_limit_is_unchanged_but_does_not_parse_back() {
             assert_eq!(serde_json::to_string(&reread).unwrap(), text);
         }
         let program = marigold_grammar::marigold_analyze(&filtered_program(LIMIT + 1)).unwrap();
+        assert_eq!(program.program_cardinality.to_string(), "\u{2264}5");
+
+        let nested = format!(
+            "range(0, 5){}.return",
+            ".filter(f).keep_first_n(9, f)".repeat(LIMIT)
+        );
+        let program = marigold_grammar::marigold_analyze(&nested).unwrap();
         let printed = program.program_cardinality.to_string();
-        assert_eq!(printed, format!("{}5", "\u{2264}".repeat(LIMIT + 1)));
         assert!(Cardinality::from_str(&printed).is_err());
         let text = serde_json::to_string(&program).unwrap();
         assert!(serde_json::from_str::<ProgramComplexity>(&text).is_err());
