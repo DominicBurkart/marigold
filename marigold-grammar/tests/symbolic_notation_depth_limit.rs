@@ -260,11 +260,30 @@ fn filtered_program(filters: usize) -> String {
     format!("range(0, 5){}.return", ".filter(f)".repeat(filters))
 }
 
+fn nested_program(pairs: usize) -> String {
+    format!(
+        "range(0, 5){}.return",
+        ".filter(f).keep_first_n(9, f)".repeat(pairs)
+    )
+}
+
+#[test]
+fn filtering_a_filtered_stream_variable_prints_one_bound_marker() {
+    let program = marigold_grammar::marigold_analyze(
+        "evens = range(0, 100).filter(f) evens.filter(g).return",
+    )
+    .unwrap();
+    assert_eq!(program.program_cardinality.to_string(), "\u{2264}100");
+    for stream in &program.streams {
+        assert_eq!(stream.cardinality.to_string(), "\u{2264}100");
+    }
+}
+
 #[test]
 fn default_output_past_the_limit_is_unchanged_but_does_not_parse_back() {
     on_small_stack(|| {
-        for filters in [21, LIMIT] {
-            let program = marigold_grammar::marigold_analyze(&filtered_program(filters)).unwrap();
+        for pairs in [5, 15] {
+            let program = marigold_grammar::marigold_analyze(&nested_program(pairs)).unwrap();
             let text = serde_json::to_string(&program).unwrap();
             let reread: ProgramComplexity = serde_json::from_str(&text).unwrap();
             assert_eq!(serde_json::to_string(&reread).unwrap(), text);
@@ -272,11 +291,7 @@ fn default_output_past_the_limit_is_unchanged_but_does_not_parse_back() {
         let program = marigold_grammar::marigold_analyze(&filtered_program(LIMIT + 1)).unwrap();
         assert_eq!(program.program_cardinality.to_string(), "\u{2264}5");
 
-        let nested = format!(
-            "range(0, 5){}.return",
-            ".filter(f).keep_first_n(9, f)".repeat(LIMIT)
-        );
-        let program = marigold_grammar::marigold_analyze(&nested).unwrap();
+        let program = marigold_grammar::marigold_analyze(&nested_program(LIMIT)).unwrap();
         let printed = program.program_cardinality.to_string();
         assert!(Cardinality::from_str(&printed).is_err());
         let text = serde_json::to_string(&program).unwrap();
