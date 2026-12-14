@@ -45,7 +45,7 @@ Two features of the `marigold` crate control telemetry:
 
 ```toml
 [dependencies]
-marigold = { version = "0.2", features = ["otel-otlp"] }
+marigold = { version = "0.3", features = ["otel-otlp"] }
 ```
 
 Without either feature the generated code is byte-identical to a build that
