@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCENARIO=${1:?usage: in-container.sh error|info|warning|mixed|valid|edit-error|edit-info|mcp-info|mcp-warning|mcp-valid}
+SCENARIO=${1:?usage: in-container.sh error|info|warning|mixed|valid|edit-error|edit-info|nav|mcp-info|mcp-warning|mcp-valid|mcp-nav}
 CI_DIR=/repo/integrations/ci
 WORK=/work
 PROJECT=$WORK/project
@@ -45,8 +45,11 @@ if [ "${OPENCODE_MARIGOLD_MCP:-0}" = 1 ]; then
   timeout 60 opencode mcp list >"$WORK/mcp-list-$SCENARIO.txt" 2>&1 || true
   cat "$WORK/mcp-list-$SCENARIO.txt"
 fi
+LSP_TOOL=false
+[ "$SCENARIO" = nav ] && LSP_TOOL=true
 set +e
 timeout "${OPENCODE_TIMEOUT:-240}" env \
+  OPENCODE_EXPERIMENTAL_LSP_TOOL="$LSP_TOOL" \
   OPENCODE_DISABLE_AUTOUPDATE=1 \
   OPENCODE_DISABLE_MODELS_FETCH=1 \
   OPENCODE_DISABLE_LSP_DOWNLOAD=1 \
@@ -82,7 +85,13 @@ case "$SCENARIO" in
   edit-error) assert $EDIT_SCOPE --contains "$ERROR_MSG" || rc=$? ;;
   edit-info) assert $EDIT_SCOPE --contains "Edit applied successfully" --absent "$INFO_MSG" || rc=$? ;;
   valid) assert $SCOPE --contains "Wrote file successfully" --absent "$ERROR_MSG" || rc=$? ;;
-  mcp-info | mcp-warning | mcp-valid)
+  nav)
+    nav_assert "$LOG" 2 '"uri": "file:///work/project/hello_world.marigold"' || rc=1
+    nav_assert "$LOG" 2 '"line": 1' || rc=1
+    nav_assert "$LOG" 3 "x = range(0, 7)" || rc=1
+    nav_assert "$LOG" 3 "cardinality: 7 · time: O(1) per whole stream" || rc=1
+    ;;
+  mcp-info | mcp-warning | mcp-valid | mcp-nav)
     [ "${OPENCODE_MARIGOLD_MCP:-0}" = 1 ] || { echo "$SCENARIO needs OPENCODE_MARIGOLD_MCP=1" >&2; exit 2; }
     grep -q "marigold" "$WORK/mcp-list-$SCENARIO.txt" || { echo "opencode mcp list does not show marigold" >&2; rc=1; }
     node -e '
@@ -99,6 +108,10 @@ process.exit(names.includes(process.argv[2]) ? 0 : 1);
       mcp-warning)
         assert $MCP_TOOL_ARGS --contains "warning[undefined-stream-variable]" || rc=$?
         assert $MCP_TOOL_ARGS --contains "is read before it is declared" || rc=$?
+        ;;
+      mcp-nav)
+        nav_assert "$LOG" 2 "hello_world.marigold:2:1: definition (2:1-2:2)" || rc=1
+        nav_assert "$LOG" 3 "2:1: x: analyzer estimate for the whole chain · cardinality: 7" || rc=1
         ;;
       mcp-valid)
         assert $MCP_TOOL_ARGS --contains "no diagnostics in" --absent "undefined-fn" || rc=$?

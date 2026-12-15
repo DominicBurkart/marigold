@@ -1,0 +1,6 @@
+[
+  {"tool_call": {"name": "Write", "arguments": {"file_path": "{file}", "content": "y = range(0, 2)\nx = range(0, 7)\nx.return\ny.return\n"}}},
+  {"tool_call": {"name": "mcp__marigold__marigold_definition", "arguments": {"path": "{file}", "line": 3, "column": 1}}},
+  {"tool_call": {"name": "mcp__marigold__marigold_complexity", "arguments": {"path": "{file}"}}},
+  {"text": "Wrote hello_world.marigold and navigated it."}
+]

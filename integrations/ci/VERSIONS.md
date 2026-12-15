@@ -14,6 +14,10 @@ A FAIL is classified as one of:
   assertion is written for a newer CLI.
 - install: the package cannot be installed or started.
 
+The `nav` and `mcp-nav` scenarios were added later and have run on the pinned
+versions, plus Codex `nav` once on 0.81.0 with `CODEX_TOOL_STYLE=legacy`. The
+older-version results below do not cover them.
+
 ## Claude Code (`@anthropic-ai/claude-code`)
 
 A version counts as passing only if it passes 3 consecutive fresh runs of the

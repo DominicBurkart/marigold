@@ -16,6 +16,10 @@ characters. Only `.marigold` files up to 10 MiB can be read.
 - `marigold_references`: every reference to the symbol at a position.
 - `marigold_complexity`: cardinality, time and space for each stream.
 
+There is no hover tool, over MCP or otherwise: `marigold-lsp mcp` does not
+offer one, and Codex 0.163.0 listed no LSP tool to the model. Use
+`marigold_complexity` for the figures that hover shows in an editor.
+
 ## Diagnostic codes
 
 Errors (`ok` is false):
@@ -124,6 +128,10 @@ true, with a nonzero `warning_count`. Information shows in `info_count`.
   the next request's tool output (prefixed `Wall time: ...` and `Output:`),
   including `"code":"undefined-fn"` with `"severity":"information"` and
   `"code":"undefined-enum"` with `"severity":"error"`.
+- Also verified on 0.163.0: `marigold_definition` returns the declaration's
+  line and column, and `marigold_complexity` returns cardinality, time and
+  space for each stream. `marigold_symbols` and `marigold_references` have not
+  been called from Codex.
 - Minimum Codex CLI version: UNVERIFIED.
 - Behaviour with a real model: UNVERIFIED.
 - Project-scoped `.codex/config.toml` is honored only for trusted projects,

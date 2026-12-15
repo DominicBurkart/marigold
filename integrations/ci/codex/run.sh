@@ -5,7 +5,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../../.." && pwd)
 VERSION=${HARNESS_VERSION:-$(tr -d '[:space:]' <"$HERE/VERSION")}
 CF_HASH=$(sha256sum "$HERE/Containerfile" | cut -c1-8)
-IMAGE=localhost/marigold-ci-codex:$VERSION-$CF_HASH
+IMAGE=${HARNESS_IMAGE:-localhost/marigold-ci-codex:$VERSION-$CF_HASH}
 RUN_ID=$$
 FAILED=0
 CONTAINERS=()
@@ -59,11 +59,13 @@ run_scenario() {
 run_scenario broken
 run_scenario valid
 run_scenario error
+run_scenario nav
 
 echo
 echo "=== summary (Codex $VERSION) ==="
 echo "${RESULT[broken]}  broken file: MCP result after turn 2 has undefined-fn, information"
 echo "${RESULT[valid]}  valid file (control): MCP result has ok, undefined-fn absent"
 echo "${RESULT[error]}  error program: MCP result has undefined-enum, error"
+echo "${RESULT[nav]}  MCP server: marigold_definition and marigold_complexity return the declaration"
 if [ "$FAILED" -eq 0 ]; then echo "PASS"; else echo "FAIL"; fi
 exit "$FAILED"

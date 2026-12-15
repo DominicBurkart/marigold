@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCENARIO=${1:?usage: in-container.sh broken|valid|error}
+SCENARIO=${1:?usage: in-container.sh broken|valid|error|nav}
 CI_DIR=/repo/integrations/ci
 WORK=/work
 PROJECT=$WORK/project
@@ -83,6 +83,10 @@ case "$SCENARIO" in
   error)
     step $ASSERT "$LOG" --after 2 --scope tool-results --contains '"code":"undefined-enum"'
     step $ASSERT "$LOG" --after 2 --scope tool-results --contains '"severity":"error"'
+    ;;
+  nav)
+    step nav_assert "$LOG" 2 "$NAV_MCP_DEFINITION"
+    step nav_assert "$LOG" 3 "$NAV_MCP_COMPLEXITY"
     ;;
   *)
     echo "unknown scenario $SCENARIO" >&2
