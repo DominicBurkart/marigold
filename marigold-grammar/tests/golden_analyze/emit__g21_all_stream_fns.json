@@ -4,15 +4,15 @@
       {
         "description": "input.permutations(2).combinations(2).permutations_with_replacement(2).keep_first_n(3, ...).fold(...).map(...).filter(...).filter_map(...).return",
         "cardinality": "≤1",
-        "time_class": "O(n)",
-        "exact_time": "O(n)",
+        "time_class": "O(1)",
+        "exact_time": "O(8)",
         "space_class": "O(1)",
         "exact_space": "O(8)",
         "collects_input": true
       }
     ],
-    "program_time": "O(n)",
-    "program_exact_time": "O(n)",
+    "program_time": "O(1)",
+    "program_exact_time": "O(8)",
     "program_space": "O(1)",
     "program_exact_space": "O(8)",
     "program_cardinality": "≤1"
@@ -28,8 +28,8 @@
       "complexity": {
         "description": "input.permutations(2).combinations(2).permutations_with_replacement(2).keep_first_n(3, ...).fold(...).map(...).filter(...).filter_map(...).return",
         "cardinality": "≤1",
-        "time_class": "O(n)",
-        "exact_time": "O(n)",
+        "time_class": "O(1)",
+        "exact_time": "O(8)",
         "space_class": "O(1)",
         "exact_space": "O(8)",
         "collects_input": true

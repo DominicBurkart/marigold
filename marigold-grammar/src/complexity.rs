@@ -1398,6 +1398,19 @@ fn is_constant_count(expression: &Symbolic) -> bool {
     }
 }
 
+fn is_constant_upper_bound(expression: &Symbolic) -> bool {
+    match expression {
+        Symbolic::Constant(_) => true,
+        Symbolic::Param(_) | Symbolic::Unknown => false,
+        Symbolic::Filtered(inner) => is_constant_upper_bound(inner),
+        Symbolic::Permutations { n, .. }
+        | Symbolic::PermutationsWithReplacement { n, .. }
+        | Symbolic::Combinations { n, .. } => is_constant_upper_bound(n),
+        Symbolic::Min(a, b) => is_constant_upper_bound(a) && is_constant_upper_bound(b),
+        Symbolic::Sum(parts) => parts.iter().all(is_constant_upper_bound),
+    }
+}
+
 fn cardinality_to_time_class(cardinality: &Symbolic) -> ComplexityClass {
     if is_constant_count(cardinality) {
         return ComplexityClass::O1;
@@ -1418,6 +1431,7 @@ fn step_work_class(cardinality: &Symbolic, kind: &StreamFunctionKind) -> Complex
         StreamFunctionKind::Permutations(k) => ComplexityClass::OPermutational(*k),
         StreamFunctionKind::PermutationsWithReplacement(k) => ComplexityClass::OPolynomial(*k),
         StreamFunctionKind::Combinations(k) => ComplexityClass::OCombinatorial(*k),
+        _ if is_constant_upper_bound(cardinality) => ComplexityClass::O1,
         _ => cardinality_to_time_class(cardinality),
     }
 }
@@ -2067,6 +2081,71 @@ mod tests {
         let result = propagate_cardinality(card, &StreamFunctionKind::KeepFirstN(5));
         assert!(matches!(result, Symbolic::Min(_, _)));
         assert_eq!(result.try_evaluate(), Some(BigUint::from(5u64)));
+    }
+
+    #[test]
+    fn linear_steps_over_a_filtered_constant_are_o1_but_combinatorial_steps_are_not() {
+        let bounded = Symbolic::Filtered(Box::new(Symbolic::Constant(BigUint::from(100u64))));
+        for kind in [
+            StreamFunctionKind::Map,
+            StreamFunctionKind::Filter,
+            StreamFunctionKind::FilterMap,
+            StreamFunctionKind::Ok,
+            StreamFunctionKind::Fold,
+        ] {
+            assert_eq!(step_work_class(&bounded, &kind), ComplexityClass::O1);
+        }
+        assert_eq!(
+            step_work_class(&bounded, &StreamFunctionKind::Permutations(2)),
+            ComplexityClass::OPermutational(2)
+        );
+        assert!(!is_constant_count(&bounded));
+        let open = Symbolic::Filtered(Box::new(Symbolic::Unknown));
+        assert_eq!(
+            step_work_class(&open, &StreamFunctionKind::Filter),
+            ComplexityClass::Unknown
+        );
+        let sized = Symbolic::Filtered(Box::new(Symbolic::Param(SizeName::new("rows").unwrap())));
+        assert_eq!(
+            step_work_class(&sized, &StreamFunctionKind::Map),
+            ComplexityClass::ON
+        );
+    }
+
+    #[test]
+    fn linear_steps_over_nested_filtered_constants_are_o1() {
+        let hundred = || Symbolic::Constant(BigUint::from(100u64));
+        let filtered = || Symbolic::Filtered(Box::new(hundred()));
+        let wrapped = [
+            Symbolic::Min(
+                Box::new(filtered()),
+                Box::new(Symbolic::Constant(BigUint::from(5u64))),
+            ),
+            Symbolic::Combinations {
+                n: Box::new(filtered()),
+                k: 2,
+            },
+            Symbolic::Permutations {
+                n: Box::new(filtered()),
+                k: 2,
+            },
+            Symbolic::Sum(vec![filtered(), hundred()]),
+        ];
+        for cardinality in &wrapped {
+            assert_eq!(
+                step_work_class(cardinality, &StreamFunctionKind::Map),
+                ComplexityClass::O1,
+                "{cardinality}"
+            );
+        }
+        let open = Symbolic::Min(
+            Box::new(Symbolic::Filtered(Box::new(Symbolic::Unknown))),
+            Box::new(Symbolic::Constant(BigUint::from(5u64))),
+        );
+        assert_ne!(
+            step_work_class(&open, &StreamFunctionKind::Map),
+            ComplexityClass::O1
+        );
     }
 
     #[test]
@@ -3292,8 +3371,14 @@ pub(crate) mod cardinality_join {
                     let len = streams.len();
                     streams.rotate_left(rotation % len);
                     prop_assert_eq!(&joined, &fold_program_cardinality(streams.clone()));
+                    let mut parts = flattened(&joined);
+                    let mut distinct: Vec<&Cardinality> = Vec::new();
                     for stream in &huge {
-                        let mut parts = flattened(&joined);
+                        if !distinct.contains(&stream) {
+                            distinct.push(stream);
+                        }
+                    }
+                    for stream in distinct {
                         for term in flattened(stream) {
                             let index = parts.iter().position(|p| *p == term);
                             prop_assert!(index.is_some(), "{} lost {}", joined, term);
@@ -3312,9 +3397,21 @@ pub(crate) mod cardinality_join {
     }
 
     #[test]
-    fn equal_streams_too_large_to_compute_join_to_one() {
-        let huge: Cardinality = "P(1000000, 57295)".parse().unwrap();
-        assert_eq!(fold_program_cardinality([huge.clone(), huge.clone()]), huge);
+    fn identical_huge_counts_join_to_one_copy_and_keep_it() {
+        for huge in [
+            Cardinality::Bounded(Symbolic::Permutations {
+                n: Box::new(Symbolic::Constant(BigUint::from(1_000_000u32))),
+                k: 55789,
+            }),
+            Cardinality::Bounded(Symbolic::PermutationsWithReplacement {
+                n: Box::new(Symbolic::Constant(BigUint::from(8u32))),
+                k: 528127,
+            }),
+        ] {
+            let joined = fold_program_cardinality(vec![huge.clone(), huge.clone()]);
+            assert_eq!(joined, huge);
+            assert_eq!(flattened(&joined), flattened(&huge));
+        }
     }
 
     fn unknown_bearing() -> BoxedStrategy<Cardinality> {
