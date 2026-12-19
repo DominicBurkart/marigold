@@ -1,3 +1,5 @@
+#![cfg(not(target_family = "wasm"))]
+
 use marigold_grammar::complexity::{Cardinality, ProgramComplexity};
 use std::process::Command;
 use tempfile::TempDir;

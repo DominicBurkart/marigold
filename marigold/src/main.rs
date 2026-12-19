@@ -429,13 +429,6 @@ fn program_main_source(program_contents: &str) -> String {
 fn main() -> Result<()> {
     use MarigoldCommand::*;
 
-    use convert_case::{Case, Casing};
-    use std::io;
-    use std::io::Read;
-    use std::process::Command;
-
-    const RUST_EDITION: &str = "2021";
-
     let args = Args::parse();
 
     if let Some(Check { format, file }) = &args.command {
@@ -444,6 +437,54 @@ fn main() -> Result<()> {
     if let Some(Emit { format, file }) = &args.command {
         std::process::exit(run_emit(*format, file.as_deref()));
     }
+
+    if let Some(Analyze { file }) = &args.command {
+        return run_analyze(file.as_deref());
+    }
+
+    run_cargo_command(args)
+}
+
+#[cfg(all(feature = "cli", not(target_family = "wasm")))]
+fn marigold_dependency(workspace_path: Option<&str>, version: &str) -> String {
+    match workspace_path {
+        Some(path) => format!(
+            r#"marigold = {{ path = {}, features = ["tokio", "io"]}}"#,
+            serde_json::Value::from(path)
+        ),
+        None => format!(r#"marigold = {{ version = "={version}", features = ["tokio", "io"]}}"#),
+    }
+}
+
+#[cfg(feature = "cli")]
+fn run_analyze(file: Option<&str>) -> Result<()> {
+    let program_contents = match file {
+        Some(path) => std::fs::read_to_string(path)?,
+        None => std::io::read_to_string(std::io::stdin())?,
+    };
+    let result = marigold_grammar::marigold_analyze(program_contents.trim())
+        .map_err(|e| anyhow::anyhow!("{}", e))?;
+    println!("{}", serde_json::to_string_pretty(&result)?);
+    Ok(())
+}
+
+#[cfg(all(feature = "cli", target_family = "wasm"))]
+fn run_cargo_command(_args: Args) -> Result<()> {
+    anyhow::bail!(
+        "this command needs cargo, which cannot be started from WebAssembly; use `analyze`, `check` or `emit`"
+    )
+}
+
+#[cfg(all(feature = "cli", not(target_family = "wasm")))]
+fn run_cargo_command(args: Args) -> Result<()> {
+    use MarigoldCommand::*;
+
+    use convert_case::{Case, Casing};
+    use std::io;
+    use std::io::Read;
+    use std::process::Command;
+
+    const RUST_EDITION: &str = "2021";
 
     let marigold_cache_directory = home::home_dir()
         .expect("could not locate user's home directory for marigold cache")
@@ -508,21 +549,7 @@ fn main() -> Result<()> {
             }
             Check { .. } => unreachable!("check is handled before cache setup"),
             Emit { .. } => unreachable!("emit is handled before cache setup"),
-            Analyze { file: _ } => {
-                let program_contents = match &file_name_argument {
-                    Some(path) => std::fs::read_to_string(path)?.trim().to_string(),
-                    None => {
-                        let mut stdin = String::new();
-                        io::stdin().lock().read_to_string(&mut stdin)?;
-                        stdin.trim().to_string()
-                    }
-                };
-                let result = marigold_grammar::marigold_analyze(&program_contents)
-                    .map_err(|e| anyhow::anyhow!("{}", e))?;
-                let json = serde_json::to_string_pretty(&result)?;
-                println!("{json}");
-                std::process::exit(0);
-            }
+            Analyze { .. } => unreachable!("analyze is handled before cache setup"),
         },
         None => "run", // default is run.
     };
@@ -549,11 +576,10 @@ fn main() -> Result<()> {
 
     let manifest_path = program_project_dir.join("Cargo.toml");
 
-    let marigold_dep = if let Ok(workspace_path) = std::env::var("MARIGOLD_WORKSPACE_PATH") {
-        format!(r#"marigold = {{ path = "{workspace_path}", features = ["tokio", "io"]}}"#)
-    } else {
-        format!(r#"marigold = {{ version = "={MARIGOLD_VERSION}", features = ["tokio", "io"]}}"#)
-    };
+    let marigold_dep = marigold_dependency(
+        std::env::var("MARIGOLD_WORKSPACE_PATH").ok().as_deref(),
+        MARIGOLD_VERSION,
+    );
 
     std::fs::write(
         &manifest_path,
@@ -755,7 +781,7 @@ mod summary_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_family = "wasm")))]
 mod tests {
     use std::fs;
     use std::path::PathBuf;
@@ -794,6 +820,10 @@ mod tests {
         workspace_root.join("target/debug/marigold")
     });
 
+    fn literal(path: &std::path::Path) -> String {
+        path.display().to_string().replace('\\', "/")
+    }
+
     /// Create an isolated temp directory for a test, avoiding any writes
     /// to the working directory or user home.
     fn create_temp_dir(name: &str) -> PathBuf {
@@ -816,13 +846,14 @@ mod tests {
         let marigold_file = tmp.join("test_run.marigold");
         fs::write(
             &marigold_file,
-            format!(r#"range(0, 3).write_file("{}", csv)"#, csv_file.display()),
+            format!(r#"range(0, 3).write_file("{}", csv)"#, literal(&csv_file)),
         )
         .expect("could not write test file");
 
         let status = Command::new(binary)
             .args(["run", marigold_file.to_str().unwrap()])
             .env("HOME", &tmp)
+            .env("USERPROFILE", &tmp)
             .env("MARIGOLD_WORKSPACE_PATH", marigold_workspace_path())
             .status()
             .expect("could not run marigold command");
@@ -847,7 +878,7 @@ mod tests {
         let marigold_file = tmp.join("test_install.marigold");
         fs::write(
             &marigold_file,
-            format!(r#"range(0, 3).write_file("{}", csv)"#, csv_file.display()),
+            format!(r#"range(0, 3).write_file("{}", csv)"#, literal(&csv_file)),
         )
         .expect("could not write test file");
 
@@ -855,6 +886,7 @@ mod tests {
         let status = Command::new(binary)
             .args(["install", marigold_file.to_str().unwrap()])
             .env("HOME", &tmp)
+            .env("USERPROFILE", &tmp)
             .env("CARGO_INSTALL_ROOT", &install_root)
             .env("MARIGOLD_WORKSPACE_PATH", marigold_workspace_path())
             .status()
@@ -881,6 +913,7 @@ mod tests {
         let status = Command::new(binary)
             .args(["uninstall", marigold_file.to_str().unwrap()])
             .env("HOME", &tmp)
+            .env("USERPROFILE", &tmp)
             .env("CARGO_INSTALL_ROOT", &install_root)
             .env("MARIGOLD_WORKSPACE_PATH", marigold_workspace_path())
             .status()
@@ -903,7 +936,7 @@ mod tests {
         let marigold_file = tmp.join("test_clean.marigold");
         fs::write(
             &marigold_file,
-            format!(r#"range(0, 3).write_file("{}", csv)"#, csv_file.display()),
+            format!(r#"range(0, 3).write_file("{}", csv)"#, literal(&csv_file)),
         )
         .expect("could not write test file");
 
@@ -911,6 +944,7 @@ mod tests {
         let status = Command::new(binary)
             .args(["run", marigold_file.to_str().unwrap()])
             .env("HOME", &tmp)
+            .env("USERPROFILE", &tmp)
             .env("MARIGOLD_WORKSPACE_PATH", marigold_workspace_path())
             .status()
             .expect("could not run marigold");
@@ -923,6 +957,7 @@ mod tests {
         let status = Command::new(binary)
             .args(["clean", marigold_file.to_str().unwrap()])
             .env("HOME", &tmp)
+            .env("USERPROFILE", &tmp)
             .env("MARIGOLD_WORKSPACE_PATH", marigold_workspace_path())
             .status()
             .expect("could not run marigold clean");
@@ -945,7 +980,7 @@ mod tests {
         let marigold_file = tmp.join("test_clean_all.marigold");
         fs::write(
             &marigold_file,
-            format!(r#"range(0, 3).write_file("{}", csv)"#, csv_file.display()),
+            format!(r#"range(0, 3).write_file("{}", csv)"#, literal(&csv_file)),
         )
         .expect("could not write test file");
 
@@ -953,6 +988,7 @@ mod tests {
         let status = Command::new(binary)
             .args(["run", marigold_file.to_str().unwrap()])
             .env("HOME", &tmp)
+            .env("USERPROFILE", &tmp)
             .env("MARIGOLD_WORKSPACE_PATH", marigold_workspace_path())
             .status()
             .expect("could not run marigold");
@@ -965,6 +1001,7 @@ mod tests {
         let status = Command::new(binary)
             .args(["clean-all"])
             .env("HOME", &tmp)
+            .env("USERPROFILE", &tmp)
             .env("MARIGOLD_WORKSPACE_PATH", marigold_workspace_path())
             .status()
             .expect("could not run marigold clean-all");
@@ -976,5 +1013,34 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+}
+
+#[cfg(all(test, feature = "cli", not(target_family = "wasm")))]
+mod manifest_dependency {
+    use super::marigold_dependency;
+
+    #[test]
+    fn a_windows_workspace_path_is_escaped_for_toml() {
+        assert_eq!(
+            marigold_dependency(Some(r"D:\a\marigold"), "1.2.3"),
+            r#"marigold = { path = "D:\\a\\marigold", features = ["tokio", "io"]}"#
+        );
+    }
+
+    #[test]
+    fn combining_characters_are_not_written_as_rust_escapes() {
+        assert_eq!(
+            marigold_dependency(Some("/tmp/e\u{301}"), "1.2.3"),
+            "marigold = { path = \"/tmp/e\u{301}\", features = [\"tokio\", \"io\"]}"
+        );
+    }
+
+    #[test]
+    fn without_a_workspace_the_exact_version_is_required() {
+        assert_eq!(
+            marigold_dependency(None, "1.2.3"),
+            r#"marigold = { version = "=1.2.3", features = ["tokio", "io"]}"#
+        );
     }
 }

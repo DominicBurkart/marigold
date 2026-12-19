@@ -3246,6 +3246,12 @@ pub(crate) mod cardinality_join {
         }
     }
 
+    #[cfg(target_family = "wasm")]
+    pub(crate) fn within_deadline(body: fn()) {
+        body()
+    }
+
+    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn within_deadline(body: fn()) {
         let deadline = std::time::Duration::from_secs(60);
         let (done, finished) = std::sync::mpsc::channel();
@@ -3286,8 +3292,8 @@ pub(crate) mod cardinality_join {
                     let len = streams.len();
                     streams.rotate_left(rotation % len);
                     prop_assert_eq!(&joined, &fold_program_cardinality(streams.clone()));
-                    let mut parts = flattened(&joined);
                     for stream in &huge {
+                        let mut parts = flattened(&joined);
                         for term in flattened(stream) {
                             let index = parts.iter().position(|p| *p == term);
                             prop_assert!(index.is_some(), "{} lost {}", joined, term);
@@ -3303,6 +3309,12 @@ pub(crate) mod cardinality_join {
                 })
                 .unwrap();
         });
+    }
+
+    #[test]
+    fn equal_streams_too_large_to_compute_join_to_one() {
+        let huge: Cardinality = "P(1000000, 57295)".parse().unwrap();
+        assert_eq!(fold_program_cardinality([huge.clone(), huge.clone()]), huge);
     }
 
     fn unknown_bearing() -> BoxedStrategy<Cardinality> {

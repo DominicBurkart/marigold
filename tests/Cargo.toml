@@ -24,12 +24,18 @@ path = "../marigold-grammar"
 [dev-dependencies]
 futures = "0.3"
 opentelemetry_sdk = { version = "=0.33.0", default-features = false, features = ["trace", "metrics", "testing"] }
-proptest = "1"
 num-bigint = "0.4"
-async-std = { version = "1", features = ["attributes"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+proptest = "1"
+async-std = { version = "1", features = ["attributes"] }
 tokio = { version = "1", features = ["rt", "macros", "rt-multi-thread", "time"] }
+
+[target.'cfg(target_family = "wasm")'.dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std", "bit-set"] }
+tokio = { version = "1", features = ["rt", "macros", "time"] }
 
 [dev-dependencies.cargo-husky]
 version = "1"

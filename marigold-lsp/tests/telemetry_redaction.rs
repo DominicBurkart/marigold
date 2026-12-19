@@ -80,6 +80,9 @@ fn spawn(args: &[&str], env: &[(&str, &str)]) -> Child {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        command.env("SystemRoot", root);
+    }
     for (k, v) in env {
         command.env(k, v);
     }

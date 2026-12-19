@@ -36,8 +36,13 @@ pub use csv_async;
 pub use flate2;
 #[cfg(feature = "io")]
 pub use serde;
-#[cfg(feature = "io")]
+#[cfg(all(feature = "io", not(target_family = "wasm")))]
 pub use tokio;
+#[cfg(all(feature = "io", target_family = "wasm"))]
+pub mod tokio {
+    pub use crate::blocking_fs as fs;
+    pub use ::tokio::*;
+}
 #[cfg(feature = "io")]
 pub use tokio::io::AsyncWriteExt;
 #[cfg(feature = "io")]
@@ -48,3 +53,15 @@ pub use tokio_util::compat::TokioAsyncReadCompatExt;
 pub use tokio_util::compat::TokioAsyncWriteCompatExt;
 #[cfg(feature = "io")]
 pub mod writer;
+
+#[cfg(all(feature = "io", any(test, target_family = "wasm")))]
+pub mod blocking_fs;
+
+#[cfg(all(test, feature = "io"))]
+fn test_scratch_dir() -> std::path::PathBuf {
+    if cfg!(target_family = "wasm") {
+        "/tmp".into()
+    } else {
+        std::env::temp_dir()
+    }
+}

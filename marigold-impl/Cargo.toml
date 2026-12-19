@@ -9,9 +9,9 @@ repository = "https://github.com/DominicBurkart/marigold"
 
 [features]
 default = []
-tokio = ["tokio/full", "tokio/tracing", "dep:num_cpus"]
+tokio = ["tokio/rt", "tokio/macros", "tokio/sync", "tokio/io-util", "tokio/time", "tokio/tracing", "dep:num_cpus"]
 async-std = ["dep:async-std", "dep:num_cpus"]
-io = ["tokio/fs", "dep:csv-async", "dep:async-compression", "dep:tokio-util", "dep:flate2", "dep:serde", "arrayvec/serde"]
+io = ["dep:tokio", "tokio/io-util", "dep:csv-async", "dep:async-compression", "dep:tokio-util", "dep:flate2", "dep:serde", "arrayvec/serde"]
 bench-instrumentation = []
 otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:pin-project-lite"]
 otel-otlp = ["otel", "dep:opentelemetry-otlp"]
@@ -44,12 +44,21 @@ opentelemetry-otlp = { version = "=0.33.0", default-features = false, features =
 pin-project-lite = { version = "=0.2.19", optional = true }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["full"]}
-criterion = { version = "0.5", features = ["html_reports"] }
-cpu-time = "1.0"
 tracing-subscriber = { version = "0.3", features = ["registry"] }
 opentelemetry_sdk = { version = "=0.33.0", default-features = false, features = ["trace", "metrics", "testing"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+tokio = { version = "1", default-features = false, optional = true, features = ["full"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 proptest = "1"
+tokio = { version = "1", features = ["full"] }
+criterion = { version = "0.5", features = ["html_reports"] }
+cpu-time = "1.0"
+
+[target.'cfg(target_family = "wasm")'.dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std", "bit-set"] }
+tokio = { version = "1", features = ["rt", "macros", "sync", "io-util", "time"] }
 
 [[bench]]
 name = "keep_first_n"

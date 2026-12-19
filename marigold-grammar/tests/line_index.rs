@@ -348,6 +348,7 @@ proptest! {
 /// offset of the on-disk file". Compile a file full of multibyte text, CRLFs and tabs, and
 /// require `LineIndex` to reproduce every span's start and end. Skips (loudly) when `rustc` is
 /// not on PATH; CI always has it.
+#[cfg(not(target_family = "wasm"))]
 #[test]
 fn chars_columns_and_byte_offsets_agree_with_rustc() {
     let src = "fn main() {\r\n    let s = \"日本😀\"; let a: u32 = \"x\"; // é\r\n\tlet 😀b = 1;\r\n    let c: u8 = \"é\"; let d: u8 = 1u16;\r\n}\r\n";

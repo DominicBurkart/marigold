@@ -1,4 +1,4 @@
-#![cfg(feature = "tokio")]
+#![cfg(all(feature = "tokio", not(target_family = "wasm")))]
 
 use futures::stream::StreamExt;
 use marigold_impl::KeepFirstN;
