@@ -229,8 +229,15 @@ toolchain and `-Zbuild-std`, and add this to your project's `.cargo/config.toml`
 
 ```toml
 [target.wasm64-unknown-emscripten]
-rustflags = ["-C", "link-arg=-sMALLOC=mimalloc"]
+rustflags = [
+    "-C", "link-arg=-sMALLOC=mimalloc",
+    "-C", "link-arg=-sNODERAWFS=1",
+    "-C", "link-arg=-sSTACK_SIZE=8388608",
+    "-C", "link-arg=-sALLOW_MEMORY_GROWTH=1",
+]
 ```
 
 Emscripten's default allocator returns pointers with less alignment than Rust's
-standard library expects on this target, which aborts the program.
+standard library expects on this target, which aborts the program; mimalloc
+fixes that. `NODERAWFS` gives `read_file` and `write_file` the real filesystem
+under Node. Without it, they see an in-memory one.

@@ -34,6 +34,8 @@ jobs:
         $WASMTIME target/wasm32-wasip2/debug/marigold.wasm analyze hello_world.marigold
         $WASMTIME target/wasm32-wasip2/debug/marigold.wasm check hello_world.marigold
         $WASMTIME target/wasm32-wasip2/debug/marigold.wasm emit hello_world.marigold
+        ! $WASMTIME target/wasm32-wasip2/debug/marigold.wasm run hello_world.marigold 2>run.err
+        grep "needs cargo" run.err
 
   wasm64_emscripten:
     name:            Target wasm64-unknown-emscripten
@@ -61,6 +63,16 @@ jobs:
         for features in "" marigold/tokio,marigold/io,marigold/otel; do
           cargo +"$NIGHTLY" test -Zbuild-std --target wasm64-unknown-emscripten -p marigold-grammar -p marigold-impl -p marigold -p tests --lib --tests ${features:+--features "$features"}
         done
+    - name:          Build and run the CLI
+      run: |
+        source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+        cargo +"$NIGHTLY" build -Zbuild-std --target wasm64-unknown-emscripten -p marigold --features cli
+        cli=target/wasm64-unknown-emscripten/debug/marigold.js
+        for command in analyze check emit; do
+          "$EMSDK_NODE" --stack-size=7800 "$cli" "$command" hello_world.marigold
+        done
+        ! "$EMSDK_NODE" "$cli" run hello_world.marigold 2>run.err
+        grep "needs cargo" run.err
 
   aarch64_apple_darwin:
     name:            Target aarch64-apple-darwin
@@ -72,10 +84,10 @@ jobs:
       with:
         targets:     aarch64-apple-darwin
     - uses:          Swatinem/rust-cache@v2
-    - run:           cargo test --target aarch64-apple-darwin
-    - run:           cargo test --target aarch64-apple-darwin --all-features
-    - run:           cargo test --target aarch64-apple-darwin --features async-std
-    - run:           cargo test --target aarch64-apple-darwin -p marigold --features cli
+    - run:           cargo test --no-fail-fast --target aarch64-apple-darwin
+    - run:           cargo test --no-fail-fast --target aarch64-apple-darwin --all-features
+    - run:           cargo test --no-fail-fast --target aarch64-apple-darwin --features async-std
+    - run:           cargo test --no-fail-fast --target aarch64-apple-darwin -p marigold --features cli
 
   aarch64_windows_msvc:
     name:            Target aarch64-pc-windows-msvc
@@ -88,10 +100,10 @@ jobs:
       with:
         targets:     aarch64-pc-windows-msvc
     - uses:          Swatinem/rust-cache@v2
-    - run:           cargo test --target aarch64-pc-windows-msvc
-    - run:           cargo test --target aarch64-pc-windows-msvc --all-features
-    - run:           cargo test --target aarch64-pc-windows-msvc --features async-std
-    - run:           cargo test --target aarch64-pc-windows-msvc -p marigold --features cli
+    - run:           cargo test --no-fail-fast --target aarch64-pc-windows-msvc
+    - run:           cargo test --no-fail-fast --target aarch64-pc-windows-msvc --all-features
+    - run:           cargo test --no-fail-fast --target aarch64-pc-windows-msvc --features async-std
+    - run:           cargo test --no-fail-fast --target aarch64-pc-windows-msvc -p marigold --features cli
 
   riscv64_linux_musl:
     name:            Target riscv64gc-unknown-linux-musl
@@ -109,12 +121,12 @@ jobs:
         targets:     riscv64gc-unknown-linux-musl
     - run:           sudo apt-get update && sudo apt-get install -y qemu-user-static binfmt-support
     - uses:          Swatinem/rust-cache@v2
-    - run:           cargo test --config 'profile.dev.package."*".opt-level=3' --target riscv64gc-unknown-linux-musl
-    - run:           cargo test --config 'profile.dev.package."*".opt-level=3' --target riscv64gc-unknown-linux-musl --features tokio,io,otel
-    - run:           cargo test --config 'profile.dev.package."*".opt-level=3' --target riscv64gc-unknown-linux-musl --features async-std
+    - run:           cargo test --no-fail-fast --config 'profile.dev.package."*".opt-level=3' --target riscv64gc-unknown-linux-musl
+    - run:           cargo test --no-fail-fast --config 'profile.dev.package."*".opt-level=3' --target riscv64gc-unknown-linux-musl --features tokio,io,otel
+    - run:           cargo test --no-fail-fast --config 'profile.dev.package."*".opt-level=3' --target riscv64gc-unknown-linux-musl --features async-std
     - name:          Build with OTLP export (aws-lc needs a C cross compiler)
       run: |
         python3 -m venv "$RUNNER_TEMP/zig"
         "$RUNNER_TEMP/zig/bin/pip" install cargo-zigbuild==0.23.4 ziglang==0.17.1
         PATH="$RUNNER_TEMP/zig/bin:$PATH" cargo zigbuild --target riscv64gc-unknown-linux-musl -p marigold --features tokio,io,otel-otlp
-    - run:           cargo test --config 'profile.dev.package."*".opt-level=3' --target riscv64gc-unknown-linux-musl -p marigold --features cli
+    - run:           cargo test --no-fail-fast --config 'profile.dev.package."*".opt-level=3' --target riscv64gc-unknown-linux-musl -p marigold --features cli
