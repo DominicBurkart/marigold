@@ -445,6 +445,14 @@ fn main() -> Result<()> {
     run_cargo_command(args)
 }
 
+#[cfg(all(feature = "cli", not(target_family = "wasm")))]
+fn marigold_dependency(workspace_path: Option<&str>, version: &str) -> String {
+    match workspace_path {
+        Some(path) => format!(r#"marigold = {{ path = {path:?}, features = ["tokio", "io"]}}"#),
+        None => format!(r#"marigold = {{ version = "={version}", features = ["tokio", "io"]}}"#),
+    }
+}
+
 #[cfg(feature = "cli")]
 fn run_analyze(file: Option<&str>) -> Result<()> {
     let program_contents = match file {
@@ -565,11 +573,10 @@ fn run_cargo_command(args: Args) -> Result<()> {
 
     let manifest_path = program_project_dir.join("Cargo.toml");
 
-    let marigold_dep = if let Ok(workspace_path) = std::env::var("MARIGOLD_WORKSPACE_PATH") {
-        format!(r#"marigold = {{ path = "{workspace_path}", features = ["tokio", "io"]}}"#)
-    } else {
-        format!(r#"marigold = {{ version = "={MARIGOLD_VERSION}", features = ["tokio", "io"]}}"#)
-    };
+    let marigold_dep = marigold_dependency(
+        std::env::var("MARIGOLD_WORKSPACE_PATH").ok().as_deref(),
+        MARIGOLD_VERSION,
+    );
 
     std::fs::write(
         &manifest_path,
@@ -992,5 +999,26 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+}
+
+#[cfg(all(test, feature = "cli", not(target_family = "wasm")))]
+mod manifest_dependency {
+    use super::marigold_dependency;
+
+    #[test]
+    fn a_windows_workspace_path_is_escaped_for_toml() {
+        assert_eq!(
+            marigold_dependency(Some(r"D:\a\marigold"), "1.2.3"),
+            r#"marigold = { path = "D:\\a\\marigold", features = ["tokio", "io"]}"#
+        );
+    }
+
+    #[test]
+    fn without_a_workspace_the_exact_version_is_required() {
+        assert_eq!(
+            marigold_dependency(None, "1.2.3"),
+            r#"marigold = { version = "=1.2.3", features = ["tokio", "io"]}"#
+        );
     }
 }
