@@ -822,6 +822,10 @@ mod tests {
 
     /// Create an isolated temp directory for a test, avoiding any writes
     /// to the working directory or user home.
+    fn literal(path: &std::path::Path) -> String {
+        path.display().to_string().replace('\\', "/")
+    }
+
     fn create_temp_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("marigold_test_{name}_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -842,7 +846,7 @@ mod tests {
         let marigold_file = tmp.join("test_run.marigold");
         fs::write(
             &marigold_file,
-            format!(r#"range(0, 3).write_file("{}", csv)"#, csv_file.display()),
+            format!(r#"range(0, 3).write_file("{}", csv)"#, literal(&csv_file)),
         )
         .expect("could not write test file");
 
@@ -873,7 +877,7 @@ mod tests {
         let marigold_file = tmp.join("test_install.marigold");
         fs::write(
             &marigold_file,
-            format!(r#"range(0, 3).write_file("{}", csv)"#, csv_file.display()),
+            format!(r#"range(0, 3).write_file("{}", csv)"#, literal(&csv_file)),
         )
         .expect("could not write test file");
 
@@ -929,7 +933,7 @@ mod tests {
         let marigold_file = tmp.join("test_clean.marigold");
         fs::write(
             &marigold_file,
-            format!(r#"range(0, 3).write_file("{}", csv)"#, csv_file.display()),
+            format!(r#"range(0, 3).write_file("{}", csv)"#, literal(&csv_file)),
         )
         .expect("could not write test file");
 
@@ -971,7 +975,7 @@ mod tests {
         let marigold_file = tmp.join("test_clean_all.marigold");
         fs::write(
             &marigold_file,
-            format!(r#"range(0, 3).write_file("{}", csv)"#, csv_file.display()),
+            format!(r#"range(0, 3).write_file("{}", csv)"#, literal(&csv_file)),
         )
         .expect("could not write test file");
 

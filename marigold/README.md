@@ -203,6 +203,12 @@ The `targets` and `tests` workflows build and test these targets on every push.
 CI also builds armv7 Linux, aarch64 Linux, x86_64 Windows (GNU) and
 `wasm32-unknown-unknown`.
 
+### Windows
+
+Windows gives a program's main thread 1 MiB of stack. Parsing the most deeply
+nested size notation needs about 1.1 MiB, so parse untrusted notation on a
+thread with at least 2 MiB.
+
 ### WebAssembly
 
 On both WebAssembly targets in the table:

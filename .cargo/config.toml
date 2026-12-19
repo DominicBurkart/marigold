@@ -5,3 +5,7 @@ rustflags = [
     "-C", "link-arg=-sALLOW_MEMORY_GROWTH=1",
     "-C", "link-arg=-sNODERAWFS=1",
 ]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "link-arg=/STACK:8388608"]
+rustdocflags = ["-C", "link-arg=/STACK:8388608"]
