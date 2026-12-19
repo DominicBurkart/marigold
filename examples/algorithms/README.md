@@ -27,8 +27,8 @@ Every example has three checks:
 - `map`, `filter` and `fold` take function names, not closures. Functions are
   emitted as plain `fn`, so bodies may allocate and use iterators. The examples
   below use fixed size arrays and `while` loops because they were written when
-  functions were emitted as `const fn`. Array literals need an explicit element type
-  when a method such as `.abs()` is called on their items.
+  functions were emitted as `const fn`. Array literals need an explicit element
+  type when a method such as `.abs()` is called on their items.
 - There are no comments at top level of a `.marigold` file. References live
   in this file.
 - Fixed-size inputs are declared inside functions. The analyzer sees only the
@@ -285,8 +285,8 @@ canonical class cannot be expressed.
 the 511-mask prefix instead; `tsp_held_karp` pins exact O(2).
 
 Simplification: the DP table (512 masks x 9 end cities, a fixed
-`[i32; 4608]`) is the fold state, a choice made when generated functions were `const fn`
-and had no heap structures.
+`[i32; 4608]`) is the fold state, a choice made when generated functions were
+`const fn` and had no heap structures.
 Each fold step fills exactly one mask row, pull-style, so subsets are visited
 in increasing order and every predecessor row is complete. `close_tour` is a
 separate map.
