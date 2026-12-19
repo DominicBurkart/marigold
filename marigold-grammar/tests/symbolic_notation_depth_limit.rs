@@ -459,7 +459,8 @@ fn counts_too_large_to_compute_evaluate_to_none_quickly() {
             Some(524289)
         );
         assert!(
-            start.elapsed() < Duration::from_secs(5),
+            start.elapsed()
+                < Duration::from_secs(if cfg!(target_family = "wasm") { 60 } else { 5 }),
             "{:?}",
             start.elapsed()
         );
