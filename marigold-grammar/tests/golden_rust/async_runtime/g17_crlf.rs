@@ -1,6 +1,6 @@
 async {
     use ::marigold::marigold_impl::*;
-    const fn f(x: i32) -> i32 {
+    fn f(x: i32) -> i32 {
   x
 }
 

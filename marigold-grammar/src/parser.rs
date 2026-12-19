@@ -2081,7 +2081,7 @@ mod function_grammar_tests {
         let result = parse_marigold("fn double(x: i32) -> i32 { x * 2 }");
         assert!(result.is_ok(), "Should parse simple function body");
         let output = result.unwrap();
-        assert!(output.contains("const fn double"));
+        assert!(output.contains("fn double"));
         assert!(output.contains("x * 2"));
     }
 
@@ -2170,8 +2170,8 @@ mod function_grammar_tests {
         );
         assert!(result.is_ok(), "Should parse multiple functions");
         let output = result.unwrap();
-        assert!(output.contains("const fn first"));
-        assert!(output.contains("const fn second"));
+        assert!(output.contains("fn first"));
+        assert!(output.contains("fn second"));
     }
 
     #[test]
@@ -2222,7 +2222,7 @@ mod function_grammar_tests {
             "Should parse function declaration with stream"
         );
         let output = result.unwrap();
-        assert!(output.contains("const fn double"));
+        assert!(output.contains("fn double"));
         assert!(output.contains("map") && output.contains("double"));
     }
 

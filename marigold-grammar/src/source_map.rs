@@ -85,7 +85,7 @@
 //! let function = &program.map.segments()[0];
 //! assert_eq!(function.kind, SegmentKind::Function);
 //! assert_eq!(&src[function.source.start..function.source.end], "fn double(x: i32) -> i32 { x * 2 }");
-//! assert!(program.rust[function.generated.start..function.generated.end].starts_with("const fn double("));
+//! assert!(program.rust[function.generated.start..function.generated.end].starts_with("fn double("));
 //!
 //! // From generated code back to Marigold: the innermost segment that produced a byte.
 //! let offset = program.rust.find("iter(0..3)").unwrap();
