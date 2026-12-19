@@ -193,7 +193,7 @@ fn assert_document_ok(doc: &Value, src: &str) {
                 gtext.starts_with("let stream_variable_runners_"),
                 "{gtext:?}"
             ),
-            "function" => assert!(gtext.starts_with("const fn "), "{gtext:?}"),
+            "function" => assert!(gtext.starts_with("fn "), "{gtext:?}"),
             "struct" | "enum" => assert!(
                 gtext.contains("struct ") || gtext.contains("enum "),
                 "{gtext:?}"

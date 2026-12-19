@@ -1,6 +1,6 @@
 async {
     use ::marigold::marigold_impl::*;
-    const fn pick(x: i32) -> i32 {
+    fn pick(x: i32) -> i32 {
     let y = match x {
         0 => 1,
         _ => {

@@ -277,7 +277,7 @@ fn assert_invariants(src: &str, g: &GeneratedProgram) {
             }
             K::Function => {
                 assert!(
-                    text.starts_with(&format!("const fn {}(", name.unwrap())),
+                    text.starts_with(&format!("fn {}(", name.unwrap())),
                     "{text}"
                 );
                 assert!(
@@ -905,8 +905,8 @@ fn lookups_work_on_the_out_of_order_program() {
             .generated
             .start
     );
-    let at = g.rust.find("const fn f").unwrap();
-    let back = g.map.source_for_generated(at + 3).unwrap();
+    let at = g.rust.find("fn f").unwrap();
+    let back = g.map.source_for_generated(at).unwrap();
     assert_eq!((back.kind, back.expr_index), (K::Function, 1));
     assert_eq!(src_text(src, back), "fn f(x: i32) -> i32 { x }");
 }

@@ -1,6 +1,6 @@
 async {
     use ::marigold::marigold_impl::*;
-    const fn label(x: i32) -> String {
+    fn label(x: i32) -> String {
     let s = "héllo → 日本語";
     let n: u32 = "bad";
     format!("{s}{x}{n}")

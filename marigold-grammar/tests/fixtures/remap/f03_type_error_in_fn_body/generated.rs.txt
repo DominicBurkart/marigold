@@ -1,6 +1,6 @@
 async {
     use ::marigold::marigold_impl::*;
-    const fn is_big(x: i32) -> bool {
+    fn is_big(x: i32) -> bool {
     x + "oops"
 }
 

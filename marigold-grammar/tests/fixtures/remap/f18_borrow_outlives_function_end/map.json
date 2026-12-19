@@ -1,0 +1,108 @@
+{
+  "segments": [
+    {
+      "generated": {
+        "start": 50,
+        "end": 255
+      },
+      "source": {
+        "start": 0,
+        "end": 205
+      },
+      "kind": "function",
+      "expr_index": 0,
+      "name": "hold"
+    },
+    {
+      "generated": {
+        "start": 53,
+        "end": 74
+      },
+      "source": {
+        "start": 3,
+        "end": 24
+      },
+      "kind": "function_signature",
+      "expr_index": 0,
+      "name": null
+    },
+    {
+      "generated": {
+        "start": 75,
+        "end": 255
+      },
+      "source": {
+        "start": 25,
+        "end": 205
+      },
+      "kind": "function_body",
+      "expr_index": 0,
+      "name": null
+    },
+    {
+      "generated": {
+        "start": 257,
+        "end": 3455
+      },
+      "source": {
+        "start": 206,
+        "end": 252
+      },
+      "kind": "non_returning_stream",
+      "expr_index": 1,
+      "name": null
+    },
+    {
+      "generated": {
+        "start": 330,
+        "end": 1692
+      },
+      "source": {
+        "start": 228,
+        "end": 252
+      },
+      "kind": "output_write_file",
+      "expr_index": 1,
+      "name": null
+    },
+    {
+      "generated": {
+        "start": 1692,
+        "end": 1746
+      },
+      "source": {
+        "start": 206,
+        "end": 217
+      },
+      "kind": "input_range",
+      "expr_index": 1,
+      "name": null
+    },
+    {
+      "generated": {
+        "start": 1747,
+        "end": 1756
+      },
+      "source": {
+        "start": 218,
+        "end": 227
+      },
+      "kind": "stream_map",
+      "expr_index": 1,
+      "name": null
+    },
+    {
+      "generated": {
+        "start": 1756,
+        "end": 3452
+      },
+      "source": {
+        "start": 228,
+        "end": 252
+      },
+      "kind": "output_write_file",
+      "expr_index": 1,
+      "name": null
+    }
+  ]
+}

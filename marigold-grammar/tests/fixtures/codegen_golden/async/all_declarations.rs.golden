@@ -18,7 +18,7 @@ impl Hull {
 hull: Hull,
 }
 
-const fn keep(v: Vaisseau) -> bool { true }
+fn keep(v: Vaisseau) -> bool { true }
 
 let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; 
            ::marigold::marigold_impl::csv_async::AsyncDeserializer::from_reader(

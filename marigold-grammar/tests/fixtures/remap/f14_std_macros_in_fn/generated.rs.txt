@@ -1,6 +1,6 @@
 async {
     use ::marigold::marigold_impl::*;
-    const fn show(x: i32) -> i32 {
+    fn show(x: i32) -> i32 {
     println!("{}", undefined_thing);
     let v = vec![1, 2, "x"];
     x

@@ -12,11 +12,11 @@ impl Sensor {
     pub const READING_CARDINALITY: u8 = 126;
 }
 
-const fn to_sensor(i: i32) -> Sensor {
+fn to_sensor(i: i32) -> Sensor {
             Sensor { reading: i as i8 }
         }
 
-const fn get_reading(s: Sensor) -> i8 {
+fn get_reading(s: Sensor) -> i8 {
             s.reading
         }
 

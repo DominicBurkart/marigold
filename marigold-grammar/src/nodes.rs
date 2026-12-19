@@ -882,7 +882,7 @@ impl FnDeclarationNode {
         let body = &self.body;
 
         let mut emit = Emit::default();
-        emit.push("const fn ");
+        emit.push("fn ");
         emit.piece(Role::Signature, |e| {
             e.push(&format!("{name}({parameters_string}) -> {output_type}"))
         });

@@ -426,7 +426,7 @@ fn check_statement_layout(src: &str, g: &GeneratedProgram, i: usize) {
                 (sig.kind, body.kind),
                 (K::FunctionSignature, K::FunctionBody)
             );
-            assert_eq!(&g.rust[s.generated.start..sig.generated.start], "const fn ");
+            assert_eq!(&g.rust[s.generated.start..sig.generated.start], "fn ");
             assert_eq!(&g.rust[sig.generated.end..body.generated.start], " ");
             assert_eq!(body.generated.end, s.generated.end);
             assert_eq!(gtext(g, body), stext(src, body));
@@ -647,7 +647,7 @@ fn assert_nested(src: &str, g: &GeneratedProgram) {
                 let lead = match s.kind {
                     K::Struct => format!("struct {n} "),
                     K::Enum => format!("enum {n} "),
-                    _ => format!("const fn {n}("),
+                    _ => format!("fn {n}("),
                 };
                 assert!(text.contains(&lead), "{text}");
             }
@@ -1368,7 +1368,7 @@ fn t2_g12_function_signature_and_verbatim_body() {
         src,
         vec![
             top(K::Function, Some("double"), "double", src, gx(
-                "const fn double(x: i32, y: &str) -> ::marigold::marigold_impl::arrayvec::ArrayString<10> { x * 2 }"
+                "fn double(x: i32, y: &str) -> ::marigold::marigold_impl::arrayvec::ArrayString<10> { x * 2 }"
             )),
             sub(
                 1,
@@ -1387,7 +1387,7 @@ fn t2_g12_function_signature_and_verbatim_body() {
                 Some("z"),
                 "z",
                 "fn z() -> i32 { 1 }",
-                gx("const fn z() -> i32 { 1 }"),
+                gx("fn z() -> i32 { 1 }"),
             ),
             sub(1, K::FunctionSignature, "z() -> i32", gx("z() -> i32")),
             sub(1, K::FunctionBody, "{ 1 }", gx("{ 1 }")),

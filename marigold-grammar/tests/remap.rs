@@ -678,25 +678,23 @@ fn g06_crlf_function_maps_exactly_and_offsets_count_the_carriage_return() {
 
 #[test]
 fn g07_macro_expansion_in_a_library_file_follows_the_call_site_into_the_function() {
-    let fx = load("f06_mismatched_variable_types");
+    let fx = load("f19_assert_macro_in_library_file");
     remapper!(fx, r);
-    let m = r.remap(find(&fx, "cannot call non-const function `format`"));
+    let m = r.remap(find(&fx, "binary operation `==` cannot be applied"));
     let p = m.primary.as_ref().unwrap();
-    assert_mapped(&fx.src, p, Exact, "format!(\"n{x}\")", (2, 29));
-    assert_eq!(p.via_macro.as_deref(), Some("format!"));
+    assert_mapped(&fx.src, p, Exact, "assert_eq!(Foo, Foo)", (1, 39));
+    assert_eq!(p.via_macro.as_deref(), Some("assert_eq!"));
     let raw = p.raw.as_ref().unwrap();
     assert!(
-        raw.file_name.contains("/library/alloc/src/macros.rs"),
+        raw.file_name.contains("/library/core/src/macros/mod.rs"),
         "raw keeps what rustc said"
     );
-    let m2 = r.remap(find(&fx, "non-const formatting macro"));
-    assert_mapped(
-        &fx.src,
-        m2.primary.as_ref().unwrap(),
-        Exact,
-        "format!(\"n{x}\")",
-        (2, 29),
-    );
+}
+
+#[test]
+fn g07b_a_stream_variable_that_cannot_be_copied_maps_to_the_variable_declaration() {
+    let fx = load("f06_mismatched_variable_types");
+    remapper!(fx, r);
     let e0277 = r.remap(find(&fx, "the trait bound `String: std::marker::Copy`"));
     assert_mapped(
         &fx.src,
@@ -772,12 +770,12 @@ fn g11_error_after_a_variable_maps_to_the_consumer_expression() {
 
 #[test]
 fn g12_last_byte_of_a_function_segment_is_still_exact() {
-    let fx = load("f12_moved_value_clone_suggestion");
+    let fx = load("f18_borrow_outlives_function_end");
     remapper!(fx, r);
-    let m = r.remap(find(&fx, "destructor of `String`"));
-    assert_mapped(&fx.src, m.primary.as_ref().unwrap(), Exact, "t", (3, 9));
-    assert_mapped(&fx.src, &m.secondary[0], Exact, "}", (5, 1));
-    let seg = seg_in(&fx, "dup");
+    let m = r.remap(find(&fx, "`s` does not live long enough"));
+    assert_mapped(&fx.src, m.primary.as_ref().unwrap(), Exact, "&s", (6, 15));
+    assert_mapped(&fx.src, &m.secondary[0], Exact, "}", (8, 1));
+    let seg = seg_in(&fx, "hold");
     assert_eq!(
         m.secondary[0].raw.as_ref().unwrap().byte_end,
         seg.generated.end
@@ -802,7 +800,7 @@ fn g13_return_type_in_the_function_header_is_exact_too() {
     assert_mapped(&fx.src, m.primary.as_ref().unwrap(), Exact, "x", (2, 5));
     assert_mapped(&fx.src, &m.secondary[0], Exact, "i64", (1, 21));
     let seg = seg_in(&fx, "widen");
-    assert!(fx.program.rust[seg.generated.start..].starts_with("const fn widen"));
+    assert!(fx.program.rust[seg.generated.start..].starts_with("fn widen"));
 }
 
 #[test]
@@ -1250,10 +1248,10 @@ fn d04_span_leaving_its_segment_into_glue_stays_attributed_to_that_one_expressio
 }
 
 #[test]
-fn d05_function_header_const_is_segment_level_but_the_rest_is_exact() {
+fn d05_function_header_is_exact_like_the_rest() {
     let (src, program) = mini();
     let f = seg_of(&program, SegmentKind::Function, 0);
-    assert!(program.rust[f.generated.start..].starts_with("const fn f("));
+    assert!(program.rust[f.generated.start..].starts_with("fn f("));
     let m = map_one(
         &src,
         &program,
@@ -1266,8 +1264,7 @@ fn d05_function_header_const_is_segment_level_but_the_rest_is_exact() {
             true,
         ),
     );
-    assert_eq!(m.precision, Seg);
-    assert_eq!(slice(&src, &m), "fn f(x: i32) -> i32 { x + 1 }");
+    assert_mapped(&src, &m, Exact, "fn f(", (1, 1));
     let plus = f.generated.start + program.rust[f.generated.start..].find('+').unwrap();
     let m = map_one(
         &src,
@@ -1282,7 +1279,7 @@ fn d05_function_header_const_is_segment_level_but_the_rest_is_exact() {
         "",
         &rustc_span("gen.rs", &program.rust, f.generated.start, plus + 1, true),
     );
-    assert_eq!(m.precision, Seg);
+    assert_eq!(m.precision, Exact);
 }
 
 #[test]
@@ -2161,7 +2158,7 @@ fn h03_zero_width_insertion_at_the_very_end_of_a_function_stays_exact_and_zero_w
             true,
         ),
     );
-    assert_eq!(m.precision, Seg);
+    assert_eq!(m.precision, Exact);
 }
 
 #[test]
@@ -2537,12 +2534,12 @@ fn f03_agrees_with_source_map_lookup_for_every_offset() {
 
 #[test]
 fn g01_two_hundred_thousand_diagnostics_all_map_the_same() {
-    let fx = load("f06_mismatched_variable_types");
+    let fx = load("f19_assert_macro_in_library_file");
     remapper!(fx, r);
     let one = fx
         .diags
         .iter()
-        .find(|d| d.message.contains("non-const function"))
+        .find(|d| d.message.contains("binary operation `==`"))
         .unwrap();
     let mut n_exact = 0usize;
     for _ in 0..200_000 {
@@ -3245,15 +3242,8 @@ fn n01_a_nested_segment_whose_bytes_equal_the_source_is_exact_whatever_its_kind(
             flat.map_span(&sp(off, off + 1)),
             deep.map_span(&sp(off, off + 1)),
         );
-        let want = if off < f.generated.start + "const ".len() {
-            Seg
-        } else {
-            Exact
-        };
-        assert_eq!((a.precision, b.precision), (want, want), "byte {off}");
-        if want == Exact {
-            assert_eq!(a.marigold, b.marigold, "byte {off}");
-        }
+        assert_eq!((a.precision, b.precision), (Exact, Exact), "byte {off}");
+        assert_eq!(a.marigold, b.marigold, "byte {off}");
     }
 }
 
@@ -3265,9 +3255,9 @@ fn n02_a_shared_last_byte_is_not_exactness_unless_the_kind_says_the_generated_te
     let sig_g = program.rust[f.generated.start..].find(" {").unwrap();
     let sig_s = src.find(" {").unwrap();
     for (kind, want) in [
-        (SegmentKind::StreamVariable, Seg),
-        (SegmentKind::Struct, Seg),
-        (SegmentKind::Enum, Seg),
+        (SegmentKind::StreamVariable, Exact),
+        (SegmentKind::Struct, Exact),
+        (SegmentKind::Enum, Exact),
         (SegmentKind::Function, Exact),
     ] {
         let (_, nested, _, child) = nested_in_f(kind, (0, sig_g), (0, sig_s));
@@ -4659,7 +4649,7 @@ fn assert_t2(span: &MappedSpan, precision: Precision, kind: SegmentKind, source:
 
 #[test]
 fn t2_01_a_span_in_a_function_body_is_exact() {
-    let (p, m) = t2_map("x + 1", "const fn f");
+    let (p, m) = t2_map("x + 1", "fn f(");
     assert_t2(&p, Exact, SegmentKind::FunctionBody, "x + 1");
     assert!(!m.likely_generated_noise());
 }
@@ -4667,7 +4657,7 @@ fn t2_01_a_span_in_a_function_body_is_exact() {
 #[test]
 fn t2_02_spans_in_a_function_signature_are_exact() {
     for needle in ["x: i32", "-> i32"] {
-        let (p, m) = t2_map(needle, "const fn f");
+        let (p, m) = t2_map(needle, "fn f(");
         assert_t2(&p, Exact, SegmentKind::FunctionSignature, needle);
         assert!(!m.likely_generated_noise());
     }
@@ -4794,6 +4784,16 @@ fn applicable_fixture_suggestions_are_exactly_these_and_commute() {
             "FunctionBody".to_string(),
         ),
         (
+            "f12_moved_value_clone_suggestion".to_string(),
+            ".clone()".to_string(),
+            "FunctionBody".to_string(),
+        ),
+        (
+            "f13_into_suggestion".to_string(),
+            ".into()".to_string(),
+            "FunctionBody".to_string(),
+        ),
+        (
             "f16_missing_semicolon_zero_width".to_string(),
             ";".to_string(),
             "FunctionBody".to_string(),
@@ -4900,20 +4900,20 @@ fn applicable_suggestions_commute_and_everything_else_is_denied() {
         ),
         (true, "returning_stream_0", "map(f)", 4, 1, "g", Some(true)),
         (true, "returning_stream_0", "map(f)", 4, 1, "Ok", Some(true)),
-        (true, "const fn f", "fn f(", 0, 2, "g", Some(false)),
-        (true, "const fn f", "x + 1", 0, 5, "x + 2", Some(true)),
-        (true, "const fn f", "-> i32", 3, 3, "i64", Some(true)),
-        (true, "const fn f", "(x: i32)", 1, 1, "y", Some(true)),
+        (true, "fn f(", "fn f(", 0, 2, "g", Some(false)),
+        (true, "fn f(", "x + 1", 0, 5, "x + 2", Some(true)),
+        (true, "fn f(", "-> i32", 3, 3, "i64", Some(true)),
+        (true, "fn f(", "(x: i32)", 1, 1, "y", Some(true)),
         (true, "struct S", "a: u8", 3, 2, "u16", Some(true)),
-        (true, "const fn f", ") -> i32", 1, 1, "", Some(false)),
-        (true, "const fn f", ") -> i32", 1, 1, "  ", Some(false)),
-        (true, "const fn f", "-> i32", 2, 1, "", Some(false)),
-        (true, "const fn f", "i32", 0, 3, "i32 ", None),
-        (true, "const fn f", "i32", 0, 3, "", None),
-        (false, "const fn f", "Option", 0, 6, " ", Some(false)),
-        (false, "const fn f", "Option", 0, 6, "\t", Some(false)),
-        (false, "const fn f", "Option", 0, 6, "\n", Some(false)),
-        (false, "const fn f", "Option", 0, 6, "Result", Some(true)),
+        (true, "fn f(", ") -> i32", 1, 1, "", Some(false)),
+        (true, "fn f(", ") -> i32", 1, 1, "  ", Some(false)),
+        (true, "fn f(", "-> i32", 2, 1, "", Some(false)),
+        (true, "fn f(", "i32", 0, 3, "i32 ", None),
+        (true, "fn f(", "i32", 0, 3, "", None),
+        (false, "fn f(", "Option", 0, 6, " ", Some(false)),
+        (false, "fn f(", "Option", 0, 6, "\t", Some(false)),
+        (false, "fn f(", "Option", 0, 6, "\n", Some(false)),
+        (false, "fn f(", "Option", 0, 6, "Result", Some(true)),
     ];
     let mut applicable_rows = 0;
     for (a, after, needle, offset, len, replacement, want) in rows {
@@ -4958,12 +4958,12 @@ fn applicable_suggestions_commute_and_everything_else_is_denied() {
 fn the_gate_fails_closed_when_the_inputs_cannot_be_regenerated() {
     let program = marigold_generate(T2_SRC).unwrap();
     let ma = Some("MachineApplicable");
-    let (ok, _) = suggestion_applicable(T2_SRC, &program, "const fn f", "x + 1", 0, 5, "x + 2", ma);
+    let (ok, _) = suggestion_applicable(T2_SRC, &program, "fn f(", "x + 1", 0, 5, "x + 2", ma);
     assert!(ok);
     let (bad_source, _) = suggestion_applicable(
         "fn f(x: i32) -> i32 { x + 1 ",
         &program,
-        "const fn f",
+        "fn f(",
         "x + 1",
         0,
         5,
@@ -4973,8 +4973,7 @@ fn the_gate_fails_closed_when_the_inputs_cannot_be_regenerated() {
     assert!(!bad_source);
     let mut stale = GeneratedProgram::new(program.rust.clone(), program.map.clone());
     stale.rust.push('\n');
-    let (stale_ok, _) =
-        suggestion_applicable(T2_SRC, &stale, "const fn f", "x + 1", 0, 5, "x + 2", ma);
+    let (stale_ok, _) = suggestion_applicable(T2_SRC, &stale, "fn f(", "x + 1", 0, 5, "x + 2", ma);
     assert!(!stale_ok);
     let other = marigold_generate("range(0, 3).return").unwrap();
     let (other_ok, _) =

@@ -1,0 +1,2 @@
+fn check(x: i32) -> i32 { struct Foo; assert_eq!(Foo, Foo); x }
+range(0, 5).map(check).write_file("a.csv", csv)

@@ -20,7 +20,7 @@
 //!   its generated and Marigold text, because the generated code is `const ` plus the source.
 //!   The range is the exact same text in the Marigold source, and a zero-width insertion
 //!   point stays zero-width. A kind that is only *partly* verbatim (a function signature
-//!   that is generated as `const fn <signature>`) is [`Precision::Segment`], never a guessed
+//!   that is generated as `fn <signature>`) is [`Precision::Segment`], never a guessed
 //!   sub-range: a shared last byte such as `)` proves nothing.
 //! * [`Precision::Segment`]: the span lies inside one [`Segment`];
 //!   the range is that segment's whole source (never a guessed sub-range).
@@ -232,7 +232,7 @@ pub struct MarigoldLocation {
 /// let program = marigold_generate(src).unwrap();
 /// let is_generated = |_: &str| true;
 /// let remapper = Remapper::new(&program, src, &is_generated);
-/// let line = program.rust[..program.rust.find("const fn").unwrap()].matches('\n').count() + 1;
+/// let line = program.rust[..program.rust.find("fn ").unwrap()].matches('\n').count() + 1;
 /// let segment = remapper.locate("x.rs", line, None, TraceColumnUnit::Chars).segment.unwrap();
 /// assert_eq!((segment.kind, segment.expr_index, segment.name.as_deref()), (SegmentKind::Function, 0, Some("f")));
 /// assert_eq!(program.map.segments()[segment.index].kind, SegmentKind::Function);
@@ -1860,10 +1860,10 @@ fn source_range_fits(source: &str, range: ByteRange) -> bool {
 }
 
 /// Whether the generated text of a segment of this kind is known to *end* with the Marigold
-/// text: the generated `const fn name(..) { .. }` is the user's `fn name(..) { .. }` plus a
+/// text: the generated `fn name(..) { .. }` is the user's `fn name(..) { .. }` plus a
 /// prefix. This is a property of the kind, never of the bytes: two texts that merely share a
 /// last `)` prove nothing, so every other kind needs its whole generated text to equal its
-/// Marigold text. A function signature that is generated as `const fn <signature>` is
+/// Marigold text. A function signature that is generated as `fn <signature>` is
 /// therefore only [`Precision::Segment`] until its kind is added here.
 ///
 /// The `match` has no wildcard on purpose: a new [`SegmentKind`] does not compile until
