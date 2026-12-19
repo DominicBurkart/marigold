@@ -1398,6 +1398,13 @@ fn is_constant_count(expression: &Symbolic) -> bool {
     }
 }
 
+fn is_constant_upper_bound(expression: &Symbolic) -> bool {
+    match expression {
+        Symbolic::Filtered(inner) => is_constant_upper_bound(inner),
+        other => is_constant_count(other),
+    }
+}
+
 fn cardinality_to_time_class(cardinality: &Symbolic) -> ComplexityClass {
     if is_constant_count(cardinality) {
         return ComplexityClass::O1;
@@ -1418,6 +1425,7 @@ fn step_work_class(cardinality: &Symbolic, kind: &StreamFunctionKind) -> Complex
         StreamFunctionKind::Permutations(k) => ComplexityClass::OPermutational(*k),
         StreamFunctionKind::PermutationsWithReplacement(k) => ComplexityClass::OPolynomial(*k),
         StreamFunctionKind::Combinations(k) => ComplexityClass::OCombinatorial(*k),
+        _ if is_constant_upper_bound(cardinality) => ComplexityClass::O1,
         _ => cardinality_to_time_class(cardinality),
     }
 }
@@ -2067,6 +2075,35 @@ mod tests {
         let result = propagate_cardinality(card, &StreamFunctionKind::KeepFirstN(5));
         assert!(matches!(result, Symbolic::Min(_, _)));
         assert_eq!(result.try_evaluate(), Some(BigUint::from(5u64)));
+    }
+
+    #[test]
+    fn linear_steps_over_a_filtered_constant_are_o1_but_combinatorial_steps_are_not() {
+        let bounded = Symbolic::Filtered(Box::new(Symbolic::Constant(BigUint::from(100u64))));
+        for kind in [
+            StreamFunctionKind::Map,
+            StreamFunctionKind::Filter,
+            StreamFunctionKind::FilterMap,
+            StreamFunctionKind::Ok,
+            StreamFunctionKind::Fold,
+        ] {
+            assert_eq!(step_work_class(&bounded, &kind), ComplexityClass::O1);
+        }
+        assert_eq!(
+            step_work_class(&bounded, &StreamFunctionKind::Permutations(2)),
+            ComplexityClass::OPermutational(2)
+        );
+        assert!(!is_constant_count(&bounded));
+        let open = Symbolic::Filtered(Box::new(Symbolic::Unknown));
+        assert_eq!(
+            step_work_class(&open, &StreamFunctionKind::Filter),
+            ComplexityClass::Unknown
+        );
+        let sized = Symbolic::Filtered(Box::new(Symbolic::Param(SizeName::new("rows").unwrap())));
+        assert_eq!(
+            step_work_class(&sized, &StreamFunctionKind::Map),
+            ComplexityClass::ON
+        );
     }
 
     #[test]

@@ -100,35 +100,39 @@ fn stateful_fold() {
 
 #[test]
 fn multi_consumer() {
-    // multi_consumer.marigold defines:
-    //   digits = range(0, 10)                            -- constant-cardinality source
-    //   stream[0]: digits.filter(is_even).return         -- O(1): constant-input early return
-    //   stream[1]: digits.filter(is_odd).map(...).return -- O(n): map on Filtered cardinality
-    //
-    // stream[0] is O(1) because the entire pipeline resolves to a compile-time constant:
-    // range(0,10) has a known cardinality, and step_work_class short-circuits to O(1) via
-    // the constant-input early return (try_evaluate().is_some()).
-    //
-    // stream[1] is O(n) because odd_digits = digits.filter(is_odd) has Symbolic::Filtered
-    // cardinality -- try_evaluate() returns None for Filtered, so the early return does NOT
-    // apply. The downstream map step therefore inherits the O(n) class from the filtered
-    // (unknown-at-compile-time) source.
-    //
-    // The exact_time for stream[1] is O(n), not O(2n): the filter step operates on the
-    // constant-cardinality range(0,10) and is correctly classified O(1); only the map step
-    // on the filtered (Symbolic::Filtered) output contributes an O(n) term. This is expected
-    // behaviour introduced by the constant-input fix and is not a regression.
     let result = analyze_file("tests/programs/multi_consumer.marigold");
     assert_eq!(result.streams.len(), 2);
 
     assert_eq!(result.streams[0].time_class, ComplexityClass::O1);
-    assert_eq!(
-        result.streams[0].exact_time,
-        ExactComplexity::from_str("O(1)").unwrap()
-    );
+    assert_eq!(result.streams[0].exact_time.to_string(), "O(1)");
+    assert_eq!(result.streams[1].time_class, ComplexityClass::O1);
+    assert_eq!(result.streams[1].exact_time.to_string(), "O(2)");
+    assert_eq!(result.program_time, ComplexityClass::O1);
+}
 
-    assert_eq!(result.streams[1].time_class, ComplexityClass::ON);
-    assert_eq!(result.streams[1].exact_time.to_string(), "O(n)");
+#[test]
+fn second_consumer_of_a_bounded_filtered_variable_is_constant_time() {
+    let source = "evens = range(0, 100)\n  .filter(is_even)\n\nevens\n  .filter(is_divisible_by_ten)\n  .write_file(\"/dev/stdout\", csv)\n";
+    let result = marigold_grammar::marigold_analyze(source).unwrap();
+    assert_eq!(result.streams.len(), 1);
+    assert_eq!(result.streams[0].time_class, ComplexityClass::O1);
+    assert_eq!(result.streams[0].exact_time.to_string(), "O(2)");
+    assert_eq!(result.program_time, ComplexityClass::O1);
+    assert_eq!(result.program_exact_time.to_string(), "O(2)");
+}
+
+#[test]
+fn inline_double_filter_of_bounded_input_is_constant_time() {
+    let source = "range(0, 100).filter(is_even).filter(is_divisible_by_ten).return";
+    let result = marigold_grammar::marigold_analyze(source).unwrap();
+    assert_eq!(result.streams[0].time_class, ComplexityClass::O1);
+}
+
+#[test]
+fn filtering_an_unbounded_input_stays_linear() {
+    let source = "evens = read_file(\"data.csv\", csv, struct=Data).ok().filter(is_even)\n\nevens.filter(is_divisible_by_ten).return\n";
+    let result = marigold_grammar::marigold_analyze(source).unwrap();
+    assert_ne!(result.program_time, ComplexityClass::O1);
 }
 
 #[test]
