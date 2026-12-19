@@ -4,15 +4,15 @@
       {
         "description": "input.filter(...).keep_first_n(5, ...).return",
         "cardinality": "min(≤100, 5)",
-        "time_class": "O(n)",
-        "exact_time": "O(n)",
+        "time_class": "O(1)",
+        "exact_time": "O(2)",
         "space_class": "O(1)",
         "exact_space": "O(2)",
         "collects_input": false
       }
     ],
-    "program_time": "O(n)",
-    "program_exact_time": "O(n)",
+    "program_time": "O(1)",
+    "program_exact_time": "O(2)",
     "program_space": "O(1)",
     "program_exact_space": "O(2)",
     "program_cardinality": "min(≤100, 5)"
@@ -28,8 +28,8 @@
       "complexity": {
         "description": "input.filter(...).keep_first_n(5, ...).return",
         "cardinality": "min(≤100, 5)",
-        "time_class": "O(n)",
-        "exact_time": "O(n)",
+        "time_class": "O(1)",
+        "exact_time": "O(2)",
         "space_class": "O(1)",
         "exact_space": "O(2)",
         "collects_input": false
