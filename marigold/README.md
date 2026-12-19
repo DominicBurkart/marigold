@@ -189,5 +189,48 @@ Marigold supports async tracing, e.g. with tokio-console.
 
 ## Platforms
 
-Marigold's CI builds against aarch64, arm, WASM, and x86 targets, and builds
-the x86 target in mac and windows environments.
+The `targets` and `tests` workflows build and test these targets on every push.
+
+| Target | How CI tests it | Limits |
+| --- | --- | --- |
+| `x86_64-unknown-linux-gnu` | native | |
+| `aarch64-apple-darwin` | native | |
+| `aarch64-pc-windows-msvc` | native | |
+| `riscv64gc-unknown-linux-musl` | QEMU | `otel-otlp` is built, not tested |
+| `wasm32-wasip2` | Wasmtime | no `async-std`, `otel-otlp` |
+| `wasm64-unknown-emscripten` | Node, nightly | no `async-std`, `otel-otlp` |
+
+CI also builds armv7 Linux, aarch64 Linux, x86_64 Windows (GNU) and
+`wasm32-unknown-unknown`.
+
+### WebAssembly
+
+On both WebAssembly targets in the table:
+
+- Programs run on one thread. Use a current-thread tokio runtime.
+- `read_file` and `write_file` block that thread.
+- The `marigold` CLI offers `analyze`, `check` and `emit`. The other commands
+  need cargo.
+- `marigold-lsp` is not supported.
+- Metric readers that start a thread, such as `PeriodicReader`, do not work.
+
+To build and run the CLI for `wasm32-wasip2`:
+
+```sh
+cargo build --target wasm32-wasip2 -p marigold --features cli
+wasmtime run --dir=. target/wasm32-wasip2/debug/marigold.wasm \
+  check hello_world.marigold
+```
+
+Add `-W max-wasm-stack=8388608` if you analyze deeply nested input.
+
+`wasm64-unknown-emscripten` is a Rust tier 3 target. Build it with a nightly
+toolchain and `-Zbuild-std`, and add this to your project's `.cargo/config.toml`:
+
+```toml
+[target.wasm64-unknown-emscripten]
+rustflags = ["-C", "link-arg=-sMALLOC=mimalloc"]
+```
+
+Emscripten's default allocator returns pointers with less alignment than Rust's
+standard library expects on this target, which aborts the program.

@@ -1,0 +1,120 @@
+name:                targets
+
+on:                  [push]
+
+permissions:
+  contents:          read
+
+env:
+  CARGO_TERM_COLOR:  always
+
+jobs:
+  wasm32_wasip2:
+    name:            Target wasm32-wasip2
+    runs-on:         ubuntu-latest
+    timeout-minutes: 60
+    env:
+      WASMTIME:      wasmtime run -W max-wasm-stack=8388608 --dir=. --dir=.. --dir=${{ github.workspace }} --dir=/tmp
+    steps:
+    - uses:          actions/checkout@v4
+    - uses:          dtolnay/rust-toolchain@stable
+      with:
+        targets:     wasm32-wasip2
+    - uses:          bytecodealliance/actions/wasmtime/setup@v1
+    - uses:          Swatinem/rust-cache@v2
+    - name:          Test
+      run: |
+        export CARGO_TARGET_WASM32_WASIP2_RUNNER="$WASMTIME"
+        for features in "" marigold/tokio marigold/tokio,marigold/io marigold/tokio,marigold/io,marigold/otel; do
+          cargo test --target wasm32-wasip2 -p marigold-grammar -p marigold-impl -p marigold -p tests --lib --tests ${features:+--features "$features"}
+        done
+    - name:          Build and run the CLI
+      run: |
+        cargo build --target wasm32-wasip2 -p marigold --features cli
+        $WASMTIME target/wasm32-wasip2/debug/marigold.wasm analyze hello_world.marigold
+        $WASMTIME target/wasm32-wasip2/debug/marigold.wasm check hello_world.marigold
+        $WASMTIME target/wasm32-wasip2/debug/marigold.wasm emit hello_world.marigold
+
+  wasm64_emscripten:
+    name:            Target wasm64-unknown-emscripten
+    runs-on:         ubuntu-latest
+    timeout-minutes: 60
+    env:
+      NIGHTLY:       nightly-2026-12-18
+      EMSDK_VERSION: 7.0.5
+    steps:
+    - uses:          actions/checkout@v4
+    - uses:          dtolnay/rust-toolchain@master
+      with:
+        toolchain:   ${{ env.NIGHTLY }}
+        components:  rust-src
+    - name:          Install Emscripten
+      run: |
+        git clone --depth 1 https://github.com/emscripten-core/emsdk "$RUNNER_TEMP/emsdk"
+        "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+        "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+    - uses:          Swatinem/rust-cache@v2
+    - name:          Test
+      run: |
+        source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+        export CARGO_TARGET_WASM64_UNKNOWN_EMSCRIPTEN_RUNNER="$EMSDK_NODE --stack-size=7800"
+        for features in "" marigold/tokio,marigold/io,marigold/otel; do
+          cargo +"$NIGHTLY" test -Zbuild-std --target wasm64-unknown-emscripten -p marigold-grammar -p marigold-impl -p marigold -p tests --lib --tests ${features:+--features "$features"}
+        done
+
+  aarch64_apple_darwin:
+    name:            Target aarch64-apple-darwin
+    runs-on:         macos-15
+    timeout-minutes: 90
+    steps:
+    - uses:          actions/checkout@v4
+    - uses:          dtolnay/rust-toolchain@stable
+      with:
+        targets:     aarch64-apple-darwin
+    - uses:          Swatinem/rust-cache@v2
+    - run:           cargo test --target aarch64-apple-darwin
+    - run:           cargo test --target aarch64-apple-darwin --all-features
+    - run:           cargo test --target aarch64-apple-darwin --features async-std
+    - run:           cargo test --target aarch64-apple-darwin -p marigold --features cli
+
+  aarch64_windows_msvc:
+    name:            Target aarch64-pc-windows-msvc
+    runs-on:         windows-11-arm
+    timeout-minutes: 90
+    steps:
+    - run:           git config --global core.autocrlf false
+    - uses:          actions/checkout@v4
+    - uses:          dtolnay/rust-toolchain@stable
+      with:
+        targets:     aarch64-pc-windows-msvc
+    - uses:          Swatinem/rust-cache@v2
+    - run:           cargo test --target aarch64-pc-windows-msvc
+    - run:           cargo test --target aarch64-pc-windows-msvc --all-features
+    - run:           cargo test --target aarch64-pc-windows-msvc --features async-std
+    - run:           cargo test --target aarch64-pc-windows-msvc -p marigold --features cli
+
+  riscv64_linux_musl:
+    name:            Target riscv64gc-unknown-linux-musl
+    runs-on:         ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CARGO_TARGET_RISCV64GC_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+      CARGO_TARGET_RISCV64GC_UNKNOWN_LINUX_MUSL_RUNNER: qemu-riscv64-static
+      CARGO_TARGET_RISCV64GC_UNKNOWN_LINUX_MUSL_RUSTFLAGS: -C target-feature=+crt-static -C link-self-contained=yes
+      CARGO_TARGET_RISCV64GC_UNKNOWN_LINUX_MUSL_RUSTDOCFLAGS: -C target-feature=+crt-static -C link-self-contained=yes
+    steps:
+    - uses:          actions/checkout@v4
+    - uses:          dtolnay/rust-toolchain@stable
+      with:
+        targets:     riscv64gc-unknown-linux-musl
+    - run:           sudo apt-get update && sudo apt-get install -y qemu-user-static binfmt-support
+    - uses:          Swatinem/rust-cache@v2
+    - run:           cargo test --config 'profile.dev.package."*".opt-level=3' --target riscv64gc-unknown-linux-musl
+    - run:           cargo test --config 'profile.dev.package."*".opt-level=3' --target riscv64gc-unknown-linux-musl --features tokio,io,otel
+    - run:           cargo test --config 'profile.dev.package."*".opt-level=3' --target riscv64gc-unknown-linux-musl --features async-std
+    - name:          Build with OTLP export (aws-lc needs a C cross compiler)
+      run: |
+        python3 -m venv "$RUNNER_TEMP/zig"
+        "$RUNNER_TEMP/zig/bin/pip" install cargo-zigbuild==0.23.4 ziglang==0.17.1
+        PATH="$RUNNER_TEMP/zig/bin:$PATH" cargo zigbuild --target riscv64gc-unknown-linux-musl -p marigold --features tokio,io,otel-otlp
+    - run:           cargo test --config 'profile.dev.package."*".opt-level=3' --target riscv64gc-unknown-linux-musl -p marigold --features cli

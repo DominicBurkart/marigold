@@ -1,0 +1,7 @@
+[target.wasm64-unknown-emscripten]
+rustflags = [
+    "-C", "link-arg=-sMALLOC=mimalloc",
+    "-C", "link-arg=-sSTACK_SIZE=8388608",
+    "-C", "link-arg=-sALLOW_MEMORY_GROWTH=1",
+    "-C", "link-arg=-sNODERAWFS=1",
+]
