@@ -189,7 +189,7 @@ Marigold supports async tracing, e.g. with tokio-console.
 
 ## Platforms
 
-The `targets` and `tests` workflows build and test these targets on every push.
+The `tests` workflow builds and tests these targets on every push.
 
 | Target | How CI tests it | Limits |
 | --- | --- | --- |
