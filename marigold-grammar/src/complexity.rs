@@ -3366,7 +3366,13 @@ pub(crate) mod cardinality_join {
                     streams.rotate_left(rotation % len);
                     prop_assert_eq!(&joined, &fold_program_cardinality(streams.clone()));
                     let mut parts = flattened(&joined);
+                    let mut distinct: Vec<&Cardinality> = Vec::new();
                     for stream in &huge {
+                        if !distinct.contains(&stream) {
+                            distinct.push(stream);
+                        }
+                    }
+                    for stream in distinct {
                         for term in flattened(stream) {
                             let index = parts.iter().position(|p| *p == term);
                             prop_assert!(index.is_some(), "{} lost {}", joined, term);
@@ -3382,6 +3388,24 @@ pub(crate) mod cardinality_join {
                 })
                 .unwrap();
         });
+    }
+
+    #[test]
+    fn identical_huge_counts_join_to_one_copy_and_keep_it() {
+        for huge in [
+            Cardinality::Bounded(Symbolic::Permutations {
+                n: Box::new(Symbolic::Constant(BigUint::from(1_000_000u32))),
+                k: 55789,
+            }),
+            Cardinality::Bounded(Symbolic::PermutationsWithReplacement {
+                n: Box::new(Symbolic::Constant(BigUint::from(8u32))),
+                k: 528127,
+            }),
+        ] {
+            let joined = fold_program_cardinality(vec![huge.clone(), huge.clone()]);
+            assert_eq!(joined, huge);
+            assert_eq!(flattened(&joined), flattened(&huge));
+        }
     }
 
     fn unknown_bearing() -> BoxedStrategy<Cardinality> {

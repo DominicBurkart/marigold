@@ -133,11 +133,12 @@ fn steps_after_keep_first_n_on_a_bounded_filtered_stream_are_constant_time() {
     let source = "evens = range(0, 100).filter(is_even)\n\nevens.keep_first_n(5, by_value).map(double).return\n";
     let result = marigold_grammar::marigold_analyze(source).unwrap();
     assert_eq!(result.streams[0].time_class, ComplexityClass::O1);
+    assert_eq!(result.streams[0].exact_time.to_string(), "O(3)");
     assert_eq!(result.program_time, ComplexityClass::O1);
 }
 
 #[test]
-fn filtering_an_unbounded_input_stays_linear() {
+fn filtering_an_unknown_input_stays_unknown() {
     let source = "evens = read_file(\"data.csv\", csv, struct=Data).ok().filter(is_even)\n\nevens.filter(is_divisible_by_ten).return\n";
     let result = marigold_grammar::marigold_analyze(source).unwrap();
     assert_eq!(result.program_time, ComplexityClass::Unknown);
