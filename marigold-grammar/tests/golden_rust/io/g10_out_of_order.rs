@@ -18,7 +18,7 @@ impl E {
     }
 }
 
-const fn f(x: i32) -> i32 { x }
+fn f(x: i32) -> i32 { x }
 
 let mut x = {use ::marigold::marigold_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(::marigold::marigold_impl::futures::stream::iter(0..3).map(f))};
 

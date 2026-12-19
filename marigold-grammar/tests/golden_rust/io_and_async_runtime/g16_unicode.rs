@@ -21,7 +21,7 @@ impl Mood {
     }
 }
 
-const fn pick(x: &str) -> bool { /* é */ x == "日本語}" }
+fn pick(x: &str) -> bool { /* é */ x == "日本語}" }
 
 let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; 
            ::marigold::marigold_impl::csv_async::AsyncDeserializer::from_reader(

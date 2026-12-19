@@ -22,8 +22,8 @@
       "name": null,
       "expr_index": 17,
       "range": {
-        "start": 6103,
-        "end": 6248
+        "start": 6097,
+        "end": 6242
       },
       "complexity": {
         "description": "input.permutations_with_replacement(4).keep_first_n(5, ...).map(...).write_file(...)",

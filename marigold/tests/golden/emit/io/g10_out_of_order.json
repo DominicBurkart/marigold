@@ -4,7 +4,7 @@
     "io"
   ],
   "source": "range(0, 2).return\nfn f(x: i32) -> i32 { x }\nx = range(0, 3).map(f)\nstruct S { a: u8 }\nenum E { A }\nx.write_file(\"o.csv\", csv)\nrange(E).return",
-  "rust": "async {\n    use ::marigold::marigold_impl::*;\n    \n            #[derive(Copy, Clone, Debug, Eq, PartialEq, ::marigold::marigold_impl::serde::Serialize, ::marigold::marigold_impl::serde::Deserialize)]\n            #[serde(crate = \"::marigold::marigold_impl::serde\")]\n            struct S {\n            a: u8,\n}\n\n#[derive(Copy, Clone, Debug, Eq, PartialEq, ::marigold::marigold_impl::serde::Serialize, ::marigold::marigold_impl::serde::Deserialize)]\n#[serde(crate = \"::marigold::marigold_impl::serde\")]enum E {\nA,\n}\n#[allow(dead_code)]\nimpl E {\n    fn __marigold_variants() -> [E; 1] {\n        [E::A]\n    }\n}\n\nconst fn f(x: i32) -> i32 { x }\n\nlet mut x = {use ::marigold::marigold_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(::marigold::marigold_impl::futures::stream::iter(0..3).map(f))};\n\nlet returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..2)});\nlet returning_stream_1 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(E::__marigold_variants())});\nlet non_returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; {\n            if let Some(parent) = ::std::path::Path::new(\"o.csv\").parent() {\n              ::marigold::marigold_impl::tokio::fs::create_dir_all(parent)\n                .await\n                .expect(\"could not create parent directory for output file\");\n            }\n\n            static WRITER: ::marigold::marigold_impl::once_cell::sync::OnceCell<\n              ::marigold::marigold_impl::tokio::sync::Mutex<\n                ::marigold::marigold_impl::csv_async::AsyncSerializer<\n                  ::marigold::marigold_impl::tokio_util::compat::Compat<\n                    ::marigold::marigold_impl::writer::Writer\n                  >\n                >\n              >\n            > = ::marigold::marigold_impl::once_cell::sync::OnceCell::new();\n\n            WRITER.set(\n              ::marigold::marigold_impl::tokio::sync::Mutex::new(\n                ::marigold::marigold_impl::csv_async::AsyncSerializer::from_writer(\n                  ::marigold::marigold_impl::writer::Writer::file(\n                    ::marigold::marigold_impl::tokio::fs::File::create(\"o.csv\")\n                       .await\n                       .expect(\"Could not write to file\")\n                  )\n                  .compat_write()\n                )\n              )\n            ).expect(\"Could not put CSV writer into OnceCell\");\n\n            let mut stream_to_write =\n\n           x.get()\n              ;\n              stream_to_write.filter_map(\n                |v| async move {\n                  WRITER\n                    .get()\n                    .expect(\"Could not get CSV writer from OnceCell\")\n                    .lock()\n                    .await\n                    .serialize(v)\n                    .await\n                    .expect(\"could not write record to CSV\");\n                  None\n                }\n              ).chain(\n                // after the stream is complete, flush the writer.\n                ::marigold::marigold_impl::futures::stream::iter(0..1)\n                  .filter_map(|_v| async {\n                      let mut serializer_guard = WRITER\n                        .get() // gets Mutex<...>\n                        .expect(\"Could not get CSV writer from OnceCell\")\n                        .lock()\n                        .await;\n                      let mut serializer = std::mem::replace(\n                        &mut *serializer_guard,\n                        ::marigold::marigold_impl::csv_async::AsyncSerializer::from_writer(\n                            ::marigold::marigold_impl::writer::Writer::vector()\n                              .compat_write()\n                        )\n                      );\n                      serializer\n                        .into_inner()\n                        .await\n                        .expect(\"Could not get underlying writer from serializer\")\n                        .get_mut()\n                        .shutdown()\n                        .await\n                        .expect(\"Could not shut down underlying writer\");\n                      None\n                  })\n              )\n          }});\nlet stream_variable_runners_0 = Box::pin({\n                let runner_future = Box::pin(x.run());\n                ::marigold::marigold_impl::multi_consumer_stream::RunFutureAsStream::new(runner_future)\n            });\n\n        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that\n        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.\n        #[inline(always)]\n        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {\n         v\n        }\n        let streams_array = typed_stream_vec(vec![\nreturning_stream_0,\nreturning_stream_1,\nnon_returning_stream_0,\nstream_variable_runners_0,\n]\n);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams\n}\n",
+  "rust": "async {\n    use ::marigold::marigold_impl::*;\n    \n            #[derive(Copy, Clone, Debug, Eq, PartialEq, ::marigold::marigold_impl::serde::Serialize, ::marigold::marigold_impl::serde::Deserialize)]\n            #[serde(crate = \"::marigold::marigold_impl::serde\")]\n            struct S {\n            a: u8,\n}\n\n#[derive(Copy, Clone, Debug, Eq, PartialEq, ::marigold::marigold_impl::serde::Serialize, ::marigold::marigold_impl::serde::Deserialize)]\n#[serde(crate = \"::marigold::marigold_impl::serde\")]enum E {\nA,\n}\n#[allow(dead_code)]\nimpl E {\n    fn __marigold_variants() -> [E; 1] {\n        [E::A]\n    }\n}\n\nfn f(x: i32) -> i32 { x }\n\nlet mut x = {use ::marigold::marigold_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(::marigold::marigold_impl::futures::stream::iter(0..3).map(f))};\n\nlet returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..2)});\nlet returning_stream_1 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(E::__marigold_variants())});\nlet non_returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; {\n            if let Some(parent) = ::std::path::Path::new(\"o.csv\").parent() {\n              ::marigold::marigold_impl::tokio::fs::create_dir_all(parent)\n                .await\n                .expect(\"could not create parent directory for output file\");\n            }\n\n            static WRITER: ::marigold::marigold_impl::once_cell::sync::OnceCell<\n              ::marigold::marigold_impl::tokio::sync::Mutex<\n                ::marigold::marigold_impl::csv_async::AsyncSerializer<\n                  ::marigold::marigold_impl::tokio_util::compat::Compat<\n                    ::marigold::marigold_impl::writer::Writer\n                  >\n                >\n              >\n            > = ::marigold::marigold_impl::once_cell::sync::OnceCell::new();\n\n            WRITER.set(\n              ::marigold::marigold_impl::tokio::sync::Mutex::new(\n                ::marigold::marigold_impl::csv_async::AsyncSerializer::from_writer(\n                  ::marigold::marigold_impl::writer::Writer::file(\n                    ::marigold::marigold_impl::tokio::fs::File::create(\"o.csv\")\n                       .await\n                       .expect(\"Could not write to file\")\n                  )\n                  .compat_write()\n                )\n              )\n            ).expect(\"Could not put CSV writer into OnceCell\");\n\n            let mut stream_to_write =\n\n           x.get()\n              ;\n              stream_to_write.filter_map(\n                |v| async move {\n                  WRITER\n                    .get()\n                    .expect(\"Could not get CSV writer from OnceCell\")\n                    .lock()\n                    .await\n                    .serialize(v)\n                    .await\n                    .expect(\"could not write record to CSV\");\n                  None\n                }\n              ).chain(\n                // after the stream is complete, flush the writer.\n                ::marigold::marigold_impl::futures::stream::iter(0..1)\n                  .filter_map(|_v| async {\n                      let mut serializer_guard = WRITER\n                        .get() // gets Mutex<...>\n                        .expect(\"Could not get CSV writer from OnceCell\")\n                        .lock()\n                        .await;\n                      let mut serializer = std::mem::replace(\n                        &mut *serializer_guard,\n                        ::marigold::marigold_impl::csv_async::AsyncSerializer::from_writer(\n                            ::marigold::marigold_impl::writer::Writer::vector()\n                              .compat_write()\n                        )\n                      );\n                      serializer\n                        .into_inner()\n                        .await\n                        .expect(\"Could not get underlying writer from serializer\")\n                        .get_mut()\n                        .shutdown()\n                        .await\n                        .expect(\"Could not shut down underlying writer\");\n                      None\n                  })\n              )\n          }});\nlet stream_variable_runners_0 = Box::pin({\n                let runner_future = Box::pin(x.run());\n                ::marigold::marigold_impl::multi_consumer_stream::RunFutureAsStream::new(runner_future)\n            });\n\n        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that\n        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.\n        #[inline(always)]\n        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {\n         v\n        }\n        let streams_array = typed_stream_vec(vec![\nreturning_stream_0,\nreturning_stream_1,\nnon_returning_stream_0,\nstream_variable_runners_0,\n]\n);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams\n}\n",
   "segments": [
     {
       "kind": "struct",
@@ -114,11 +114,11 @@
       },
       "generated": {
         "start": 607,
-        "end": 638,
+        "end": 632,
         "start_line": 21,
         "start_column": 1,
         "end_line": 21,
-        "end_column": 32
+        "end_column": 26
       }
     },
     {
@@ -136,12 +136,12 @@
         "end_column": 20
       },
       "generated": {
-        "start": 616,
-        "end": 632,
+        "start": 610,
+        "end": 626,
         "start_line": 21,
-        "start_column": 10,
+        "start_column": 4,
         "end_line": 21,
-        "end_column": 26
+        "end_column": 20
       }
     },
     {
@@ -159,12 +159,12 @@
         "end_column": 26
       },
       "generated": {
-        "start": 633,
-        "end": 638,
+        "start": 627,
+        "end": 632,
         "start_line": 21,
-        "start_column": 27,
+        "start_column": 21,
         "end_line": 21,
-        "end_column": 32
+        "end_column": 26
       }
     },
     {
@@ -182,8 +182,8 @@
         "end_column": 23
       },
       "generated": {
-        "start": 640,
-        "end": 826,
+        "start": 634,
+        "end": 820,
         "start_line": 23,
         "start_column": 1,
         "end_line": 23,
@@ -205,8 +205,8 @@
         "end_column": 16
       },
       "generated": {
-        "start": 762,
-        "end": 816,
+        "start": 756,
+        "end": 810,
         "start_line": 23,
         "start_column": 123,
         "end_line": 23,
@@ -228,8 +228,8 @@
         "end_column": 23
       },
       "generated": {
-        "start": 817,
-        "end": 823,
+        "start": 811,
+        "end": 817,
         "start_line": 23,
         "start_column": 178,
         "end_line": 23,
@@ -251,8 +251,8 @@
         "end_column": 19
       },
       "generated": {
-        "start": 828,
-        "end": 954,
+        "start": 822,
+        "end": 948,
         "start_line": 25,
         "start_column": 1,
         "end_line": 25,
@@ -274,8 +274,8 @@
         "end_column": 12
       },
       "generated": {
-        "start": 897,
-        "end": 951,
+        "start": 891,
+        "end": 945,
         "start_line": 25,
         "start_column": 70,
         "end_line": 25,
@@ -297,8 +297,8 @@
         "end_column": 16
       },
       "generated": {
-        "start": 955,
-        "end": 1101,
+        "start": 949,
+        "end": 1095,
         "start_line": 26,
         "start_column": 1,
         "end_line": 26,
@@ -320,8 +320,8 @@
         "end_column": 9
       },
       "generated": {
-        "start": 1024,
-        "end": 1098,
+        "start": 1018,
+        "end": 1092,
         "start_line": 26,
         "start_column": 70,
         "end_line": 26,
@@ -343,8 +343,8 @@
         "end_column": 27
       },
       "generated": {
-        "start": 1102,
-        "end": 4243,
+        "start": 1096,
+        "end": 4237,
         "start_line": 27,
         "start_column": 1,
         "end_line": 100,
@@ -366,8 +366,8 @@
         "end_column": 27
       },
       "generated": {
-        "start": 1175,
-        "end": 2537,
+        "start": 1169,
+        "end": 2531,
         "start_line": 27,
         "start_column": 74,
         "end_line": 59,
@@ -389,8 +389,8 @@
         "end_column": 2
       },
       "generated": {
-        "start": 2537,
-        "end": 2544,
+        "start": 2531,
+        "end": 2538,
         "start_line": 59,
         "start_column": 12,
         "end_line": 59,
@@ -412,8 +412,8 @@
         "end_column": 27
       },
       "generated": {
-        "start": 2544,
-        "end": 4240,
+        "start": 2538,
+        "end": 4234,
         "start_line": 59,
         "start_column": 19,
         "end_line": 100,
@@ -435,8 +435,8 @@
         "end_column": 23
       },
       "generated": {
-        "start": 4244,
-        "end": 4461,
+        "start": 4238,
+        "end": 4455,
         "start_line": 101,
         "start_column": 1,
         "end_line": 104,

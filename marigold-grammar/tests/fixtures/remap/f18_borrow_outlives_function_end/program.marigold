@@ -1,0 +1,9 @@
+fn hold(x: i32) -> usize {
+    struct Guard<'a>(&'a String);
+    impl Drop for Guard<'_> { fn drop(&mut self) {} }
+    let g;
+    let s = String::from("é");
+    g = Guard(&s);
+    g.0.len() + x as usize
+}
+range(0, 3).map(hold).write_file("o.csv", csv)
