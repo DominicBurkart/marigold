@@ -25,8 +25,9 @@ Every example has three checks:
 ## Writing a program
 
 - `map`, `filter` and `fold` take function names, not closures. Functions are
-  emitted as `const fn`, so bodies cannot allocate or use iterators; use fixed
-  size arrays and `while` loops. Array literals need an explicit element type
+  emitted as plain `fn`, so bodies may allocate and use iterators. The examples
+  below use fixed size arrays and `while` loops because they were written when
+  functions were emitted as `const fn`. Array literals need an explicit element type
   when a method such as `.abs()` is called on their items.
 - There are no comments at top level of a `.marigold` file. References live
   in this file.
@@ -284,7 +285,8 @@ canonical class cannot be expressed.
 the 511-mask prefix instead; `tsp_held_karp` pins exact O(2).
 
 Simplification: the DP table (512 masks x 9 end cities, a fixed
-`[i32; 4608]`) is the fold state because `const fn` has no heap structures.
+`[i32; 4608]`) is the fold state, a choice made when generated functions were `const fn`
+and had no heap structures.
 Each fold step fills exactly one mask row, pull-style, so subsets are visited
 in increasing order and every predecessor row is complete. `close_tour` is a
 separate map.
@@ -505,7 +507,8 @@ algorithm state travels through the fold in one fixed array: tour, length, RNG
 and best tour for annealing; 16 tours and the RNG for the genetic algorithm;
 the 10 x 10 pheromone matrix, best tour and RNG for ant colony. The loops over
 cities, individuals and ants are `while` loops inside the step functions,
-because generated functions are `const fn`. The stream therefore carries only
+because the example was written when generated functions were `const fn`.
+The stream therefore carries only
 the iteration structure. The iteration counts are constants, so the analyzer
 reports O(1) by construction, and it cannot see the loops in the step
 functions ([#429](https://github.com/DominicBurkart/marigold/issues/429),
@@ -592,7 +595,7 @@ Annealing, with the Metropolis rule and this schedule, reached 84 for 14 of the
 and 90 (seed 89). The annealing program was additionally run with 13 edited
 seeds (the 8 above plus 5, 21, 34, 89 and 144), and every tour equalled the
 Python tour. These sweeps are manual and are not part of the test suite: seeds
-are compile-time constants of the generated `const fn`s, so the tests cannot
+are compile-time constants of the generated functions, so the tests cannot
 vary them at run time. Only the pinned seed is guaranteed to give the optimum.
 
 Mutation checks, run on the program files with `cargo test -p algorithms`
@@ -678,7 +681,8 @@ The program is `range(0, 9).fold(start, extend_tour).map(close_tour)`. The
 state travels through the fold in one `[i64; 13]` array (current city,
 visited bitmask, length so far, tour). Each fold step appends exactly one
 city: the nearest unvisited one. The scan over the 10 cities is a `while` loop
-inside `extend_tour`, because generated functions are `const fn`. The nine
+inside `extend_tour`, because the example was written when generated functions
+were `const fn`. The nine
 steps are a constant, so the analyzer reports O(1) by construction, not the
 canonical N^2 ([#429](https://github.com/DominicBurkart/marigold/issues/429),
 [#416](https://github.com/DominicBurkart/marigold/issues/416),

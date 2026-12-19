@@ -17,10 +17,11 @@
 //!   Marigold text. Two things are proven that way (see `verbatim_len`): a segment whose
 //!   whole generated text equals its Marigold text (any kind: the finer-grained body of a
 //!   function is one), and, for a `fn` ([`SegmentKind::Function`]) alone, the common tail of
-//!   its generated and Marigold text, because the generated code is `const ` plus the source.
+//!   its generated and Marigold text, because a generated function may carry a prefix before
+//!   the source.
 //!   The range is the exact same text in the Marigold source, and a zero-width insertion
 //!   point stays zero-width. A kind that is only *partly* verbatim (a function signature
-//!   that is generated as `fn <signature>`) is [`Precision::Segment`], never a guessed
+//!   whose generated text differs from the user's) is [`Precision::Segment`], never a guessed
 //!   sub-range: a shared last byte such as `)` proves nothing.
 //! * [`Precision::Segment`]: the span lies inside one [`Segment`];
 //!   the range is that segment's whole source (never a guessed sub-range).
@@ -1863,7 +1864,7 @@ fn source_range_fits(source: &str, range: ByteRange) -> bool {
 /// text: the generated `fn name(..) { .. }` is the user's `fn name(..) { .. }` plus a
 /// prefix. This is a property of the kind, never of the bytes: two texts that merely share a
 /// last `)` prove nothing, so every other kind needs its whole generated text to equal its
-/// Marigold text. A function signature that is generated as `fn <signature>` is
+/// Marigold text. A function signature whose generated text differs from the user's is
 /// therefore only [`Precision::Segment`] until its kind is added here.
 ///
 /// The `match` has no wildcard on purpose: a new [`SegmentKind`] does not compile until
