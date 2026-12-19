@@ -52,7 +52,8 @@ fn sorted(mut v: Vec<i32>) -> Vec<i32> {
 
 macro_rules! same_multiset {
     ($name:ident, named { $($n:tt)* }, inline { $($i:tt)* }) => {
-        #[tokio::test(flavor = "multi_thread")]
+        #[cfg_attr(target_family = "wasm", tokio::test)]
+        #[cfg_attr(not(target_family = "wasm"), tokio::test(flavor = "multi_thread"))]
         async fn $name() {
             let named = bounded(m!($($n)*).await).await;
             let inlined = bounded(m!($($i)*).await).await;
@@ -180,7 +181,8 @@ same_multiset!(
     }
 );
 
-#[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(target_family = "wasm", tokio::test)]
+#[cfg_attr(not(target_family = "wasm"), tokio::test(flavor = "multi_thread"))]
 async fn each_consumer_sees_its_items_in_order() {
     let out = bounded(
         m!(
@@ -197,7 +199,8 @@ async fn each_consumer_sees_its_items_in_order() {
     assert_eq!(odds, (0..200).map(odd).collect::<Vec<_>>());
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(target_family = "wasm", tokio::test)]
+#[cfg_attr(not(target_family = "wasm"), tokio::test(flavor = "multi_thread"))]
 async fn dropping_the_output_early_terminates() {
     let s = m!(
         x = range(0, 100000)
@@ -213,7 +216,8 @@ async fn dropping_the_output_early_terminates() {
 
 macro_rules! terminates_when_named {
     ($name:ident, named { $($n:tt)* }, inline { $($i:tt)* }) => {
-        #[tokio::test(flavor = "multi_thread")]
+        #[cfg_attr(target_family = "wasm", tokio::test)]
+        #[cfg_attr(not(target_family = "wasm"), tokio::test(flavor = "multi_thread"))]
         async fn $name() {
             let inlined = bounded(m!($($i)*).await).await;
             let named = tokio::time::timeout(Duration::from_secs(3), async {

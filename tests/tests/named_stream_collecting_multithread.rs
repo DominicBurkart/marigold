@@ -1,3 +1,5 @@
+#![cfg(not(target_family = "wasm"))]
+
 use marigold::m;
 use marigold::marigold_impl::futures::Stream;
 use marigold::marigold_impl::StreamExt;

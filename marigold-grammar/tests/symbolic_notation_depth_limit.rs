@@ -9,10 +9,18 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, TestRunner};
 
 const LIMIT: usize = Symbolic::MAX_NOTATION_DEPTH;
+#[cfg(not(target_family = "wasm"))]
 const SMALL_STACK: usize = 2 << 20;
 
+#[cfg(not(target_family = "wasm"))]
 const DEADLINE: Duration = Duration::from_secs(60);
 
+#[cfg(target_family = "wasm")]
+fn on_small_stack(body: fn()) {
+    body()
+}
+
+#[cfg(not(target_family = "wasm"))]
 fn on_small_stack(body: fn()) {
     let (done, finished) = std::sync::mpsc::channel();
     let worker = std::thread::Builder::new()
@@ -518,7 +526,12 @@ fn a_combination_is_computed_from_the_smaller_side() {
                 .unwrap();
         assert!(matches!(program.program_cardinality, Cardinality::Exact(_)));
         assert!(
-            start.elapsed() < Duration::from_secs(30),
+            start.elapsed()
+                < Duration::from_secs(if cfg!(target_family = "wasm") {
+                    180
+                } else {
+                    30
+                }),
             "{:?}",
             start.elapsed()
         );

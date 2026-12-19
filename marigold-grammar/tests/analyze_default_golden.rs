@@ -113,6 +113,7 @@ fn default_analyze_output_matches_the_committed_goldens() {
     );
 }
 
+#[cfg(not(target_family = "wasm"))]
 #[test]
 fn bless_mode_rewrites_goldens_and_deletes_stale_ones_while_check_mode_only_reports() {
     let dir = std::env::temp_dir().join(format!(

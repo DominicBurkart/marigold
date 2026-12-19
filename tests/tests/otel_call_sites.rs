@@ -1,4 +1,4 @@
-#![cfg(feature = "otel")]
+#![cfg(all(feature = "otel", not(target_family = "wasm")))]
 
 use marigold::m;
 use marigold::marigold_impl::StreamExt;
