@@ -35,6 +35,10 @@ impl Drop for Sandbox {
     }
 }
 
+fn literal(path: &Path) -> String {
+    path.display().to_string().replace('\\', "/")
+}
+
 fn real_home() -> PathBuf {
     home_from_env().expect("HOME must be set to locate the cargo and rustup homes")
 }
@@ -56,6 +60,7 @@ fn marigold_run(sandbox: &Sandbox, program: &Path) -> Output {
         .arg("--unoptimized")
         .arg(program)
         .env("HOME", &sandbox.home)
+        .env("USERPROFILE", &sandbox.home)
         .env("CARGO_HOME", cargo_home)
         .env("RUSTUP_HOME", rustup_home)
         .env("CARGO_TARGET_DIR", shared_target)
@@ -125,7 +130,7 @@ fn run_handles_returning_writing_and_mixed_programs() {
     let written = sandbox.path("written.csv");
     let writing = sandbox.write(
         "writing_program.marigold",
-        &format!("range(0, 3).write_file(\"{}\", csv)", written.display()),
+        &format!("range(0, 3).write_file(\"{}\", csv)", literal(&written)),
     );
     let out = marigold_run(&sandbox, &writing);
     assert!(out.status.success(), "{}", stderr(&out));
@@ -137,7 +142,7 @@ fn run_handles_returning_writing_and_mixed_programs() {
         "mixed_program.marigold",
         &format!(
             "range(0, 3).return\nrange(10, 12).write_file(\"{}\", csv)",
-            mixed_written.display()
+            literal(&mixed_written)
         ),
     );
     let out = marigold_run(&sandbox, &mixed);

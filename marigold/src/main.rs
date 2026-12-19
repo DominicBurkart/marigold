@@ -820,12 +820,12 @@ mod tests {
         workspace_root.join("target/debug/marigold")
     });
 
-    /// Create an isolated temp directory for a test, avoiding any writes
-    /// to the working directory or user home.
     fn literal(path: &std::path::Path) -> String {
         path.display().to_string().replace('\\', "/")
     }
 
+    /// Create an isolated temp directory for a test, avoiding any writes
+    /// to the working directory or user home.
     fn create_temp_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("marigold_test_{name}_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -853,6 +853,7 @@ mod tests {
         let status = Command::new(binary)
             .args(["run", marigold_file.to_str().unwrap()])
             .env("HOME", &tmp)
+            .env("USERPROFILE", &tmp)
             .env("MARIGOLD_WORKSPACE_PATH", marigold_workspace_path())
             .status()
             .expect("could not run marigold command");
@@ -885,6 +886,7 @@ mod tests {
         let status = Command::new(binary)
             .args(["install", marigold_file.to_str().unwrap()])
             .env("HOME", &tmp)
+            .env("USERPROFILE", &tmp)
             .env("CARGO_INSTALL_ROOT", &install_root)
             .env("MARIGOLD_WORKSPACE_PATH", marigold_workspace_path())
             .status()
@@ -911,6 +913,7 @@ mod tests {
         let status = Command::new(binary)
             .args(["uninstall", marigold_file.to_str().unwrap()])
             .env("HOME", &tmp)
+            .env("USERPROFILE", &tmp)
             .env("CARGO_INSTALL_ROOT", &install_root)
             .env("MARIGOLD_WORKSPACE_PATH", marigold_workspace_path())
             .status()
@@ -941,6 +944,7 @@ mod tests {
         let status = Command::new(binary)
             .args(["run", marigold_file.to_str().unwrap()])
             .env("HOME", &tmp)
+            .env("USERPROFILE", &tmp)
             .env("MARIGOLD_WORKSPACE_PATH", marigold_workspace_path())
             .status()
             .expect("could not run marigold");
@@ -953,6 +957,7 @@ mod tests {
         let status = Command::new(binary)
             .args(["clean", marigold_file.to_str().unwrap()])
             .env("HOME", &tmp)
+            .env("USERPROFILE", &tmp)
             .env("MARIGOLD_WORKSPACE_PATH", marigold_workspace_path())
             .status()
             .expect("could not run marigold clean");
@@ -983,6 +988,7 @@ mod tests {
         let status = Command::new(binary)
             .args(["run", marigold_file.to_str().unwrap()])
             .env("HOME", &tmp)
+            .env("USERPROFILE", &tmp)
             .env("MARIGOLD_WORKSPACE_PATH", marigold_workspace_path())
             .status()
             .expect("could not run marigold");
@@ -995,6 +1001,7 @@ mod tests {
         let status = Command::new(binary)
             .args(["clean-all"])
             .env("HOME", &tmp)
+            .env("USERPROFILE", &tmp)
             .env("MARIGOLD_WORKSPACE_PATH", marigold_workspace_path())
             .status()
             .expect("could not run marigold clean-all");
