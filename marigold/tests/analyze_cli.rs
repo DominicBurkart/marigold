@@ -1,4 +1,4 @@
-#![cfg(feature = "cli")]
+#![cfg(all(feature = "cli", not(target_family = "wasm")))]
 
 use std::io::Write;
 use std::process::{Command, Output, Stdio};

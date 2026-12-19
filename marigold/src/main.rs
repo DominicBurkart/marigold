@@ -448,7 +448,10 @@ fn main() -> Result<()> {
 #[cfg(all(feature = "cli", not(target_family = "wasm")))]
 fn marigold_dependency(workspace_path: Option<&str>, version: &str) -> String {
     match workspace_path {
-        Some(path) => format!(r#"marigold = {{ path = {path:?}, features = ["tokio", "io"]}}"#),
+        Some(path) => format!(
+            r#"marigold = {{ path = {}, features = ["tokio", "io"]}}"#,
+            serde_json::Value::from(path)
+        ),
         None => format!(r#"marigold = {{ version = "={version}", features = ["tokio", "io"]}}"#),
     }
 }
@@ -1011,6 +1014,14 @@ mod manifest_dependency {
         assert_eq!(
             marigold_dependency(Some(r"D:\a\marigold"), "1.2.3"),
             r#"marigold = { path = "D:\\a\\marigold", features = ["tokio", "io"]}"#
+        );
+    }
+
+    #[test]
+    fn combining_characters_are_not_written_as_rust_escapes() {
+        assert_eq!(
+            marigold_dependency(Some("/tmp/e\u{301}"), "1.2.3"),
+            "marigold = { path = \"/tmp/e\u{301}\", features = [\"tokio\", \"io\"]}"
         );
     }
 
