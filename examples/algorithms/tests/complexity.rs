@@ -416,10 +416,9 @@ fn kruskal() {
     let result = analyze_example("kruskal");
     assert_eq!(result.streams.len(), 1);
     let stream = &result.streams[0];
-    assert_eq!(stream.time_class, ComplexityClass::OCombinatorial(2));
+    assert_eq!(stream.time_class, ComplexityClass::O1);
     let mut expected_time = ExactComplexity::new();
-    expected_time.add_work(ComplexityClass::O1, 4);
-    expected_time.add_work(ComplexityClass::OCombinatorial(2), 1);
+    expected_time.add_work(ComplexityClass::O1, 5);
     assert_eq!(stream.exact_time, expected_time);
     assert_eq!(stream.space_class, ComplexityClass::O1);
     assert_eq!(

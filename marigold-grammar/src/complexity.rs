@@ -1400,8 +1400,14 @@ fn is_constant_count(expression: &Symbolic) -> bool {
 
 fn is_constant_upper_bound(expression: &Symbolic) -> bool {
     match expression {
+        Symbolic::Constant(_) => true,
+        Symbolic::Param(_) | Symbolic::Unknown => false,
         Symbolic::Filtered(inner) => is_constant_upper_bound(inner),
-        other => is_constant_count(other),
+        Symbolic::Permutations { n, .. }
+        | Symbolic::PermutationsWithReplacement { n, .. }
+        | Symbolic::Combinations { n, .. } => is_constant_upper_bound(n),
+        Symbolic::Min(a, b) => is_constant_upper_bound(a) && is_constant_upper_bound(b),
+        Symbolic::Sum(parts) => parts.iter().all(is_constant_upper_bound),
     }
 }
 
@@ -2103,6 +2109,42 @@ mod tests {
         assert_eq!(
             step_work_class(&sized, &StreamFunctionKind::Map),
             ComplexityClass::ON
+        );
+    }
+
+    #[test]
+    fn linear_steps_over_nested_filtered_constants_are_o1() {
+        let hundred = || Symbolic::Constant(BigUint::from(100u64));
+        let filtered = || Symbolic::Filtered(Box::new(hundred()));
+        let wrapped = [
+            Symbolic::Min(
+                Box::new(filtered()),
+                Box::new(Symbolic::Constant(BigUint::from(5u64))),
+            ),
+            Symbolic::Combinations {
+                n: Box::new(filtered()),
+                k: 2,
+            },
+            Symbolic::Permutations {
+                n: Box::new(filtered()),
+                k: 2,
+            },
+            Symbolic::Sum(vec![filtered(), hundred()]),
+        ];
+        for cardinality in &wrapped {
+            assert_eq!(
+                step_work_class(cardinality, &StreamFunctionKind::Map),
+                ComplexityClass::O1,
+                "{cardinality}"
+            );
+        }
+        let open = Symbolic::Min(
+            Box::new(Symbolic::Filtered(Box::new(Symbolic::Unknown))),
+            Box::new(Symbolic::Constant(BigUint::from(5u64))),
+        );
+        assert_ne!(
+            step_work_class(&open, &StreamFunctionKind::Map),
+            ComplexityClass::O1
         );
     }
 
