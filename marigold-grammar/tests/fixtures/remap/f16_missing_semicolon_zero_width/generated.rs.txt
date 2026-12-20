@@ -1,6 +1,6 @@
 async {
     use ::marigold::marigold_impl::*;
-    const fn bad(x: i32) -> i32 {
+    fn bad(x: i32) -> i32 {
     let a = x + 1
     a
 }

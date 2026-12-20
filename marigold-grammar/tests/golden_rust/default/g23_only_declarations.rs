@@ -16,7 +16,7 @@ impl E {
             a: u8,
 }
 
-const fn f(x: i32) -> i32 { x }
+fn f(x: i32) -> i32 { x }
 
 let streams_array:  Vec<core::pin::Pin<Box<dyn futures::Stream<Item=()>>>> = vec![
 ]

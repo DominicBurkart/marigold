@@ -1,6 +1,6 @@
 async {
     use ::marigold::marigold_impl::*;
-    const fn boom(x: i32) -> i32 {
+    fn boom(x: i32) -> i32 {
     let label = "héllo→日本"; if x == 2 { panic!("boom") }
     x + label.len() as i32
 }

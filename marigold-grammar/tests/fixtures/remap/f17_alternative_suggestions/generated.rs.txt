@@ -1,8 +1,8 @@
 async {
     use ::marigold::marigold_impl::*;
-    const fn imp(x: i32) -> i32 { let e = Entry::Vacant; x }
+    fn imp(x: i32) -> i32 { let e = Entry::Vacant; x }
 
-const fn imp2(x: i32) -> i32 { let e: Wrapping = 1; x }
+fn imp2(x: i32) -> i32 { let e: Wrapping = 1; x }
 
 let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..3)});
 

@@ -1,0 +1,28 @@
+name:                semver
+
+on:
+  pull_request:
+  push:
+    branches:     [main]
+
+env:
+  CARGO_TERM_COLOR:  always
+
+jobs:
+  semver-checks:
+    name:            semver-checks ${{ matrix.package }}
+    runs-on:         ubuntu-latest
+    strategy:
+      fail-fast:     false
+      matrix:
+        package:
+        - marigold-grammar
+        - marigold-impl
+        - marigold
+    steps:
+    - uses:          actions/checkout@v4
+    - uses:          dtolnay/rust-toolchain@stable
+    - uses:          Swatinem/rust-cache@v2
+    - uses:          obi1kenobi/cargo-semver-checks-action@v2
+      with:
+        package:     ${{ matrix.package }}

@@ -1,8 +1,8 @@
 async {
     use ::marigold::marigold_impl::*;
-    const fn id(x: i32) -> i32 { x }
+    fn id(x: i32) -> i32 { x }
 
-const fn g(x: i32) -> i32 { let unused = 5; x }
+fn g(x: i32) -> i32 { let unused = 5; x }
 
 let non_returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; {
             if let Some(parent) = ::std::path::Path::new("o.csv").parent() {

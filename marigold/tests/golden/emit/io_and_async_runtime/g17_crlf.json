@@ -5,7 +5,7 @@
     "tokio"
   ],
   "source": "x = range(0, 5)  \r\n\r\n  y = x.map(f)\r\nfn f(x: i32) -> i32 {\r\n  x\r\n}\r\n\r\ny.return  \r\n",
-  "rust": "async {\n    use ::marigold::marigold_impl::*;\n    const fn f(x: i32) -> i32 {\r\n  x\r\n}\n\nlet mut x = {use ::marigold::marigold_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(::marigold::marigold_impl::futures::stream::iter(0..5))};\n\nlet mut y = {use ::marigold::marigold_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(x.get().map(|v| async move {f(v)}).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)))};\n\nlet returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; y.get()});\nlet stream_variable_runners_0 = Box::pin({\n                let runner_future = Box::pin(x.run());\n                ::marigold::marigold_impl::multi_consumer_stream::RunFutureAsStream::new(runner_future)\n            });\nlet stream_variable_runners_1 = Box::pin({\n                let runner_future = Box::pin(y.run());\n                ::marigold::marigold_impl::multi_consumer_stream::RunFutureAsStream::new(runner_future)\n            });\n\n        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that\n        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.\n        #[inline(always)]\n        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {\n         v\n        }\n        let streams_array = typed_stream_vec(vec![\nreturning_stream_0,\nstream_variable_runners_0,\nstream_variable_runners_1,\n]\n);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams\n}\n",
+  "rust": "async {\n    use ::marigold::marigold_impl::*;\n    fn f(x: i32) -> i32 {\r\n  x\r\n}\n\nlet mut x = {use ::marigold::marigold_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(::marigold::marigold_impl::futures::stream::iter(0..5))};\n\nlet mut y = {use ::marigold::marigold_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(x.get().map(|v| async move {f(v)}).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)))};\n\nlet returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; y.get()});\nlet stream_variable_runners_0 = Box::pin({\n                let runner_future = Box::pin(x.run());\n                ::marigold::marigold_impl::multi_consumer_stream::RunFutureAsStream::new(runner_future)\n            });\nlet stream_variable_runners_1 = Box::pin({\n                let runner_future = Box::pin(y.run());\n                ::marigold::marigold_impl::multi_consumer_stream::RunFutureAsStream::new(runner_future)\n            });\n\n        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that\n        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.\n        #[inline(always)]\n        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {\n         v\n        }\n        let streams_array = typed_stream_vec(vec![\nreturning_stream_0,\nstream_variable_runners_0,\nstream_variable_runners_1,\n]\n);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams\n}\n",
   "segments": [
     {
       "kind": "function",
@@ -23,7 +23,7 @@
       },
       "generated": {
         "start": 50,
-        "end": 85,
+        "end": 79,
         "start_line": 3,
         "start_column": 5,
         "end_line": 5,
@@ -45,12 +45,12 @@
         "end_column": 20
       },
       "generated": {
-        "start": 59,
-        "end": 75,
+        "start": 53,
+        "end": 69,
         "start_line": 3,
-        "start_column": 14,
+        "start_column": 8,
         "end_line": 3,
-        "end_column": 30
+        "end_column": 24
       }
     },
     {
@@ -68,10 +68,10 @@
         "end_column": 2
       },
       "generated": {
-        "start": 76,
-        "end": 85,
+        "start": 70,
+        "end": 79,
         "start_line": 3,
-        "start_column": 31,
+        "start_column": 25,
         "end_line": 5,
         "end_column": 2
       }
@@ -91,8 +91,8 @@
         "end_column": 16
       },
       "generated": {
-        "start": 87,
-        "end": 266,
+        "start": 81,
+        "end": 260,
         "start_line": 7,
         "start_column": 1,
         "end_line": 7,
@@ -114,8 +114,8 @@
         "end_column": 16
       },
       "generated": {
-        "start": 209,
-        "end": 263,
+        "start": 203,
+        "end": 257,
         "start_line": 7,
         "start_column": 123,
         "end_line": 7,
@@ -137,8 +137,8 @@
         "end_column": 15
       },
       "generated": {
-        "start": 268,
-        "end": 508,
+        "start": 262,
+        "end": 502,
         "start_line": 9,
         "start_column": 1,
         "end_line": 9,
@@ -160,8 +160,8 @@
         "end_column": 8
       },
       "generated": {
-        "start": 390,
-        "end": 397,
+        "start": 384,
+        "end": 391,
         "start_line": 9,
         "start_column": 123,
         "end_line": 9,
@@ -183,8 +183,8 @@
         "end_column": 15
       },
       "generated": {
-        "start": 398,
-        "end": 505,
+        "start": 392,
+        "end": 499,
         "start_line": 9,
         "start_column": 131,
         "end_line": 9,
@@ -206,8 +206,8 @@
         "end_column": 9
       },
       "generated": {
-        "start": 510,
-        "end": 589,
+        "start": 504,
+        "end": 583,
         "start_line": 11,
         "start_column": 1,
         "end_line": 11,
@@ -229,8 +229,8 @@
         "end_column": 2
       },
       "generated": {
-        "start": 579,
-        "end": 586,
+        "start": 573,
+        "end": 580,
         "start_line": 11,
         "start_column": 70,
         "end_line": 11,
@@ -252,8 +252,8 @@
         "end_column": 16
       },
       "generated": {
-        "start": 590,
-        "end": 807,
+        "start": 584,
+        "end": 801,
         "start_line": 12,
         "start_column": 1,
         "end_line": 15,
@@ -275,8 +275,8 @@
         "end_column": 15
       },
       "generated": {
-        "start": 808,
-        "end": 1025,
+        "start": 802,
+        "end": 1019,
         "start_line": 16,
         "start_column": 1,
         "end_line": 19,

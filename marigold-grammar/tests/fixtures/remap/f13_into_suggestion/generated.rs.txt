@@ -1,6 +1,6 @@
 async {
     use ::marigold::marigold_impl::*;
-    const fn widen(x: i32) -> i64 {
+    fn widen(x: i32) -> i64 {
     x
 }
 

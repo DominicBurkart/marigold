@@ -250,9 +250,9 @@ macro_rules! geometric_program {
                 while j < 3 {
                     let c = min_pair_contrast(&palette[i], &palette[j]);
                     if c < min { min = c; }
-                    j = j + 1;
+                    j += 1;
                 }
-                i = i + 1;
+                i += 1;
             }
             min
         }

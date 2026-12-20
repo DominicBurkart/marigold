@@ -1,6 +1,6 @@
 async {
     use ::marigold::marigold_impl::*;
-    const fn add_one(i: i32) -> i32 { i + 1 }
+    fn add_one(i: i32) -> i32 { i + 1 }
 
 let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..3).map(|v| async move {add_one(v)}).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2))});
 

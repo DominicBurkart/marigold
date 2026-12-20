@@ -1,6 +1,6 @@
 async {
     use ::marigold::marigold_impl::*;
-    const fn first(x: i32) -> i32 {
+    fn first(x: i32) -> i32 {
   let v: [i32; 2] = [1, 2];
   let i = x as usize + 5; v[i]
 }
