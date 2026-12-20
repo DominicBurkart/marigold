@@ -118,6 +118,7 @@ fn many_sites_all_get_unique_ids() {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 #[test]
 fn registry_is_shareable_between_threads() {
     let registry = std::sync::Arc::new(SiteRegistry::new());

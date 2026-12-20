@@ -1,9 +1,13 @@
+#[cfg(target_family = "wasm")]
+use crate::blocking_fs as fs;
 use std::io::Error;
 use std::pin::Pin;
+#[cfg(not(target_family = "wasm"))]
+use tokio::fs;
 
 #[derive(Debug)]
 enum WriteTarget {
-    File(Pin<Box<tokio::fs::File>>),
+    File(Pin<Box<fs::File>>),
     #[allow(clippy::box_collection)]
     Vector(Pin<Box<Vec<u8>>>),
 }
@@ -14,7 +18,7 @@ pub struct Writer {
 }
 
 impl Writer {
-    pub fn file(f: tokio::fs::File) -> Self {
+    pub fn file(f: fs::File) -> Self {
         Writer {
             inner: WriteTarget::File(Box::pin(f)),
         }
@@ -83,30 +87,30 @@ mod tests {
 
     #[tokio::test]
     async fn file_writer_write_flush_shutdown() {
-        let path = std::env::temp_dir().join("marigold_writer_test.bin");
-        let file = tokio::fs::File::create(&path).await.unwrap();
+        let path = crate::test_scratch_dir().join("marigold_writer_test.bin");
+        let file = fs::File::create(&path).await.unwrap();
         let mut writer = Writer::file(file);
         writer.write_all(b"test content").await.unwrap();
         writer.flush().await.unwrap();
         writer.shutdown().await.unwrap();
         drop(writer);
-        let content = tokio::fs::read(&path).await.unwrap();
+        let content = std::fs::read(&path).unwrap();
         assert_eq!(content, b"test content");
-        let _ = tokio::fs::remove_file(&path).await;
+        let _ = std::fs::remove_file(&path);
     }
 
     #[tokio::test]
     async fn file_writer_multiple_writes() {
-        let path = std::env::temp_dir().join("marigold_writer_multi_test.bin");
-        let file = tokio::fs::File::create(&path).await.unwrap();
+        let path = crate::test_scratch_dir().join("marigold_writer_multi_test.bin");
+        let file = fs::File::create(&path).await.unwrap();
         let mut writer = Writer::file(file);
         writer.write_all(b"part1").await.unwrap();
         writer.write_all(b"part2").await.unwrap();
         writer.flush().await.unwrap();
         writer.shutdown().await.unwrap();
         drop(writer);
-        let content = tokio::fs::read(&path).await.unwrap();
+        let content = std::fs::read(&path).unwrap();
         assert_eq!(content, b"part1part2");
-        let _ = tokio::fs::remove_file(&path).await;
+        let _ = std::fs::remove_file(&path);
     }
 }

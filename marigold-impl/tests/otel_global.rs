@@ -1,4 +1,4 @@
-#![cfg(feature = "otel")]
+#![cfg(all(feature = "otel", not(target_family = "wasm")))]
 
 use futures::executor::block_on;
 use futures::StreamExt;

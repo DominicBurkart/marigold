@@ -3325,6 +3325,12 @@ pub(crate) mod cardinality_join {
         }
     }
 
+    #[cfg(target_family = "wasm")]
+    pub(crate) fn within_deadline(body: fn()) {
+        body()
+    }
+
+    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn within_deadline(body: fn()) {
         let deadline = std::time::Duration::from_secs(60);
         let (done, finished) = std::sync::mpsc::channel();
