@@ -12,6 +12,9 @@ on these files rather than `marigold run`.
 generates for every crate in the workspace, so the examples run on the
 requested runtime but do not exercise the parallel codegen paths.
 
+Programs that use `read_file` need the `io` feature: without it their module,
+tests and bench are compiled out, so add `--features io` to the commands below.
+
 Every example has three checks:
 
 - The program runs and returns the right answer, compared with an independent

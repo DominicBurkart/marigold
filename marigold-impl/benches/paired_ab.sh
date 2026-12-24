@@ -34,7 +34,7 @@ target_spec() {
         keep_first_n | per_item_costs | pipeline_stages) echo "marigold-impl|--features tokio" ;;
         parser_bench) echo "marigold-grammar|" ;;
         color_picker_bench) echo "examples/color-palette-picker|--features tokio" ;;
-        algorithms_bench) echo "examples/algorithms|--features tokio" ;;
+        algorithms_bench) echo "examples/algorithms|--features tokio,io" ;;
         *) return 1 ;;
     esac
 }
