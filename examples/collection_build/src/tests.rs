@@ -308,3 +308,53 @@ fn the_export_list_is_the_public_names_of_marigold_impl() {
         IMPL_EXPORTS.iter().map(|name| name.to_string()).collect();
     assert_eq!(listed, exported);
 }
+
+const ROW: &str = "struct Row { id: u32 }\nfn keep(row: Row) -> bool { true }\n\
+                   fn order(a: &Row, b: &Row) -> std::cmp::Ordering { a.id.cmp(&b.id) }\n";
+
+#[test]
+fn the_item_type_of_an_unwrapped_read_file_is_its_struct() {
+    let (programs, _) = generate(&[(
+        "rows.marigold",
+        &format!("{ROW}read_file(\"rows.csv\", csv, struct=Row).ok_or_panic().return\n"),
+    )]);
+    assert!(programs.contains("pub async fn run() -> Vec<Row> {"));
+    assert!(programs.contains("pub async fn run_in(instance_dir: &std::path::Path) -> Vec<Row> {"));
+}
+
+#[test]
+fn ok_filter_and_keep_first_n_may_follow_read_file() {
+    let (programs, _) = generate(&[(
+        "rows.marigold",
+        &format!(
+            "{ROW}read_file(\"struct=Wrong.csv\", csv, struct = Row, infer_compression=false)\
+             .ok().filter(keep).keep_first_n(2, order).return\n"
+        ),
+    )]);
+    assert!(programs.contains("pub async fn run() -> Vec<Row> {"));
+}
+
+#[test]
+#[should_panic(expected = "followed by `ok` or `ok_or_panic`")]
+fn a_read_file_stream_that_keeps_its_results_panics() {
+    generate(&[(
+        "results.marigold",
+        &format!("{ROW}read_file(\"rows.csv\", csv, struct=Row).return\n"),
+    )]);
+}
+
+#[test]
+#[should_panic(expected = "To any other stream, add a `map` whose function returns the item type")]
+fn an_ok_after_a_typed_stage_panics() {
+    generate(&[(
+        "mapped.marigold",
+        "struct Row { id: u32 }\nfn checked(row: Row) -> Result<u32, u32> { Ok(row.id) }\n\
+         read_file(\"rows.csv\", csv, struct=Row).ok_or_panic().map(checked).ok().return\n",
+    )]);
+}
+
+#[test]
+#[should_panic(expected = "To any other stream, add a `map` whose function returns the item type")]
+fn a_stream_of_a_range_alone_says_what_to_add() {
+    generate(&[("untyped.marigold", "range(0, 3).return\n")]);
+}

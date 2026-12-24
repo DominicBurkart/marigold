@@ -78,3 +78,12 @@ fn a_program_that_names_ordering_without_a_path_runs() {
     assert_eq!(smallest(&1, &2), std::cmp::Ordering::Greater);
     assert_eq!(sorted(runtime().block_on(run())), [0, 2]);
 }
+
+#[cfg(feature = "io")]
+#[test]
+fn a_program_that_returns_the_rows_it_reads_runs() {
+    use collection_build_fixture::reads_rows::{run, Row};
+    let mut rows: Vec<Row> = runtime().block_on(run());
+    rows.sort_by_key(|row| row.id);
+    assert_eq!(rows, [Row { id: 1, weight: 7 }, Row { id: 2, weight: 11 }]);
+}

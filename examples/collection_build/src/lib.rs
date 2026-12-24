@@ -158,8 +158,12 @@ impl Collection {
     /// # Panics
     ///
     /// If a program does not parse, does not have exactly one stream that ends
-    /// in `.return`, or has a stream whose item type cannot be read from its
-    /// last `map`, `fold` or `filter_map` function.
+    /// in `.return`, or has a stream whose item type cannot be read from it.
+    /// The item type is the return type of the last `map`, `fold` or
+    /// `filter_map` function, after which only `filter` and `keep_first_n` may
+    /// follow. A stream that is `read_file(..., struct=T)` followed by `ok` or
+    /// `ok_or_panic`, and then only by `filter` or `keep_first_n`, has item
+    /// type `T`.
     ///
     /// ```
     /// use collection_build::Collection;
@@ -390,6 +394,7 @@ fn item_type(path: &Path, source: &str, program: &GeneratedProgram) -> String {
         "{}: a discovered program has exactly one stream that ends in `.return`",
         path.display()
     );
+    let mut unwrapped = false;
     for stage in program.map.children(streams[0]).into_iter().rev() {
         let stage = &segments[stage];
         let call = &source[stage.source.start..stage.source.end];
@@ -402,6 +407,9 @@ fn item_type(path: &Path, source: &str, program: &GeneratedProgram) -> String {
             .trim();
         match stage.kind {
             SegmentKind::StreamFilter | SegmentKind::StreamKeepFirstN => continue,
+            SegmentKind::StreamOk | SegmentKind::StreamOkOrPanic => unwrapped = true,
+            SegmentKind::InputReadFile if unwrapped => return deserialized_struct(call),
+            _ if unwrapped => break,
             SegmentKind::StreamMap | SegmentKind::StreamFold => {
                 return return_type(path, program, function)
             }
@@ -420,9 +428,27 @@ fn item_type(path: &Path, source: &str, program: &GeneratedProgram) -> String {
     }
     panic!(
         "{}: the item type of a discovered program is the return type of its last `map`, `fold` \
-         or `filter_map` function, and only `filter` and `keep_first_n` may follow that stage",
+         or `filter_map` function, and only `filter` and `keep_first_n` may follow that stage. A \
+         stream that is `read_file(..., struct=T)` followed by `ok` or `ok_or_panic`, and then \
+         only by `filter` or `keep_first_n`, has item type `T`. To any other stream, add a `map` \
+         whose function returns the item type",
         path.display()
     )
+}
+
+fn deserialized_struct(read_file: &str) -> String {
+    let arguments = read_file.rsplit('"').next().unwrap();
+    arguments
+        .split_once("struct")
+        .unwrap()
+        .1
+        .trim_start()
+        .trim_start_matches('=')
+        .split([',', ')'])
+        .next()
+        .unwrap()
+        .trim()
+        .to_string()
 }
 
 fn return_type(path: &Path, program: &GeneratedProgram, function: &str) -> String {
