@@ -28,6 +28,41 @@ use marigold_grammar::source_map::{GeneratedProgram, Segment, SegmentKind};
 const IO_ONLY: &str = "#[cfg(feature = \"io\")]";
 const RUN_LINTS: &str = "unused_mut, unused_variables, clippy::let_and_return, \
                          clippy::clone_on_copy, clippy::manual_swap";
+const IMPL_IMPORT: &str = "#[allow(unused_imports)]\nuse ::marigold::marigold_impl::*;\n\n";
+const IMPL_EXPORTS: &[&str] = &[
+    "AsyncWriteExt",
+    "CollectAndAppliable",
+    "Combinable",
+    "KeepFirstN",
+    "Marifold",
+    "Ordering",
+    "Permutable",
+    "StreamExt",
+    "TokioAsyncReadCompatExt",
+    "TokioAsyncWriteCompatExt",
+    "arrayvec",
+    "async_compression",
+    "blocking_fs",
+    "collect_and_apply",
+    "combinations",
+    "csv_async",
+    "flate2",
+    "futures",
+    "gen_nested_iter_yield",
+    "genawaiter",
+    "keep_first_n",
+    "marifold",
+    "multi_consumer_stream",
+    "num_cpus",
+    "once_cell",
+    "permutations",
+    "run_stream",
+    "serde",
+    "telemetry",
+    "tokio",
+    "tokio_util",
+    "writer",
+];
 
 /// One example collection: the crate directory that holds `programs/`, the
 /// directory generated code is written to, and the crate's name.
@@ -114,6 +149,11 @@ impl Collection {
     /// A program that uses `read_file` is generated behind
     /// `#[cfg(feature = "io")]`, and its paths are relative to
     /// `programs/<name>/`.
+    ///
+    /// Inside a Marigold program the names `marigold_impl` exports, such as
+    /// `Ordering`, are in scope. A module whose functions or struct fields
+    /// use one of them without a path imports `marigold_impl::*`, so a
+    /// program that passes `marigold check` also compiles here.
     ///
     /// # Panics
     ///
@@ -251,6 +291,14 @@ fn module(path: &Path, name: &str, source: &str, program: &GeneratedProgram) -> 
     }
     body.push_str(&rust[cursor..]);
 
+    let import = if declarations
+        .iter()
+        .any(|declaration| uses_impl_export(program, declaration))
+    {
+        IMPL_IMPORT
+    } else {
+        ""
+    };
     let item = item_type(path, source, program);
     format!(
         "pub mod {name} {{
@@ -258,7 +306,7 @@ pub const SOURCE: &str =
     include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/programs/{name}.marigold\"));
 pub const INSTANCE_DIR: &str = concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/programs/{name}\");
 
-{public}
+{import}{public}
 pub async fn run() -> Vec<{item}> {{
     run_in(std::path::Path::new(INSTANCE_DIR)).await
 }}
@@ -273,6 +321,41 @@ pub async fn run_in(instance_dir: &std::path::Path) -> Vec<{item}> {{
 
 "
     )
+}
+
+fn uses_impl_export(program: &GeneratedProgram, declaration: &Segment) -> bool {
+    let segments = program.map.segments();
+    let parts: Vec<&Segment> = match declaration.kind {
+        SegmentKind::Function => vec![declaration],
+        _ => program
+            .map
+            .children(program.map.index_of(declaration).unwrap())
+            .into_iter()
+            .map(|child| &segments[child])
+            .filter(|child| child.kind == SegmentKind::StructField)
+            .collect(),
+    };
+    parts
+        .into_iter()
+        .any(|part| names_impl_export(&program.rust[part.generated.start..part.generated.end]))
+}
+
+fn names_impl_export(text: &str) -> bool {
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut end = 0;
+    while let Some(offset) = text[end..].find(is_word) {
+        let start = end + offset;
+        end = text[start..]
+            .find(|c| !is_word(c))
+            .map_or(text.len(), |length| start + length);
+        let before = text[..start].trim_end();
+        let qualified =
+            before.ends_with("::") || (before.ends_with('.') && !before.ends_with(".."));
+        if !qualified && IMPL_EXPORTS.contains(&&text[start..end]) {
+            return true;
+        }
+    }
+    false
 }
 
 fn publish_points(path: &Path, program: &GeneratedProgram, declaration: &Segment) -> Vec<usize> {

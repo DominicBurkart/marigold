@@ -1,5 +1,8 @@
 fn bench_discovered_programs(c: &mut Criterion) {
     let rt = collection_build_fixture::runtime();
+    c.bench_function("bare_ordering", |b| {
+        b.to_async(&rt).iter(collection_build_fixture::bare_ordering::run);
+    });
     c.bench_function("ends_in_filter_map", |b| {
         b.to_async(&rt).iter(collection_build_fixture::ends_in_filter_map::run);
     });

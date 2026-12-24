@@ -4,7 +4,7 @@ use std::path::Path;
 use marigold_grammar::diagnostics::ByteRange;
 use marigold_grammar::source_map::{GeneratedProgram, Segment, SegmentKind, SourceMap};
 
-use super::{module, Collection};
+use super::{module, names_impl_export, Collection, IMPL_EXPORTS, IMPL_IMPORT};
 
 const DOUBLE: &str = "fn double(x: i32) -> i32 { x * 2 }\n";
 
@@ -236,4 +236,75 @@ fn a_struct_declaration_without_its_keyword_panics() {
 #[should_panic(expected = "hand_built.marigold: no `enum ` in a declaration")]
 fn an_enum_declaration_without_its_keyword_panics() {
     module_of(&hand_built("nothing", SegmentKind::Enum));
+}
+
+#[test]
+fn a_function_that_names_ordering_without_a_path_imports_marigold_impl() {
+    let (programs, _) = generate(&[(
+        "ordered.marigold",
+        &format!(
+            "{DOUBLE}fn order(a: &i32, b: &i32) -> Ordering {{ a.cmp(b) }}\n\
+             range(0, 3).map(double).keep_first_n(1, order).return\n"
+        ),
+    )]);
+    assert!(programs.contains(&format!(
+        "\"/programs/ordered\");\n\n{IMPL_IMPORT}pub fn double"
+    )));
+}
+
+#[test]
+fn a_struct_field_that_names_ordering_without_a_path_imports_marigold_impl() {
+    let (programs, _) = generate(&[(
+        "compared.marigold",
+        "struct Compared { result: Ordering }\n\
+         fn compare(x: i32) -> Compared { Compared { result: x.cmp(&1) } }\n\
+         range(0, 3).map(compare).return\n",
+    )]);
+    assert_eq!(programs.matches(IMPL_IMPORT).count(), 1);
+}
+
+#[test]
+fn a_program_that_qualifies_its_names_does_not_import_marigold_impl() {
+    let (programs, _) = generate(&[(
+        "qualified.marigold",
+        &format!(
+            "struct Row {{ id: u32 }}\nenum Kind {{ A, B }}\n{DOUBLE}\
+             fn order(a: &i32, b: &i32) -> std::cmp::Ordering {{ a.cmp(b) }}\n\
+             range(0, 3).map(double).keep_first_n(1, order).return\n"
+        ),
+    )]);
+    assert!(!programs.contains("unused_imports"));
+}
+
+#[test]
+fn only_a_name_without_a_path_or_receiver_counts() {
+    assert!(names_impl_export("fn f() -> Ordering {"));
+    assert!(names_impl_export("Ordering"));
+    assert!(names_impl_export("let x = 0..Ordering::Less as i32;"));
+    assert!(names_impl_export("futures::future::ready(1)"));
+    assert!(!names_impl_export("fn f() -> std::cmp::Ordering {"));
+    assert!(!names_impl_export("std::cmp :: Ordering"));
+    assert!(!names_impl_export("items.permutations(2)"));
+    assert!(!names_impl_export("fn ordering(my_Ordering: Orderings) {}"));
+    assert!(!names_impl_export(""));
+}
+
+#[test]
+fn the_export_list_is_the_public_names_of_marigold_impl() {
+    let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../marigold-impl/src/lib.rs");
+    let exported: std::collections::BTreeSet<String> = fs::read_to_string(lib)
+        .unwrap()
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix("pub use ")
+                .or_else(|| line.strip_prefix("pub mod "))
+        })
+        .map(|item| {
+            let path = item.trim_end_matches([';', '{', ' ']);
+            path.rsplit("::").next().unwrap().to_string()
+        })
+        .collect();
+    let listed: std::collections::BTreeSet<String> =
+        IMPL_EXPORTS.iter().map(|name| name.to_string()).collect();
+    assert_eq!(listed, exported);
 }

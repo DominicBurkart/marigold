@@ -71,3 +71,10 @@ fn a_program_with_ok_and_filter_after_read_file_skips_bad_rows() {
     use collection_build_fixture::reads_file_then_filters::run;
     assert_eq!(sorted(runtime().block_on(run())), [0, 2, 4]);
 }
+
+#[test]
+fn a_program_that_names_ordering_without_a_path_runs() {
+    use collection_build_fixture::bare_ordering::{run, smallest};
+    assert_eq!(smallest(&1, &2), std::cmp::Ordering::Greater);
+    assert_eq!(sorted(runtime().block_on(run())), [0, 2]);
+}
