@@ -1,0 +1,239 @@
+use std::fs;
+use std::path::Path;
+
+use marigold_grammar::diagnostics::ByteRange;
+use marigold_grammar::source_map::{GeneratedProgram, Segment, SegmentKind, SourceMap};
+
+use super::{module, Collection};
+
+const DOUBLE: &str = "fn double(x: i32) -> i32 { x * 2 }\n";
+
+fn generate(programs: &[(&str, &str)]) -> (String, String) {
+    let root = tempfile::tempdir().unwrap();
+    let out = tempfile::tempdir().unwrap();
+    fs::create_dir(root.path().join("programs")).unwrap();
+    for (file, source) in programs {
+        fs::write(root.path().join("programs").join(file), source).unwrap();
+    }
+    Collection::new(root.path(), out.path(), "some-collection").generate();
+    (
+        fs::read_to_string(out.path().join("discovered_programs.rs")).unwrap(),
+        fs::read_to_string(out.path().join("discovered_benches.rs")).unwrap(),
+    )
+}
+
+fn hand_built(rust: &str, kind: SegmentKind) -> GeneratedProgram {
+    let segment = Segment::new(
+        ByteRange {
+            start: 0,
+            end: rust.len(),
+        },
+        ByteRange { start: 0, end: 0 },
+        kind,
+        0,
+        Some("declared".to_string()),
+    );
+    GeneratedProgram::new(rust.to_string(), SourceMap::new(vec![segment]))
+}
+
+fn module_of(program: &GeneratedProgram) -> String {
+    module(Path::new("hand_built.marigold"), "hand_built", "", program)
+}
+
+#[test]
+fn an_empty_collection_generates_an_empty_bench_list() {
+    let (programs, benches) = generate(&[]);
+    assert_eq!(programs, "");
+    assert_eq!(
+        benches,
+        "fn bench_discovered_programs(c: &mut Criterion) {\n    \
+         let rt = some_collection::runtime();\n}\n"
+    );
+}
+
+#[test]
+fn programs_are_generated_in_name_order_and_other_files_are_ignored() {
+    let source = format!("{DOUBLE}range(0, 3).map(double).return\n");
+    let (programs, benches) = generate(&[
+        ("zeta.marigold", &source),
+        ("alpha.marigold", &source),
+        ("notes.md", "not a program"),
+        ("marigold", "not a program"),
+    ]);
+    let alpha = programs.find("pub mod alpha {").unwrap();
+    let zeta = programs.find("pub mod zeta {").unwrap();
+    assert_eq!(alpha, 0);
+    assert!(alpha < zeta);
+    assert_eq!(programs.matches("pub mod ").count(), 2);
+    assert_eq!(
+        benches,
+        "fn bench_discovered_programs(c: &mut Criterion) {\n    \
+         let rt = some_collection::runtime();\n    \
+         c.bench_function(\"alpha\", |b| {\n        \
+         b.to_async(&rt).iter(some_collection::alpha::run);\n    });\n    \
+         c.bench_function(\"zeta\", |b| {\n        \
+         b.to_async(&rt).iter(some_collection::zeta::run);\n    });\n}\n"
+    );
+}
+
+#[test]
+fn a_module_holds_the_source_the_instance_directory_and_both_run_functions() {
+    let (programs, _) = generate(&[(
+        "doubles.marigold",
+        &format!("{DOUBLE}range(0, 3).map(double).return\n"),
+    )]);
+    for expected in [
+        "include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/programs/doubles.marigold\"));",
+        "pub const INSTANCE_DIR: &str = concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/programs/doubles\");",
+        "pub fn double(x: i32) -> i32 { x * 2 }",
+        "pub async fn run() -> Vec<i32> {",
+        "pub async fn run_in(instance_dir: &std::path::Path) -> Vec<i32> {",
+        "#[allow(unused_mut, unused_variables, clippy::let_and_return, clippy::clone_on_copy, \
+         clippy::manual_swap)]",
+    ] {
+        assert!(programs.contains(expected), "{expected} is not in {programs}");
+    }
+    assert_eq!(programs.matches("fn double").count(), 1);
+}
+
+#[test]
+fn structs_fields_and_enums_are_public() {
+    let (programs, _) = generate(&[(
+        "tagged.marigold",
+        "enum Kind { A, B }\nstruct Tagged { value: i32, kind: Kind }\n\
+         fn tag(value: i32) -> Tagged { Tagged { value, kind: Kind::A } }\n\
+         range(0, 3).map(tag).return\n",
+    )]);
+    for expected in [
+        "pub enum Kind {",
+        "pub struct Tagged {",
+        "pub value: i32",
+        "pub kind: Kind",
+        "pub async fn run() -> Vec<Tagged> {",
+    ] {
+        assert!(
+            programs.contains(expected),
+            "{expected} is not in {programs}"
+        );
+    }
+}
+
+#[test]
+fn a_program_that_reads_a_file_needs_io_and_reads_from_the_instance_directory() {
+    let (programs, benches) = generate(&[(
+        "rows.marigold",
+        "struct Row { id: u32 }\nfn id(row: Row) -> u32 { row.id }\n\
+         read_file(\"rows.csv\", csv, struct=Row).ok_or_panic().map(id).return\n",
+    )]);
+    assert!(programs.starts_with("#[cfg(feature = \"io\")]\npub mod rows {"));
+    assert!(programs.contains("fs::File::open(instance_dir.join(\"rows.csv\"))"));
+    assert!(benches.contains("    #[cfg(feature = \"io\")]\n    c.bench_function(\"rows\","));
+}
+
+#[test]
+fn the_item_type_of_a_filter_map_is_the_type_inside_the_option() {
+    let (programs, _) = generate(&[(
+        "halves.marigold",
+        "fn half(x: i32) -> Option<[i32; 1]> { Some([x / 2]) }\n\
+         range(0, 3).filter_map(half).return\n",
+    )]);
+    assert!(programs.contains("pub async fn run() -> Vec<[i32; 1]> {"));
+}
+
+#[test]
+fn filter_and_keep_first_n_may_follow_the_typed_stage() {
+    let (programs, _) = generate(&[(
+        "kept.marigold",
+        "fn zero() -> u8 { 0 }\nfn count(total: u8, x: i32) -> u8 { total + 1 }\n\
+         fn keep(total: u8) -> bool { true }\n\
+         fn order(a: &u8, b: &u8) -> std::cmp::Ordering { a.cmp(b) }\n\
+         range(0, 3).fold(zero, count).filter(keep).keep_first_n(1, order).return\n",
+    )]);
+    assert!(programs.contains("pub async fn run() -> Vec<u8> {"));
+}
+
+#[test]
+#[should_panic(expected = "broken.marigold: ")]
+fn a_program_that_does_not_parse_panics_with_its_path() {
+    generate(&[("broken.marigold", "range(0,")]);
+}
+
+#[test]
+#[should_panic(expected = "a discovered program has exactly one stream that ends in `.return`")]
+fn two_returning_streams_panic() {
+    generate(&[(
+        "two.marigold",
+        &format!("{DOUBLE}range(0, 3).map(double).return\nrange(3, 6).map(double).return\n"),
+    )]);
+}
+
+#[test]
+#[should_panic(expected = "a discovered program has exactly one stream that ends in `.return`")]
+fn no_returning_stream_panics() {
+    generate(&[("none.marigold", DOUBLE)]);
+}
+
+#[test]
+#[should_panic(
+    expected = "the item type of a discovered program is the return type of its last `map`, `fold` or `filter_map` function"
+)]
+fn a_stream_without_a_typed_stage_panics() {
+    generate(&[("untyped.marigold", "range(0, 3).return\n")]);
+}
+
+#[test]
+#[should_panic(expected = "only `filter` and `keep_first_n` may follow that stage")]
+fn a_stage_that_changes_the_item_after_the_typed_stage_panics() {
+    generate(&[(
+        "pairs.marigold",
+        &format!("{DOUBLE}range(0, 3).map(double).combinations(2).return\n"),
+    )]);
+}
+
+#[test]
+#[should_panic(expected = "`double` does not return Option<T>")]
+fn a_filter_map_function_that_does_not_return_an_option_panics() {
+    generate(&[(
+        "not_optional.marigold",
+        &format!("{DOUBLE}range(0, 3).filter_map(double).return\n"),
+    )]);
+}
+
+#[test]
+#[should_panic(expected = "no function `missing`")]
+fn a_typed_stage_that_names_an_undeclared_function_panics() {
+    generate(&[("missing.marigold", "range(0, 3).map(missing).return\n")]);
+}
+
+#[test]
+#[should_panic(expected = "hand_built.marigold: read_file does not open a file")]
+fn a_read_file_that_opens_no_file_panics() {
+    module_of(&hand_built("read()", SegmentKind::InputReadFile));
+}
+
+#[test]
+#[should_panic(expected = "hand_built.marigold: read_file path is not a string literal")]
+fn a_read_file_path_that_is_not_a_literal_panics() {
+    module_of(&hand_built(
+        "fs::File::open(path)",
+        SegmentKind::InputReadFile,
+    ));
+}
+
+#[test]
+#[should_panic(expected = "hand_built.marigold: no `fn ` in a declaration")]
+fn a_function_declaration_without_its_keyword_panics() {
+    module_of(&hand_built("nothing", SegmentKind::Function));
+}
+
+#[test]
+#[should_panic(expected = "hand_built.marigold: no `struct ` in a declaration")]
+fn a_struct_declaration_without_its_keyword_panics() {
+    module_of(&hand_built("nothing", SegmentKind::Struct));
+}
+
+#[test]
+#[should_panic(expected = "hand_built.marigold: no `enum ` in a declaration")]
+fn an_enum_declaration_without_its_keyword_panics() {
+    module_of(&hand_built("nothing", SegmentKind::Enum));
+}

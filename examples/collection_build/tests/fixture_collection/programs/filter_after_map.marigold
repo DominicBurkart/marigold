@@ -1,0 +1,24 @@
+enum Parity {
+    Even,
+    Odd,
+}
+
+struct Tagged {
+    value: i32,
+    parity: Parity,
+}
+
+fn tag(value: i32) -> Tagged {
+    let parity = if value % 2 == 0 { Parity::Even } else { Parity::Odd };
+    Tagged { value, parity }
+}
+
+fn is_odd(tagged: Tagged) -> bool {
+    tagged.parity == Parity::Odd
+}
+
+fn largest(a: &Tagged, b: &Tagged) -> std::cmp::Ordering {
+    a.value.cmp(&b.value)
+}
+
+range(0, 10).map(tag).filter(is_odd).keep_first_n(2, largest).return

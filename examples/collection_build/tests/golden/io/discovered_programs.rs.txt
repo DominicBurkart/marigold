@@ -1,0 +1,323 @@
+pub mod ends_in_filter_map {
+pub const SOURCE: &str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/programs/ends_in_filter_map.marigold"));
+pub const INSTANCE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/programs/ends_in_filter_map");
+
+pub fn half_of_even(x: i32) -> Option<i32> {
+    if x % 2 == 0 {
+        Some(x / 2)
+    } else {
+        None
+    }
+}
+
+
+pub async fn run() -> Vec<i32> {
+    run_in(std::path::Path::new(INSTANCE_DIR)).await
+}
+
+#[allow(unused_mut, unused_variables, clippy::let_and_return, clippy::clone_on_copy, clippy::manual_swap)]
+pub async fn run_in(instance_dir: &std::path::Path) -> Vec<i32> {
+    use marigold::marigold_impl::StreamExt;
+    let streams = async {
+    use ::marigold::marigold_impl::*;
+    
+
+let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..6).filter_map(|v| ::marigold::marigold_impl::futures::future::ready(half_of_even(v)))});
+
+        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that
+        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.
+        #[inline(always)]
+        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {
+         v
+        }
+        let streams_array = typed_stream_vec(vec![
+returning_stream_0,
+]
+);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams
+}
+;
+    streams.await.collect::<Vec<_>>().await
+}
+}
+
+pub mod ends_in_fold {
+pub const SOURCE: &str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/programs/ends_in_fold.marigold"));
+pub const INSTANCE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/programs/ends_in_fold");
+
+pub fn zero() -> i32 {
+    0
+}
+
+pub fn add(total: i32, x: i32) -> i32 {
+    total + x
+}
+
+
+pub async fn run() -> Vec<i32> {
+    run_in(std::path::Path::new(INSTANCE_DIR)).await
+}
+
+#[allow(unused_mut, unused_variables, clippy::let_and_return, clippy::clone_on_copy, clippy::manual_swap)]
+pub async fn run_in(instance_dir: &std::path::Path) -> Vec<i32> {
+    use marigold::marigold_impl::StreamExt;
+    let streams = async {
+    use ::marigold::marigold_impl::*;
+    
+
+
+
+let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..5).marifold(zero(), |acc, x| futures::future::ready(add(acc, x))).await});
+
+        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that
+        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.
+        #[inline(always)]
+        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {
+         v
+        }
+        let streams_array = typed_stream_vec(vec![
+returning_stream_0,
+]
+);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams
+}
+;
+    streams.await.collect::<Vec<_>>().await
+}
+}
+
+pub mod ends_in_map {
+pub const SOURCE: &str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/programs/ends_in_map.marigold"));
+pub const INSTANCE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/programs/ends_in_map");
+
+pub fn double(x: i32) -> i32 {
+    x * 2
+}
+
+
+pub async fn run() -> Vec<i32> {
+    run_in(std::path::Path::new(INSTANCE_DIR)).await
+}
+
+#[allow(unused_mut, unused_variables, clippy::let_and_return, clippy::clone_on_copy, clippy::manual_swap)]
+pub async fn run_in(instance_dir: &std::path::Path) -> Vec<i32> {
+    use marigold::marigold_impl::StreamExt;
+    let streams = async {
+    use ::marigold::marigold_impl::*;
+    
+
+let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..4).map(double)});
+
+        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that
+        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.
+        #[inline(always)]
+        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {
+         v
+        }
+        let streams_array = typed_stream_vec(vec![
+returning_stream_0,
+]
+);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams
+}
+;
+    streams.await.collect::<Vec<_>>().await
+}
+}
+
+pub mod filter_after_map {
+pub const SOURCE: &str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/programs/filter_after_map.marigold"));
+pub const INSTANCE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/programs/filter_after_map");
+
+#[derive(Copy, Clone, Debug, Eq, PartialEq, ::marigold::marigold_impl::serde::Serialize, ::marigold::marigold_impl::serde::Deserialize)]
+#[serde(crate = "::marigold::marigold_impl::serde")]pub enum Parity {
+Even,
+Odd,
+}
+#[allow(dead_code)]
+impl Parity {
+    fn __marigold_variants() -> [Parity; 2] {
+        [Parity::Even, Parity::Odd]
+    }
+}
+
+
+            #[derive(Copy, Clone, Debug, Eq, PartialEq, ::marigold::marigold_impl::serde::Serialize, ::marigold::marigold_impl::serde::Deserialize)]
+            #[serde(crate = "::marigold::marigold_impl::serde")]
+            pub struct Tagged {
+            pub value: i32,
+pub parity: Parity,
+}
+
+pub fn tag(value: i32) -> Tagged {
+    let parity = if value % 2 == 0 { Parity::Even } else { Parity::Odd };
+    Tagged { value, parity }
+}
+
+pub fn is_odd(tagged: Tagged) -> bool {
+    tagged.parity == Parity::Odd
+}
+
+pub fn largest(a: &Tagged, b: &Tagged) -> std::cmp::Ordering {
+    a.value.cmp(&b.value)
+}
+
+
+pub async fn run() -> Vec<Tagged> {
+    run_in(std::path::Path::new(INSTANCE_DIR)).await
+}
+
+#[allow(unused_mut, unused_variables, clippy::let_and_return, clippy::clone_on_copy, clippy::manual_swap)]
+pub async fn run_in(instance_dir: &std::path::Path) -> Vec<Tagged> {
+    use marigold::marigold_impl::StreamExt;
+    let streams = async {
+    use ::marigold::marigold_impl::*;
+    
+
+
+
+
+
+
+
+
+
+let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..10).map(tag).filter(|v| ::marigold::marigold_impl::futures::future::ready(is_odd(v.clone()))).keep_first_n(2, largest).await});
+
+        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that
+        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.
+        #[inline(always)]
+        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {
+         v
+        }
+        let streams_array = typed_stream_vec(vec![
+returning_stream_0,
+]
+);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams
+}
+;
+    streams.await.collect::<Vec<_>>().await
+}
+}
+
+#[cfg(feature = "io")]
+pub mod reads_file {
+pub const SOURCE: &str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/programs/reads_file.marigold"));
+pub const INSTANCE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/programs/reads_file");
+
+
+            #[derive(Copy, Clone, Debug, Eq, PartialEq, ::marigold::marigold_impl::serde::Serialize, ::marigold::marigold_impl::serde::Deserialize)]
+            #[serde(crate = "::marigold::marigold_impl::serde")]
+            pub struct Row {
+            pub id: u32,
+pub weight: u32,
+}
+
+pub fn weight(row: Row) -> u32 {
+    row.weight
+}
+
+
+pub async fn run() -> Vec<u32> {
+    run_in(std::path::Path::new(INSTANCE_DIR)).await
+}
+
+#[allow(unused_mut, unused_variables, clippy::let_and_return, clippy::clone_on_copy, clippy::manual_swap)]
+pub async fn run_in(instance_dir: &std::path::Path) -> Vec<u32> {
+    use marigold::marigold_impl::StreamExt;
+    let streams = async {
+    use ::marigold::marigold_impl::*;
+    
+
+
+
+let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; 
+           ::marigold::marigold_impl::csv_async::AsyncDeserializer::from_reader(
+              ::marigold::marigold_impl::tokio::fs::File::open(instance_dir.join("rows.csv"))
+               .await
+               .expect("Marigold could not open file")
+               .compat()
+           ).into_deserialize::<Row>()
+           .map(|r| r.unwrap()).map(weight)});
+
+        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that
+        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.
+        #[inline(always)]
+        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {
+         v
+        }
+        let streams_array = typed_stream_vec(vec![
+returning_stream_0,
+]
+);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams
+}
+;
+    streams.await.collect::<Vec<_>>().await
+}
+}
+
+#[cfg(feature = "io")]
+pub mod reads_file_then_filters {
+pub const SOURCE: &str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/programs/reads_file_then_filters.marigold"));
+pub const INSTANCE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/programs/reads_file_then_filters");
+
+
+            #[derive(Copy, Clone, Debug, Eq, PartialEq, ::marigold::marigold_impl::serde::Serialize, ::marigold::marigold_impl::serde::Deserialize)]
+            #[serde(crate = "::marigold::marigold_impl::serde")]
+            pub struct Row {
+            pub id: u32,
+pub weight: u32,
+}
+
+pub fn id(row: Row) -> u32 {
+    row.id
+}
+
+pub fn is_even(id: u32) -> bool {
+    id & 1 == 0
+}
+
+
+pub async fn run() -> Vec<u32> {
+    run_in(std::path::Path::new(INSTANCE_DIR)).await
+}
+
+#[allow(unused_mut, unused_variables, clippy::let_and_return, clippy::clone_on_copy, clippy::manual_swap)]
+pub async fn run_in(instance_dir: &std::path::Path) -> Vec<u32> {
+    use marigold::marigold_impl::StreamExt;
+    let streams = async {
+    use ::marigold::marigold_impl::*;
+    
+
+
+
+
+
+let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; 
+           ::marigold::marigold_impl::csv_async::AsyncDeserializer::from_reader(
+              ::marigold::marigold_impl::tokio::fs::File::open(instance_dir.join("rows.csv"))
+               .await
+               .expect("Marigold could not open file")
+               .compat()
+           ).into_deserialize::<Row>()
+           .filter(|r| futures::future::ready(r.is_ok())).map(|r| r.unwrap()).map(id).filter(|v| ::marigold::marigold_impl::futures::future::ready(is_even(v.clone())))});
+
+        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that
+        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.
+        #[inline(always)]
+        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {
+         v
+        }
+        let streams_array = typed_stream_vec(vec![
+returning_stream_0,
+]
+);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams
+}
+;
+    streams.await.collect::<Vec<_>>().await
+}
+}
+

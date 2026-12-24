@@ -1,0 +1,25 @@
+[package]
+name = "collection_build_fixture"
+version = "0.1.0"
+publish = false
+edition = "2021"
+license = "Apache-2.0 OR MIT"
+description = "A small collection that checks the code collection_build generates compiles and runs."
+
+[features]
+tokio = ["marigold/tokio", "tokio/rt-multi-thread"]
+io = ["marigold/io", "collection_build/io"]
+
+[dependencies]
+tokio = {version = "1", features = ["rt", "macros"]}
+
+[dependencies.marigold]
+path = "../../../../marigold"
+version = "=0.3.0"
+
+[build-dependencies.collection_build]
+path = "../.."
+
+[dev-dependencies]
+criterion = {version = "0.5", features = ["async_tokio", "html_reports"]}
+tempfile = "3"
