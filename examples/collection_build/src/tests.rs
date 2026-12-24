@@ -8,13 +8,18 @@ use super::{module, names_impl_export, Collection, IMPL_EXPORTS, IMPL_IMPORT};
 
 const DOUBLE: &str = "fn double(x: i32) -> i32 { x * 2 }\n";
 
-fn generate(programs: &[(&str, &str)]) -> (String, String) {
+fn collection(programs: &[(&str, &str)]) -> tempfile::TempDir {
     let root = tempfile::tempdir().unwrap();
-    let out = tempfile::tempdir().unwrap();
     fs::create_dir(root.path().join("programs")).unwrap();
     for (file, source) in programs {
         fs::write(root.path().join("programs").join(file), source).unwrap();
     }
+    root
+}
+
+fn generate(programs: &[(&str, &str)]) -> (String, String) {
+    let root = collection(programs);
+    let out = tempfile::tempdir().unwrap();
     Collection::new(root.path(), out.path(), "some-collection").generate();
     (
         fs::read_to_string(out.path().join("discovered_programs.rs")).unwrap(),
@@ -37,7 +42,13 @@ fn hand_built(rust: &str, kind: SegmentKind) -> GeneratedProgram {
 }
 
 fn module_of(program: &GeneratedProgram) -> String {
-    module(Path::new("hand_built.marigold"), "hand_built", "", program)
+    module(
+        Path::new("hand_built.marigold"),
+        "hand_built",
+        "programs/hand_built",
+        "",
+        program,
+    )
 }
 
 #[test]
@@ -357,4 +368,89 @@ fn an_ok_after_a_typed_stage_panics() {
 #[should_panic(expected = "To any other stream, add a `map` whose function returns the item type")]
 fn a_stream_of_a_range_alone_says_what_to_add() {
     generate(&[("untyped.marigold", "range(0, 3).return\n")]);
+}
+
+const READS_ROWS: &str = "struct Row { id: u32 }\n\
+                          read_file(\"rows.csv\", csv, struct=Row).ok_or_panic().return\n";
+
+#[test]
+fn a_collection_without_pointers_watches_its_programs_and_build_script() {
+    let root = collection(&[("rows.marigold", READS_ROWS)]);
+    let generated = Collection::new(root.path(), "unused", "some_collection").build();
+    assert_eq!(generated.watched, ["programs", "build.rs"]);
+}
+
+#[test]
+fn an_instance_pointer_names_the_instance_directory_and_is_watched() {
+    let root = collection(&[
+        ("first.marigold", READS_ROWS),
+        ("first.instance", "shared/rows\n"),
+        ("second.marigold", READS_ROWS),
+        ("second.instance", "  shared/rows  "),
+        ("third.marigold", READS_ROWS),
+    ]);
+    fs::create_dir_all(root.path().join("shared/rows")).unwrap();
+    let generated = Collection::new(root.path(), "unused", "some_collection").build();
+    assert_eq!(
+        generated
+            .modules
+            .matches(
+                "pub const INSTANCE_DIR: &str = \
+                 concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/shared/rows\");"
+            )
+            .count(),
+        2
+    );
+    assert!(generated.modules.contains(
+        "pub const INSTANCE_DIR: &str = concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/programs/third\");"
+    ));
+    assert!(generated.modules.contains(
+        "include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/programs/first.marigold\"));"
+    ));
+    assert_eq!(
+        generated.watched,
+        ["programs", "build.rs", "shared/rows", "shared/rows"]
+    );
+}
+
+#[test]
+#[should_panic(expected = "`programs/rows/` exists too")]
+fn an_instance_pointer_beside_an_instance_directory_panics() {
+    let root = collection(&[
+        ("rows.marigold", READS_ROWS),
+        ("rows.instance", "shared/rows"),
+    ]);
+    fs::create_dir_all(root.path().join("shared/rows")).unwrap();
+    fs::create_dir(root.path().join("programs/rows")).unwrap();
+    Collection::new(root.path(), "unused", "some_collection").build();
+}
+
+#[test]
+#[should_panic(expected = "`shared/missing` is not a directory relative to the crate root")]
+fn an_instance_pointer_to_a_missing_directory_panics() {
+    let root = collection(&[
+        ("rows.marigold", READS_ROWS),
+        ("rows.instance", "shared/missing"),
+    ]);
+    Collection::new(root.path(), "unused", "some_collection").build();
+}
+
+#[test]
+#[should_panic(expected = "`` is not a directory relative to the crate root")]
+fn an_empty_instance_pointer_panics() {
+    let root = collection(&[("rows.marigold", READS_ROWS), ("rows.instance", "\n")]);
+    Collection::new(root.path(), "unused", "some_collection").build();
+}
+
+#[test]
+#[should_panic(expected = "is not a directory relative to the crate root")]
+fn an_absolute_instance_pointer_panics() {
+    let root = collection(&[("rows.marigold", READS_ROWS)]);
+    let elsewhere = tempfile::tempdir().unwrap();
+    fs::write(
+        root.path().join("programs/rows.instance"),
+        elsewhere.path().to_str().unwrap(),
+    )
+    .unwrap();
+    Collection::new(root.path(), "unused", "some_collection").build();
 }

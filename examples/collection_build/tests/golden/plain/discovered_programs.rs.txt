@@ -421,3 +421,127 @@ returning_stream_0,
 }
 }
 
+#[cfg(feature = "io")]
+pub mod shared_ids {
+pub const SOURCE: &str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/programs/shared_ids.marigold"));
+pub const INSTANCE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/shared/rows");
+
+
+            #[derive(Copy, Clone, Debug, Eq, PartialEq)]
+            pub struct Row {
+            pub id: u32,
+pub weight: u32,
+}
+
+pub fn is_heavy(row: Row) -> bool {
+    row.weight > 6
+}
+
+pub fn id(row: Row) -> u32 {
+    row.id
+}
+
+
+pub async fn run() -> Vec<u32> {
+    run_in(std::path::Path::new(INSTANCE_DIR)).await
+}
+
+#[allow(unused_mut, unused_variables, clippy::let_and_return, clippy::clone_on_copy, clippy::manual_swap)]
+pub async fn run_in(instance_dir: &std::path::Path) -> Vec<u32> {
+    use marigold::marigold_impl::StreamExt;
+    let streams = async {
+    use ::marigold::marigold_impl::*;
+    
+
+
+
+
+
+let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; 
+           ::marigold::marigold_impl::csv_async::AsyncDeserializer::from_reader(
+              ::marigold::marigold_impl::tokio::fs::File::open(instance_dir.join("rows.csv"))
+               .await
+               .expect("Marigold could not open file")
+               .compat()
+           ).into_deserialize::<Row>()
+           .map(|r| r.unwrap()).filter(|v| ::marigold::marigold_impl::futures::future::ready(is_heavy(v.clone()))).map(id)});
+
+        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that
+        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.
+        #[inline(always)]
+        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {
+         v
+        }
+        let streams_array = typed_stream_vec(vec![
+returning_stream_0,
+]
+);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams
+}
+;
+    streams.await.collect::<Vec<_>>().await
+}
+}
+
+#[cfg(feature = "io")]
+pub mod shared_weights {
+pub const SOURCE: &str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/programs/shared_weights.marigold"));
+pub const INSTANCE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/shared/rows");
+
+
+            #[derive(Copy, Clone, Debug, Eq, PartialEq)]
+            pub struct Row {
+            pub id: u32,
+pub weight: u32,
+}
+
+pub fn is_heavy(row: Row) -> bool {
+    row.weight > 6
+}
+
+pub fn weight(row: Row) -> u32 {
+    row.weight
+}
+
+
+pub async fn run() -> Vec<u32> {
+    run_in(std::path::Path::new(INSTANCE_DIR)).await
+}
+
+#[allow(unused_mut, unused_variables, clippy::let_and_return, clippy::clone_on_copy, clippy::manual_swap)]
+pub async fn run_in(instance_dir: &std::path::Path) -> Vec<u32> {
+    use marigold::marigold_impl::StreamExt;
+    let streams = async {
+    use ::marigold::marigold_impl::*;
+    
+
+
+
+
+
+let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; 
+           ::marigold::marigold_impl::csv_async::AsyncDeserializer::from_reader(
+              ::marigold::marigold_impl::tokio::fs::File::open(instance_dir.join("rows.csv"))
+               .await
+               .expect("Marigold could not open file")
+               .compat()
+           ).into_deserialize::<Row>()
+           .map(|r| r.unwrap()).filter(|v| ::marigold::marigold_impl::futures::future::ready(is_heavy(v.clone()))).map(weight)});
+
+        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that
+        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.
+        #[inline(always)]
+        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {
+         v
+        }
+        let streams_array = typed_stream_vec(vec![
+returning_stream_0,
+]
+);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams
+}
+;
+    streams.await.collect::<Vec<_>>().await
+}
+}
+

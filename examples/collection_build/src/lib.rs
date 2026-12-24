@@ -147,8 +147,14 @@ impl Collection {
     /// build script again when `programs` or `build.rs` changes.
     ///
     /// A program that uses `read_file` is generated behind
-    /// `#[cfg(feature = "io")]`, and its paths are relative to
-    /// `programs/<name>/`.
+    /// `#[cfg(feature = "io")]`, and its paths are relative to its instance
+    /// directory, `programs/<name>/`.
+    ///
+    /// Programs that read the same data share one instance directory: a
+    /// one-line file `programs/<name>.instance` names a directory relative to
+    /// the crate root, such as `shared/auction`, and that directory is the
+    /// program's `INSTANCE_DIR` in place of `programs/<name>/`. Cargo is told
+    /// to run the build script again when it changes.
     ///
     /// Inside a Marigold program the names `marigold_impl` exports, such as
     /// `Ordering`, are in scope. A module whose functions or struct fields
@@ -164,6 +170,10 @@ impl Collection {
     /// follow. A stream that is `read_file(..., struct=T)` followed by `ok` or
     /// `ok_or_panic`, and then only by `filter` or `keep_first_n`, has item
     /// type `T`.
+    ///
+    /// If a program has both `programs/<name>.instance` and `programs/<name>/`,
+    /// or its `.instance` file does not name a directory relative to the crate
+    /// root.
     ///
     /// ```
     /// use collection_build::Collection;
@@ -186,9 +196,17 @@ impl Collection {
     /// assert!(benches.contains("b.to_async(&rt).iter(my_collection::doubles::run);"));
     /// ```
     pub fn generate(&self) {
+        let generated = self.build();
+        for path in &generated.watched {
+            println!("cargo:rerun-if-changed={path}");
+        }
+        fs::write(self.out.join("discovered_programs.rs"), generated.modules).unwrap();
+        fs::write(self.out.join("discovered_benches.rs"), generated.benches).unwrap();
+    }
+
+    fn build(&self) -> Generated {
         let crate_name = &self.crate_name;
-        println!("cargo:rerun-if-changed=programs");
-        println!("cargo:rerun-if-changed=build.rs");
+        let mut watched = vec!["programs".to_string(), "build.rs".to_string()];
 
         let mut paths: Vec<PathBuf> = fs::read_dir(self.root.join("programs"))
             .unwrap()
@@ -210,7 +228,14 @@ impl Collection {
                 writeln!(modules, "{IO_ONLY}").unwrap();
                 writeln!(benches, "    {IO_ONLY}").unwrap();
             }
-            modules.push_str(&module(&path, &name, &source, &program));
+            let instance = match shared_instance(&self.root, &name) {
+                Some(shared) => {
+                    watched.push(shared.clone());
+                    shared
+                }
+                None => format!("programs/{name}"),
+            };
+            modules.push_str(&module(&path, &name, &instance, &source, &program));
             writeln!(
                 benches,
                 "    c.bench_function({name:?}, |b| {{\n        \
@@ -219,9 +244,38 @@ impl Collection {
             .unwrap();
         }
         benches.push_str("}\n");
-        fs::write(self.out.join("discovered_programs.rs"), modules).unwrap();
-        fs::write(self.out.join("discovered_benches.rs"), benches).unwrap();
+        Generated {
+            modules,
+            benches,
+            watched,
+        }
     }
+}
+
+struct Generated {
+    modules: String,
+    benches: String,
+    watched: Vec<String>,
+}
+
+fn shared_instance(root: &Path, name: &str) -> Option<String> {
+    let pointer = root.join("programs").join(format!("{name}.instance"));
+    if !pointer.is_file() {
+        return None;
+    }
+    let shared = fs::read_to_string(&pointer).unwrap().trim().to_string();
+    assert!(
+        !root.join("programs").join(name).exists(),
+        "{}: `programs/{name}/` exists too, and a program has either its own instance directory \
+         or a pointer to a shared one",
+        pointer.display()
+    );
+    assert!(
+        !shared.is_empty() && Path::new(&shared).is_relative() && root.join(&shared).is_dir(),
+        "{}: `{shared}` is not a directory relative to the crate root",
+        pointer.display()
+    );
+    Some(shared)
 }
 
 fn reads_files(program: &GeneratedProgram) -> bool {
@@ -239,7 +293,13 @@ fn is_declaration(segment: &Segment) -> bool {
     )
 }
 
-fn module(path: &Path, name: &str, source: &str, program: &GeneratedProgram) -> String {
+fn module(
+    path: &Path,
+    name: &str,
+    instance: &str,
+    source: &str,
+    program: &GeneratedProgram,
+) -> String {
     let rust = &program.rust;
     let declarations: Vec<&Segment> = program
         .map
@@ -308,7 +368,7 @@ fn module(path: &Path, name: &str, source: &str, program: &GeneratedProgram) -> 
         "pub mod {name} {{
 pub const SOURCE: &str =
     include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/programs/{name}.marigold\"));
-pub const INSTANCE_DIR: &str = concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/programs/{name}\");
+pub const INSTANCE_DIR: &str = concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/{instance}\");
 
 {import}{public}
 pub async fn run() -> Vec<{item}> {{

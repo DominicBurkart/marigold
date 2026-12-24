@@ -87,3 +87,13 @@ fn a_program_that_returns_the_rows_it_reads_runs() {
     rows.sort_by_key(|row| row.id);
     assert_eq!(rows, [Row { id: 1, weight: 7 }, Row { id: 2, weight: 11 }]);
 }
+
+#[cfg(feature = "io")]
+#[test]
+fn two_programs_read_one_shared_instance_directory() {
+    use collection_build_fixture::{shared_ids, shared_weights};
+    assert_eq!(shared_ids::INSTANCE_DIR, shared_weights::INSTANCE_DIR);
+    assert!(shared_ids::INSTANCE_DIR.ends_with("/shared/rows"));
+    assert_eq!(sorted(runtime().block_on(shared_ids::run())), [1, 2]);
+    assert_eq!(sorted(runtime().block_on(shared_weights::run())), [7, 11]);
+}
