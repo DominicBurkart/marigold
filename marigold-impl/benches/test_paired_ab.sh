@@ -7,7 +7,7 @@ checker="$here/check_paired_regression.py"
 fails=0
 passes=0
 
-workdirs=(marigold-impl marigold-grammar examples/color-palette-picker examples/algorithms)
+workdirs=(marigold-impl marigold-grammar examples/color-palette-picker examples/algorithms examples/karp_np_complete)
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -212,9 +212,9 @@ STUB_HEAD_RATIOS="1.0 1.0 1.0" run_case "$case_dir/regress.out"
 expect_rc "stale estimates from older runs are ignored" 0
 
 setup_case mapping
-regress_out_for "$case_dir/regress.out" keep_first_n per_item_costs pipeline_stages parser_bench color_picker_bench algorithms_bench
+regress_out_for "$case_dir/regress.out" keep_first_n per_item_costs pipeline_stages parser_bench color_picker_bench algorithms_bench karp_np_complete_bench
 run_case "$case_dir/regress.out"
-expect_rc "all six targets run" 0
+expect_rc "all seven targets run" 0
 root="$(cd "$case_dir/repo" && pwd -P)"
 base_root="$case_dir/runner/base"
 for spec in \
@@ -223,7 +223,8 @@ for spec in \
     "pipeline_stages|marigold-impl|--features tokio" \
     "parser_bench|marigold-grammar|" \
     "color_picker_bench|examples/color-palette-picker|--features tokio" \
-    "algorithms_bench|examples/algorithms|--features tokio"; do
+    "algorithms_bench|examples/algorithms|--features tokio" \
+    "karp_np_complete_bench|examples/karp_np_complete|--features tokio,io"; do
     IFS='|' read -r t wd feat <<< "$spec"
     tail="--bench $t"
     [[ -n "$feat" ]] && tail="$tail $feat"
