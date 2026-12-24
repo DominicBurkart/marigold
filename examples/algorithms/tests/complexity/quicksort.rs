@@ -1,36 +1,50 @@
 use super::*;
+use marigold_grammar::sizes::InputSizes;
 
-#[test]
-fn quicksort() {
-    let result = analyze_example("quicksort");
-    assert_eq!(result.streams.len(), 1);
-    let stream = &result.streams[0];
-    assert_eq!(stream.time_class, ComplexityClass::O1);
-    assert_eq!(
-        stream.exact_time,
-        ExactComplexity::from_str("O(2)").unwrap()
-    );
-    assert_eq!(stream.space_class, ComplexityClass::O1);
-    assert_eq!(
-        stream.exact_space,
-        ExactComplexity::from_str("O(2)").unwrap()
-    );
-    assert_eq!(stream.cardinality, Cardinality::Exact(1u32.into()));
-    assert!(!stream.collects_input);
+fn with_a_named_size() -> (ProgramComplexity, Vec<String>) {
+    let source = include_str!("../../programs/quicksort.marigold");
+    let sizes = InputSizes::new().bind(0, "n").unwrap();
+    let analysis = marigold_grammar::marigold_analyze_with_sizes(source, &sizes).unwrap();
+    let stages = analysis.streams[0]
+        .stages
+        .iter()
+        .map(|stage| stage.resolution.hi().unwrap().to_string())
+        .collect();
+    (analysis.program, stages)
 }
 
 #[test]
-fn quicksort_canonical_class_is_not_representable() {
-    let rounds = analyze_prefix("quicksort", None);
+fn a_named_length_gives_the_worst_case_quadratic_class_not_the_average_issue_429() {
+    let (program, stages) = with_a_named_size();
+    assert_eq!(stages, ["$n", "$n", "$n^2", "1", "1"]);
+    let stream = &program.streams[0];
+    assert_eq!(stream.cardinality, Cardinality::from_str("1").unwrap());
+    assert_eq!(stream.time_class, ComplexityClass::OPolynomial(2));
     assert_eq!(
-        rounds.streams[0].cardinality,
-        Cardinality::Exact(15u32.into())
+        stream.exact_time,
+        ExactComplexity::from_str("O(2n^2 + n + 1)").unwrap()
     );
-    let folded = analyze_prefix("quicksort", Some("fold"));
+    assert_eq!(stream.space_class, ComplexityClass::ON);
     assert_eq!(
-        folded.streams[0].cardinality,
-        Cardinality::Exact(1u32.into())
+        stream.exact_space,
+        ExactComplexity::from_str("O(n + 3)").unwrap()
     );
+    assert!(stream.collects_input);
+}
+
+#[test]
+fn an_unnamed_size_leaves_the_class_unknown() {
     let result = analyze_example("quicksort");
-    assert_ne!(result.streams[0].time_class, ComplexityClass::ONLogN);
+    assert_eq!(result.streams.len(), 1);
+    let stream = &result.streams[0];
+    assert_eq!(stream.time_class, ComplexityClass::Unknown);
+    assert_eq!(
+        stream.exact_time,
+        ExactComplexity::from_str("O(? + 2n^2 + 1)").unwrap()
+    );
+    assert_eq!(stream.space_class, ComplexityClass::Unknown);
+    assert_eq!(
+        stream.exact_space,
+        ExactComplexity::from_str("O(? + 3)").unwrap()
+    );
 }

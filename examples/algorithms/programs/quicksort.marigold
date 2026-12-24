@@ -1,114 +1,67 @@
-fn lengths() -> [usize; 6] {
-    [16, 16, 16, 16, 1, 2]
+struct Element {
+    position: usize,
+    value: u32,
 }
 
-fn input_sorted() -> [i64; 16] {
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+struct Segment {
+    low: usize,
+    high: usize,
 }
 
-fn input_reversed() -> [i64; 16] {
-    [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
+struct Partition {
+    low: usize,
+    high: usize,
+    store: usize,
+    next: usize,
+    active: bool,
 }
 
-fn input_duplicates() -> [i64; 16] {
-    [33, 16, 36, 1, 15, 4, 12, 37, 8, 6, 1, 31, 0, 0, 22, 22]
+fn open(segment: Segment) -> Partition {
+    Partition {
+        low: segment.low,
+        high: segment.high,
+        store: segment.low,
+        next: segment.low,
+        active: segment.low < segment.high,
+    }
 }
 
-fn input_equal() -> [i64; 16] {
-    [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]
+fn unsorted() -> Box<(Vec<u32>,Partition,Vec<Segment>)> {
+    Box::new((Vec::new(), open(Segment { low: 0, high: 0 }), Vec::new()))
 }
 
-fn input_single() -> [i64; 16] {
-    [7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-}
-
-fn input_pair() -> [i64; 16] {
-    [9, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-}
-
-fn start() -> [i64; 198] {
-    let all = [
-        input_sorted(),
-        input_reversed(),
-        input_duplicates(),
-        input_equal(),
-        input_single(),
-        input_pair(),
-    ];
-    let lens = lengths();
-    let mut state = [0; 198];
-    let mut k = 0;
-    while k < 6 {
-        let base = 33 * k;
-        let mut i = 0;
-        while i < 16 {
-            state[base + 1 + i] = all[k][i];
-            i += 1;
+fn load_or_compare(state: Box<(Vec<u32>,Partition,Vec<Segment>)>, pair: [Element;2]) -> Box<(Vec<u32>,Partition,Vec<Segment>)> {
+    let mut state = state;
+    let (values, partition, pending) = &mut *state;
+    if pair[0].position == 0 {
+        values.push(pair[1].value);
+        *partition = open(Segment { low: 0, high: values.len() - 1 });
+    } else if partition.active {
+        if values[partition.next] < values[partition.high] {
+            values.swap(partition.store, partition.next);
+            partition.store += 1;
         }
-        if lens[k] >= 2 {
-            state[base] = 2;
-            state[base + 18] = lens[k] as i64 - 1;
+        partition.next += 1;
+        if partition.next == partition.high {
+            values.swap(partition.store, partition.high);
+            if partition.store > partition.low + 1 {
+                pending.push(Segment { low: partition.low, high: partition.store - 1 });
+            }
+            if partition.high > partition.store + 1 {
+                pending.push(Segment { low: partition.store + 1, high: partition.high });
+            }
+            match pending.pop() {
+                Some(segment) => *partition = open(segment),
+                None => partition.active = false,
+            }
         }
-        k += 1;
     }
     state
 }
 
-fn partition_step(state: [i64; 198], _round: i32) -> [i64; 198] {
-    let mut next = state;
-    let mut k = 0;
-    while k < 6 {
-        let base = 33 * k;
-        let sp = state[base] as usize;
-        if sp > 0 {
-            let top = sp - 2;
-            let lo = state[base + 17 + top] as usize;
-            let hi = state[base + 17 + top + 1] as usize;
-            let pivot = next[base + 1 + hi];
-            let mut store = lo;
-            let mut j = lo;
-            while j < hi {
-                if next[base + 1 + j] < pivot {
-                    let held = next[base + 1 + store];
-                    next[base + 1 + store] = next[base + 1 + j];
-                    next[base + 1 + j] = held;
-                    store += 1;
-                }
-                j += 1;
-            }
-            let held = next[base + 1 + store];
-            next[base + 1 + store] = next[base + 1 + hi];
-            next[base + 1 + hi] = held;
-            let mut count = top;
-            if store >= lo + 2 {
-                next[base + 17 + count] = lo as i64;
-                next[base + 17 + count + 1] = (store - 1) as i64;
-                count += 2;
-            }
-            if hi >= store + 2 {
-                next[base + 17 + count] = (store + 1) as i64;
-                next[base + 17 + count + 1] = hi as i64;
-                count += 2;
-            }
-            next[base] = count as i64;
-        }
-        k += 1;
-    }
-    next
+fn values(state: Box<(Vec<u32>,Partition,Vec<Segment>)>) -> Vec<u32> {
+    let sorting = state;
+    sorting.0
 }
 
-fn sorted(state: [i64; 198]) -> [[i64; 16]; 6] {
-    let mut out = [[0; 16]; 6];
-    let mut k = 0;
-    while k < 6 {
-        let mut i = 0;
-        while i < 16 {
-            out[k][i] = state[33 * k + 1 + i];
-            i += 1;
-        }
-        k += 1;
-    }
-    out
-}
-
-range(0, 15).fold(start, partition_step).map(sorted).return
+read_file("data/quicksort/values.csv", csv, struct=Element).ok_or_panic().permutations_with_replacement(2).fold(unsorted, load_or_compare).map(values).return
