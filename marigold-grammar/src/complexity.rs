@@ -2941,6 +2941,7 @@ mod proptests {
                 Just(ComplexityClass::OLogN),
                 Just(ComplexityClass::ON),
                 Just(ComplexityClass::ONLogN),
+                (1..10u64).prop_map(ComplexityClass::ONLogK),
                 (2..10u64).prop_map(ComplexityClass::OPolynomial),
                 (1..10u64).prop_map(ComplexityClass::OPermutational),
                 (1..10u64).prop_map(ComplexityClass::OCombinatorial),
