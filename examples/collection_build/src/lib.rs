@@ -17,6 +17,8 @@
 //!
 //! The collection includes the first from `src/lib.rs` and the second from its
 //! bench file, and provides `runtime()` for the benches.
+//!
+//! [`assert_prelude_in_sync`] is a check for the collection's tests.
 
 use std::env;
 use std::fmt::Write as _;
@@ -208,18 +210,11 @@ impl Collection {
         let crate_name = &self.crate_name;
         let mut watched = vec!["programs".to_string(), "build.rs".to_string()];
 
-        let mut paths: Vec<PathBuf> = fs::read_dir(self.root.join("programs"))
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .filter(|path| path.extension().and_then(|e| e.to_str()) == Some("marigold"))
-            .collect();
-        paths.sort();
-
         let mut modules = String::new();
         let mut benches = format!(
             "fn bench_discovered_programs(c: &mut Criterion) {{\n    let rt = {crate_name}::runtime();\n"
         );
-        for path in paths {
+        for path in files(&self.root, "marigold") {
             let name = path.file_stem().unwrap().to_str().unwrap().to_string();
             let source = fs::read_to_string(&path).unwrap();
             let program = marigold_grammar::marigold_generate(&source)
@@ -250,6 +245,95 @@ impl Collection {
             watched,
         }
     }
+}
+
+/// Check that the declarations a collection's programs share have not
+/// drifted apart.
+///
+/// Marigold has no import, so each program is a complete file and repeats the
+/// `struct`s, `enum`s and `fn`s it shares with others. A collection may keep
+/// the canonical text of those in `shared/prelude.marigold`. This function
+/// compares every declaration in `programs/*.marigold` whose name is in the
+/// prelude with the prelude's declaration of that name. Leading and trailing
+/// whitespace is ignored and nothing else is, so a program may not reuse a
+/// prelude name for a different declaration.
+///
+/// A collection without `shared/prelude.marigold` passes. Call this from the
+/// collection's `tests/layout.rs` with `env!("CARGO_MANIFEST_DIR")`.
+///
+/// # Panics
+///
+/// If a declaration differs from the prelude's, naming each one and its file,
+/// or if the prelude or a program does not parse.
+///
+/// ```
+/// use collection_build::assert_prelude_in_sync;
+///
+/// let root = tempfile::tempdir().unwrap();
+/// std::fs::create_dir(root.path().join("programs")).unwrap();
+/// std::fs::create_dir(root.path().join("shared")).unwrap();
+/// let mix = "fn mix(x: u64) -> u64 { x ^ (x >> 33) }\n";
+/// std::fs::write(root.path().join("shared/prelude.marigold"), mix).unwrap();
+/// let program = root.path().join("programs/sketch.marigold");
+///
+/// std::fs::write(&program, format!("{mix}\nrange(0, 3).return\n")).unwrap();
+/// assert_prelude_in_sync(root.path());
+///
+/// let drifted = "fn mix(x: u64) -> u64 { x ^ (x >> 31) }\nrange(0, 3).return\n";
+/// std::fs::write(&program, drifted).unwrap();
+/// let root = root.path().to_path_buf();
+/// assert!(std::panic::catch_unwind(|| assert_prelude_in_sync(root)).is_err());
+/// ```
+pub fn assert_prelude_in_sync(root: impl AsRef<Path>) {
+    let root = root.as_ref();
+    let prelude = root.join("shared/prelude.marigold");
+    if !prelude.is_file() {
+        return;
+    }
+    let canonical = declarations(&prelude);
+    let mut drifted = Vec::new();
+    for path in files(root, "marigold") {
+        for (name, text) in declarations(&path) {
+            let shared = canonical.iter().find(|(shared, _)| *shared == name);
+            if shared.is_some_and(|(_, shared)| *shared != text) {
+                drifted.push(format!("`{name}` in {}", path.display()));
+            }
+        }
+    }
+    assert!(
+        drifted.is_empty(),
+        "these declarations differ from the ones in shared/prelude.marigold: {}",
+        drifted.join(", ")
+    );
+}
+
+fn declarations(path: &Path) -> Vec<(String, String)> {
+    let source = fs::read_to_string(path).unwrap();
+    let program = marigold_grammar::marigold_generate(&source)
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    program
+        .map
+        .top_level()
+        .filter(|segment| is_declaration(segment))
+        .map(|segment| {
+            (
+                segment.name.clone().unwrap(),
+                source[segment.source.start..segment.source.end]
+                    .trim()
+                    .to_string(),
+            )
+        })
+        .collect()
+}
+
+fn files(root: &Path, extension: &str) -> Vec<PathBuf> {
+    let mut paths: Vec<PathBuf> = fs::read_dir(root.join("programs"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().and_then(|e| e.to_str()) == Some(extension))
+        .collect();
+    paths.sort();
+    paths
 }
 
 struct Generated {

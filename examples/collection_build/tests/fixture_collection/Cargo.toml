@@ -20,6 +20,9 @@ version = "=0.3.0"
 [build-dependencies.collection_build]
 path = "../.."
 
+[dev-dependencies.collection_build]
+path = "../.."
+
 [dev-dependencies]
 criterion = {version = "0.5", features = ["async_tokio", "html_reports"]}
 tempfile = "3"

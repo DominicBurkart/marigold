@@ -4,7 +4,9 @@ use std::path::Path;
 use marigold_grammar::diagnostics::ByteRange;
 use marigold_grammar::source_map::{GeneratedProgram, Segment, SegmentKind, SourceMap};
 
-use super::{module, names_impl_export, Collection, IMPL_EXPORTS, IMPL_IMPORT};
+use super::{
+    assert_prelude_in_sync, module, names_impl_export, Collection, IMPL_EXPORTS, IMPL_IMPORT,
+};
 
 const DOUBLE: &str = "fn double(x: i32) -> i32 { x * 2 }\n";
 
@@ -453,4 +455,97 @@ fn an_absolute_instance_pointer_panics() {
     )
     .unwrap();
     Collection::new(root.path(), "unused", "some_collection").build();
+}
+
+const PRELUDE: &str = "struct Row {\n    id: u32,\n}\n\nenum Kind { A, B }\n\n\
+                       fn mix(x: u64) -> u64 {\n    x ^ (x >> 33)\n}\n";
+
+fn with_prelude(programs: &[(&str, &str)]) -> tempfile::TempDir {
+    let root = collection(programs);
+    fs::create_dir(root.path().join("shared")).unwrap();
+    fs::write(root.path().join("shared/prelude.marigold"), PRELUDE).unwrap();
+    root
+}
+
+#[test]
+fn a_collection_without_a_prelude_is_in_sync() {
+    let root = collection(&[("doubles.marigold", DOUBLE)]);
+    assert_prelude_in_sync(root.path());
+}
+
+#[test]
+fn programs_that_repeat_or_do_not_use_the_prelude_are_in_sync() {
+    let root = with_prelude(&[
+        (
+            "all.marigold",
+            &format!("fn own(x: u64) -> u64 {{ x }}\n{PRELUDE}range(0, 3).return\n"),
+        ),
+        (
+            "moved.marigold",
+            "  fn mix(x: u64) -> u64 {\n    x ^ (x >> 33)\n}  \n\nrange(0, 3).return\n\
+             enum Kind { A, B }\n",
+        ),
+        ("none.marigold", &format!("{DOUBLE}range(0, 3).return\n")),
+        ("notes.md", "fn mix() differs here and is not a program"),
+    ]);
+    assert_prelude_in_sync(root.path());
+}
+
+#[test]
+#[should_panic(
+    expected = "these declarations differ from the ones in shared/prelude.marigold: `mix` in "
+)]
+fn a_function_that_differs_from_the_prelude_panics() {
+    let root = with_prelude(&[(
+        "drifted.marigold",
+        "fn mix(x: u64) -> u64 {\n    x ^ (x >> 31)\n}\nrange(0, 3).return\n",
+    )]);
+    assert_prelude_in_sync(root.path());
+}
+
+#[test]
+#[should_panic(expected = "`mix` in ")]
+fn whitespace_inside_a_declaration_matters() {
+    let root = with_prelude(&[(
+        "spaced.marigold",
+        "fn mix(x: u64) -> u64 {\n  x ^ (x >> 33)\n}\nrange(0, 3).return\n",
+    )]);
+    assert_prelude_in_sync(root.path());
+}
+
+#[test]
+#[should_panic(expected = "`Row` in ")]
+fn a_prelude_name_reused_for_another_declaration_panics() {
+    let root = with_prelude(&[(
+        "reused.marigold",
+        "fn Row(x: u64) -> u64 { x }\nrange(0, 3).return\n",
+    )]);
+    assert_prelude_in_sync(root.path());
+}
+
+#[test]
+fn every_drifted_declaration_is_named_with_its_file() {
+    let root = with_prelude(&[
+        (
+            "first.marigold",
+            "struct Row { id: u64 }\nenum Kind { A }\n",
+        ),
+        ("second.marigold", "enum Kind { B, A }\n"),
+    ]);
+    let path = root.path().to_path_buf();
+    let panic = std::panic::catch_unwind(|| assert_prelude_in_sync(path)).unwrap_err();
+    let message = panic.downcast_ref::<String>().unwrap();
+    assert_eq!(message.matches("first.marigold").count(), 2);
+    assert_eq!(message.matches("second.marigold").count(), 1);
+    assert_eq!(message.matches("`Kind` in ").count(), 2);
+    assert_eq!(message.matches("`Row` in ").count(), 1);
+}
+
+#[test]
+#[should_panic(expected = "prelude.marigold: ")]
+fn a_prelude_that_does_not_parse_panics_with_its_path() {
+    let root = collection(&[]);
+    fs::create_dir(root.path().join("shared")).unwrap();
+    fs::write(root.path().join("shared/prelude.marigold"), "fn mix(").unwrap();
+    assert_prelude_in_sync(root.path());
 }

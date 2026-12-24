@@ -8,3 +8,4 @@ marigold-grammar/tests/fixtures/codegen_golden/** -text
 marigold-lsp/tests/golden/** -text
 examples/collection_build/tests/golden/** -text
 examples/collection_build/tests/fixture_collection/programs/** -text
+examples/collection_build/tests/fixture_collection/shared/** -text
