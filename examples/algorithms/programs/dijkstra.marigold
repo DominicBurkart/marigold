@@ -1,67 +1,84 @@
-fn start() -> [i64; 18] {
-    let mut state = [1000000000; 18];
-    state[0] = 0;
-    let mut i = 9;
-    while i < 18 {
-        state[i] = 0;
-        i += 1;
+struct Vertex {
+    id: usize,
+}
+
+struct Node {
+    distance: u64,
+    settled: bool,
+}
+
+struct Frontier {
+    row: usize,
+    from: usize,
+    from_distance: u64,
+    next: usize,
+    next_distance: u64,
+}
+
+fn unexplored_graph() -> Box<(std::collections::HashMap<(usize,usize),u64>,Vec<Node>,Frontier)> {
+    let mut weights = std::collections::HashMap::new();
+    for line in std::fs::read_to_string("data/dijkstra/edges.csv")
+        .expect("data/dijkstra/edges.csv")
+        .lines()
+        .skip(1)
+    {
+        let mut fields = line.split(',');
+        let mut field = || fields.next().and_then(|v| v.parse::<u64>().ok()).expect("a number");
+        let (u, v, weight) = (field() as usize, field() as usize, field());
+        for ends in [(u, v), (v, u)] {
+            let kept = weights.entry(ends).or_insert(weight);
+            *kept = weight.min(*kept);
+        }
+    }
+    let frontier = Frontier {
+        row: usize::MAX,
+        from: usize::MAX,
+        from_distance: 0,
+        next: usize::MAX,
+        next_distance: u64::MAX,
+    };
+    Box::new((weights, Vec::new(), frontier))
+}
+
+fn relax(state: Box<(std::collections::HashMap<(usize,usize),u64>,Vec<Node>,Frontier)>, pair: [Vertex;2]) -> Box<(std::collections::HashMap<(usize,usize),u64>,Vec<Node>,Frontier)> {
+    let mut state = state;
+    let (weights, nodes, frontier) = &mut *state;
+    let [row, candidate] = pair;
+    if frontier.row != row.id {
+        if frontier.row == usize::MAX {
+            frontier.next = row.id;
+            frontier.next_distance = 0;
+        }
+        frontier.row = row.id;
+        frontier.from = frontier.next;
+        frontier.from_distance = frontier.next_distance;
+        if frontier.from != usize::MAX {
+            if nodes.len() <= frontier.from {
+                nodes.resize(frontier.from + 1, Node { distance: u64::MAX, settled: false });
+            }
+            nodes[frontier.from] = Node { distance: frontier.from_distance, settled: true };
+        }
+        frontier.next = usize::MAX;
+        frontier.next_distance = u64::MAX;
+    }
+    if nodes.len() <= candidate.id {
+        nodes.resize(candidate.id + 1, Node { distance: u64::MAX, settled: false });
+    }
+    let node = &mut nodes[candidate.id];
+    if !node.settled {
+        if let Some(&weight) = weights.get(&(frontier.from, candidate.id)) {
+            node.distance = node.distance.min(frontier.from_distance.saturating_add(weight));
+        }
+        if node.distance < frontier.next_distance {
+            frontier.next = candidate.id;
+            frontier.next_distance = node.distance;
+        }
     }
     state
 }
 
-fn settle(state: [i64; 18], _round: i32) -> [i64; 18] {
-    const EDGES: [[i64; 3]; 13] = [
-        [0, 1, 4],
-        [0, 2, 1],
-        [2, 1, 2],
-        [1, 3, 5],
-        [2, 3, 7],
-        [3, 4, 3],
-        [2, 5, 20],
-        [5, 4, 2],
-        [5, 6, 1],
-        [4, 6, 7],
-        [4, 7, 4],
-        [3, 7, 20],
-        [2, 6, 7],
-    ];
-    let mut s = state;
-    let mut best = 9;
-    let mut v = 0;
-    while v < 9 {
-        if s[9 + v] == 0 && (best == 9 || s[v] < s[best]) {
-            best = v;
-        }
-        v += 1;
-    }
-    if best == 9 || s[best] >= 1000000000 {
-        return s;
-    }
-    s[9 + best] = 1;
-    let mut e = 0;
-    while e < 13 {
-        let a = EDGES[e][0] as usize;
-        let b = EDGES[e][1] as usize;
-        let w = EDGES[e][2];
-        if a == best && s[9 + b] == 0 && s[a] + w < s[b] {
-            s[b] = s[a] + w;
-        }
-        if b == best && s[9 + a] == 0 && s[b] + w < s[a] {
-            s[a] = s[b] + w;
-        }
-        e += 1;
-    }
-    s
+fn distances(state: Box<(std::collections::HashMap<(usize,usize),u64>,Vec<Node>,Frontier)>) -> Vec<u64> {
+    state.1.iter().map(|node| node.distance).collect()
 }
 
-fn distances(state: [i64; 18]) -> [i64; 9] {
-    let mut d = [0; 9];
-    let mut i = 0;
-    while i < 9 {
-        d[i] = state[i];
-        i += 1;
-    }
-    d
-}
-
-range(0, 9).fold(start, settle).map(distances).return
+read_file("data/dijkstra/vertices.csv", csv, struct=Vertex).ok_or_panic().permutations_with_replacement(2).fold(unexplored_graph, relax).map(distances).return
