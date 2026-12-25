@@ -171,5 +171,8 @@ Extension numbers are those of
   ([#416](https://github.com/DominicBurkart/marigold/issues/416)).
 - E5, `take`. `keep_first_n` reads all 65,536 candidates even after it has
   found a witness.
+- E8, array fields. A struct field cannot be an array, so the literals of a
+  clause are packed into the two bit masks of a `Clause`. With E8 a clause
+  could hold an array of literals, padded to a fixed length.
 - The candidate count is exact but the analyzer has no exponential class
   ([#435](https://github.com/DominicBurkart/marigold/issues/435)).
