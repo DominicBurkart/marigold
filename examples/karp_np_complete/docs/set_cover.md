@@ -78,6 +78,8 @@ sets that together hold all 24 elements. It kept the first seed from 0 (seed
   sets over 16 elements to a temporary directory, with a correct `universe`
   column, and runs the program on each with `run_in`. These include families
   with no cover of size 4 and families with fewer than 4 sets.
+- `a_family_whose_only_near_cover_misses_element_zero_has_no_witness` runs
+  the program on five sets of one element each and expects no item.
 - `candidate_count_is_n_choose_k` binds the input size to `n` and asserts
   that the analyzer reports `C($n, 4)` after `combinations(4)`, that it
   evaluates to C(24, 4) for the instance, and that the time class is
@@ -161,10 +163,10 @@ Extension numbers are from the design issue
   the union of all sets. The table in #499 lists set covering as needing no
   extension; that holds only when the universe is supplied with the
   instance, as this column does.
-- `fold_each` would cost n per candidate for a value that is the same for
-  every candidate. A fold of one stream whose single result a later stage of
-  another stream can read would cost n once. The proposed E11, `with`, would
-  do that; it is proposed in a comment on #499.
+- Folding the sets per candidate would cost n each time for a value that is
+  the same for every candidate. E4 allows a relation that ends in `fold`,
+  which has one row, so the union could be folded once, at a cost of n, and
+  handed to each candidate by `fold_each`.
 - E5 `take(k)`: the program needs one witness. `keep_first_n(1,
   lowest_ids)` stands in for `take(1)`, and reads all C(n, 4) candidates
   where `take(1)` would stop at the first.

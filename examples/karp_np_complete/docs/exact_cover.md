@@ -89,6 +89,8 @@ neither the lowest nor the highest mask.
   random sets over 8 elements. The other half hide a partition of up to 8
   elements among up to 6 other sets, so they have an exact cover. In one run
   of 260 cases, 176 had an exact cover and 84 had none.
+- `an_early_overlap_is_still_recorded_after_later_disjoint_sets` gathers
+  three sets of which only the first two overlap.
 - `pushes_two_to_the_n_candidates_and_at_least_ten_thousand` asserts that the
   analyzer's count after `permutations_with_replacement(14)` equals
   `2^sets().len()`.
@@ -183,13 +185,11 @@ The extension numbers are those of the design issue
   constant. With E4 the sets would be rows of a file and
   `fold_each(sets, none, add_set)`, where `none` is the empty `Family`,
   would build each `Family`.
-- The proposed E11, `with`, would give a value computed once from the second
-  stream; it is proposed in a comment on #499. E4 does not, since its fold
-  runs per candidate. The universe is the union of
-  all sets and is the same for every candidate. Today
-  `is_exact_cover` calls `universe(&sets())` for each candidate. With
-  `fold_each` the step function would have to rebuild the union for each
-  candidate as well, in an extra field of the accumulator.
+- E4 also covers a value computed once. The universe is the union of all
+  sets and is the same for every candidate, and today `is_exact_cover` calls
+  `universe(&sets())` for each one. A relation that ends in `fold` has one
+  row, so the union could be folded once and handed to each candidate by
+  `fold_each`.
 - E5 `take(1)`. `keep_first_n(1, fewer_sets)` reads all 16,384 candidates to
   return one witness. `take(1)` would stop at the first exact cover, so the
   witness would be the first in stream order, not the smallest.
