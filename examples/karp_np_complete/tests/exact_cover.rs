@@ -121,6 +121,12 @@ fn program_functions_find_no_witness_where_none_exists() {
 }
 
 #[test]
+fn an_early_overlap_is_still_recorded_after_later_disjoint_sets() {
+    let family = gather(&[0b0011, 0b0110, 0b1000], &[1, 1, 1]);
+    assert!(family.overlaps);
+}
+
+#[test]
 fn pushes_two_to_the_n_candidates_and_at_least_ten_thousand() {
     let sizes = InputSizes::new();
     let analysis = marigold_analyze_with_sizes(SOURCE, &sizes).unwrap();

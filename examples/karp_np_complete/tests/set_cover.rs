@@ -161,6 +161,14 @@ fn candidate_count_is_n_choose_k() {
     assert_eq!(covers.hi(), Some(candidates.lo()));
 }
 
+#[test]
+fn a_family_whose_only_near_cover_misses_element_zero_has_no_witness() {
+    let dir = tempfile::tempdir().unwrap();
+    write_family(dir.path(), &[0b00001, 0b00010, 0b00100, 0b01000, 0b10000]);
+    let found = karp_np_complete::block_on(run_in(dir.path()));
+    assert!(found.is_empty());
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 

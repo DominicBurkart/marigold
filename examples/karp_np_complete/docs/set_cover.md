@@ -114,7 +114,8 @@ random-family test:
 
 - `a.cmp(b)` in `lowest_ids`
 
-Killed only by the random-family test, because the mutant puts element 0 in
+Killed by `a_family_whose_only_near_cover_misses_element_zero_has_no_witness`
+and the random-family test, because the mutant puts element 0 in
 every union. The instance's universe contains element 0 and no candidate of
 the instance misses only that element, so the witness is unchanged:
 
@@ -162,7 +163,8 @@ Extension numbers are from the design issue
   instance, as this column does.
 - `fold_each` would cost n per candidate for a value that is the same for
   every candidate. A fold of one stream whose single result a later stage of
-  another stream can read would cost n once. #499 has no such stage.
+  another stream can read would cost n once. The proposed E11, `with`, would
+  do that; it is proposed in a comment on #499.
 - E5 `take(k)`: the program needs one witness. `keep_first_n(1,
   lowest_ids)` stands in for `take(1)`, and reads all C(n, 4) candidates
   where `take(1)` would stop at the first.

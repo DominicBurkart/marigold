@@ -129,7 +129,8 @@ under `fewer_sets`:
 - `overlaps: family.overlaps` in `gather`
 - `family.covered == universe` alone in `covers_exactly`
 
-Killed only by the proptest:
+Killed by `an_early_overlap_is_still_recorded_after_later_disjoint_sets` and
+the proptest:
 
 - `overlaps: family.covered & set != 0` in `gather`, which forgets an
   earlier overlap
@@ -182,8 +183,9 @@ The extension numbers are those of the design issue
   constant. With E4 the sets would be rows of a file and
   `fold_each(sets, none, add_set)`, where `none` is the empty `Family`,
   would build each `Family`.
-- No extension gives a value computed once from the second stream. E4 comes
-  closest, but its fold runs per candidate. The universe is the union of
+- The proposed E11, `with`, would give a value computed once from the second
+  stream; it is proposed in a comment on #499. E4 does not, since its fold
+  runs per candidate. The universe is the union of
   all sets and is the same for every candidate. Today
   `is_exact_cover` calls `universe(&sets())` for each candidate. With
   `fold_each` the step function would have to rebuild the union for each
