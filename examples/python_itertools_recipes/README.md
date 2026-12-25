@@ -145,6 +145,10 @@ cargo bench -p python_itertools_recipes \
 Without `io`, only `subslices` and `derangements` are built and tested; the
 other ten read files.
 
+`tokio,io` is the supported feature set, and `--all-features` includes it.
+With `io,async-std` and without `tokio`, `roundrobin` can hang, because it
+uses `select_all` ([#526][i526]). That pair was not run for this crate.
+
 The bench runs locally with `cargo bench -p python_itertools_recipes
 --features tokio,io`. No CI job runs it yet: a separate pull request under
 [#503][i503] wires the bench of every collection into CI.
@@ -172,3 +176,4 @@ documentation). Retrieved December 24, 2026, from
 [i499]: https://github.com/DominicBurkart/marigold/issues/499
 [i502]: https://github.com/DominicBurkart/marigold/issues/502
 [i503]: https://github.com/DominicBurkart/marigold/issues/503
+[i526]: https://github.com/DominicBurkart/marigold/issues/526

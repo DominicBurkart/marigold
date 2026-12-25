@@ -19,8 +19,8 @@
   `round` and then by `source` gives round-robin order; that sort is the
   caller's work, and in this crate it happens in the test.
 - Canonical: n items in total, time O(n), space O(s) for s inputs.
-- Analyzer: the three files count as one input. With that input bound to
-  `n`: `$n` items, time `O(n)`, space `O(1)`.
+- Analyzer: the three files count as one input ([#521][i521]). With that
+  input bound to `n`: `$n` items, time `O(n)`, space `O(1)`.
 
 ## The gap
 
@@ -72,6 +72,12 @@ or two inputs.
 10 by `generated_sources` in `tests/roundrobin.rs`. The lengths differ, as
 in the recipe's example. The test helper that reads the files asserts that
 `source` is the file's index and `position` the row number from 0.
+
+## Features
+
+Run this program with `tokio,io`, the supported set. With `io,async-std`
+and without `tokio` it can hang: `select_all` spawns its inputs on a Tokio
+runtime that nothing drives ([#526][i526]). That pair was not run here.
 
 ## Tests
 
@@ -146,3 +152,5 @@ reverted. All were killed.
 [i501]: https://github.com/DominicBurkart/marigold/issues/501
 [i502]: https://github.com/DominicBurkart/marigold/issues/502
 [i504]: https://github.com/DominicBurkart/marigold/issues/504
+[i521]: https://github.com/DominicBurkart/marigold/issues/521
+[i526]: https://github.com/DominicBurkart/marigold/issues/526
