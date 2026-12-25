@@ -13,7 +13,13 @@ row is updated in place and each object is taken at most once. A final `map`
 reads the best value at full capacity.
 
 The objects and the capacity are in `data/knapsack/`. The program and the
-tests include the same two files.
+tests include the same two files. Each `include!` is inside a function, so the
+analyzer does not see the objects or the capacity. The proposed
+[#499](https://github.com/DominicBurkart/marigold/issues/499) E4 could replace
+both: read them from files, fold them into one value, and let `fold_each` hand
+it to every cell. It would need fixed-length array fields (E8 there, also
+proposed) and would copy the objects into each cell. The bound of the `range`
+would still be written out. E4 and E8 are not implemented.
 
 ## What Marigold lacks
 

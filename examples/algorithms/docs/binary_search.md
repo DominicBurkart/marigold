@@ -11,6 +11,13 @@
 the lower bound of each in a sorted table of 1,024 entries: the index of the
 first entry that is not less than the target. The table is in
 `data/binary_search/table.rs`, which the program and the tests both include.
+The `include!` is inside a function, so the analyzer does not see the table. The
+proposed
+[#499](https://github.com/DominicBurkart/marigold/issues/499) E4 could replace
+it: read the table from a file, fold it into one array, and let `fold_each` hand
+that array to every query. It would need fixed-length array fields (E8 there,
+also proposed) and would copy all 1,024 entries into each query. E4 and E8 are
+not implemented.
 
 ## What the analyzer reports
 

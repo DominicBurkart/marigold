@@ -15,7 +15,14 @@ triple with `via` changing slowest, and each triple is one relaxation in a
 `fold` over the distance matrix. There is no loop in the step function.
 
 The edges are in `data/floyd_warshall/edges.rs`, which the program and the
-tests both include. Weights are positive.
+tests both include. Weights are positive. The `include!` is inside a function, so
+the analyzer does not see the edges. The proposed
+[#499](https://github.com/DominicBurkart/marigold/issues/499) E4 could replace it:
+read the edges from a file, fold them into one matrix, and let `fold_each` hand
+that matrix to every triple. The fold would then have to take its starting
+matrix from the first triple it sees. It would need fixed-length array fields
+(E8 there, also proposed) and would copy the matrix into each triple. E4 and E8
+are not implemented.
 
 ## What the analyzer reports
 
