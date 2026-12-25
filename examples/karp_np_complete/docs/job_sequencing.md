@@ -14,11 +14,14 @@
   item when it is no. Of all orders within the budget the lexicographically
   lowest is returned.
 - Canonical candidate count for a search over orders: n!. Here n = 8, so
-  40,320.
+  40,320. A search over subsets of on-time jobs has 2^n candidates, which
+  is fewer; see "Why orders and not subsets" below.
 - Analyzer, with the input bound to `n`: `P($n, 8)` items after
   `permutations(8)`, time class `O(n!/(n-8)!)`. That equals n! only at
-  n = 8. The class `O(n!)` exists, but no stream function produces it
-  ([#499](https://github.com/DominicBurkart/marigold/issues/499), E2).
+  n = 8, because the job count is a literal in the program text. The
+  subset form proposed in
+  [#499](https://github.com/DominicBurkart/marigold/issues/499) (E1, E4,
+  E7) would report `2^$n`.
 
 ## Program
 
@@ -45,15 +48,25 @@ takes its running time, so it delays every job after it.
 
 ### Why orders and not subsets
 
-The same question can be searched over subsets: pick the jobs that must be
-on time, run them by increasing deadline and check that each one meets its
-deadline. That is 2^n candidates, fewer than n!. This program searches
-orders for three reasons. It is the form Karp states, so the witness is a
-permutation. An item of `permutations(8)` holds the 8 rows themselves, so
-the check needs no data from outside the candidate. And the input can be a
-file, which gives the analyzer a symbolic count; a subset search today is
-`range(0, 2).permutations_with_replacement(n)`, which the analyzer reads as
-a constant.
+This program searches orders because that is what Marigold 0.3.0 can
+express over a file input: an item of `permutations(8)` holds the 8 rows
+themselves, so one function can judge it with no data from outside the
+candidate, and the analyzer gets a symbolic count.
+
+A search over subsets is asymptotically better. A candidate is the set of
+jobs that must be on time. Run those jobs by increasing deadline; the set
+is feasible when each of them meets its deadline, and the jobs left out pay
+their penalties at the end. That is 2^n candidates with one pass over the
+n jobs each, against n! orders with the same pass. Today a subset search
+is `range(0, 2).permutations_with_replacement(n)` with the jobs in a
+function, as in `subset_sum`, which the analyzer reads as a constant.
+
+[#499](https://github.com/DominicBurkart/marigold/issues/499) E1, E4, E7
+give the subset form over a file: `subsets()` (E1) picks the on-time jobs
+by position, `fold_each` (E4) walks the jobs, stored in deadline order, and
+keeps the running clock and penalty for each candidate, and `enumerate`
+(E7) gives each row the position a subset refers to. This program should be
+rewritten in that form once they exist. It then needs no orderings.
 
 ## Instance
 
@@ -98,6 +111,8 @@ different question.
 - `returns_the_first_order_that_the_deadline_table_finds` compares the
   program with the oracle on the instance and asserts that the answer is
   yes.
+- `instance_rows_are_the_pinned_jobs` compares every row of `jobs.csv` with
+  rows written out in the test, so any change to the instance fails a test.
 - `returns_the_pinned_witness` compares the output with an order written out
   in the test. The test file keeps its own copies of that order, of the
   budget, of the job count and of the candidate count.
@@ -116,7 +131,7 @@ different question.
   Times are 1 to 6, deadlines 1 to 24, penalties 0 to 9 and budgets 0 to 24,
   so the cases include both answers. They come from proptest's deterministic
   generator, so every run sees the same cases.
-- `candidate_count_is_p_n_8_because_no_stage_yields_n_factorial_gap_issue_499`
+- `candidate_count_is_p_n_8_because_the_job_count_is_a_literal_gap_issue_499`
   binds the input size to `n` and asserts that the analyzer reports
   `P($n, 8)` after `permutations(8)`, that it evaluates to 8! = 40,320 for
   the instance, and that the time class is `OPermutational(8)`.
@@ -172,19 +187,21 @@ Killed only by the analyzer test, because the witness is unchanged:
 
 - `ok()` in place of `ok_or_panic()`
 
-Killed by `instance_has_eight_jobs_and_one_budget`:
+Killed by `instance_rows_are_the_pinned_jobs`:
 
-- a budget of 9 on the last row of `jobs.csv`
+- a budget of 9 on the last row of `jobs.csv` (also
+  `instance_has_eight_jobs_and_one_budget`)
+- job 6 given a deadline of 9 in `jobs.csv`
+- job 7 given a penalty of 3 in `jobs.csv`
 
-Survivors:
+The last two pass every other test: the oracle reads the same file, and
+neither change moves the lowest order within the budget or the least
+penalty.
+
+Survivor:
 
 - `order[7].budget` in `within_budget` is equivalent on a valid instance,
   where every row carries the same budget.
-- Job 6 given a deadline of 9, or job 7 a penalty of 3, in `jobs.csv`. The
-  oracle reads the same file, and neither change moves the lowest order
-  within the budget or the least penalty, so the pinned witness still
-  holds. A change to the instance is caught only when it changes one of
-  those.
 
 ## Missing abstractions
 
@@ -192,9 +209,10 @@ Each entry names the extension proposed in
 [#499](https://github.com/DominicBurkart/marigold/issues/499) that would
 remove the workaround.
 
-- `permutations(8)` takes a literal, so the job count is part of the program
-  text and the analyzer reports `P($n, 8)`. E2 (`orderings()`) would order
-  every row of the input and report `n!`.
+- The search is over orders, with the job count as a literal in
+  `permutations(8)`, because a subset search cannot read a file today.
+  #499 E1, E4, E7 give the subset form described above, with a count of
+  `2^$n`.
 - A function used in a stream sees one item and nothing else. The budget is
   therefore a column repeated on every row. E4 would read it from a one-row
   stream with `all_of(limits, within)`.
@@ -202,14 +220,5 @@ remove the workaround.
   to name. E7 (`enumerate`) would supply it.
 - `keep_first_n(1, lowest_ids)` reads all 40,320 orders after the first one
   within the budget. E5 (`take(1)`) would stop at the first witness.
-- `total_penalty` loops over the 8 jobs of one candidate. It can do that
-  because an item of `permutations(8)` holds the rows. An `Arrangement` from
-  E2 holds positions only, and E4's `fold_each` visits the rows of a
-  relation in the order of that relation, not in the order the candidate
-  names. No extension listed in #499 or
-  [#502](https://github.com/DominicBurkart/marigold/issues/502) folds over
-  rows in a candidate's order, so with E2 this loop would stay in a
-  function. That gap is reported under
-  [#498](https://github.com/DominicBurkart/marigold/issues/498).
 
 [scheduling]: https://en.wikipedia.org/wiki/Single-machine_scheduling

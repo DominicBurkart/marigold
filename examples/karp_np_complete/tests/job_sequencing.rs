@@ -16,6 +16,16 @@ const JOB_COUNT: usize = 8;
 const ORDERINGS: u32 = 40_320;
 const BUDGET: i64 = 8;
 const WITNESS: [u32; JOB_COUNT] = [1, 2, 6, 4, 5, 7, 3, 0];
+const ROWS: [[i64; 3]; JOB_COUNT] = [
+    [9, 12, 8],
+    [2, 13, 4],
+    [3, 26, 4],
+    [9, 27, 9],
+    [6, 19, 9],
+    [2, 19, 3],
+    [3, 8, 6],
+    [2, 20, 2],
+];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Task {
@@ -132,6 +142,21 @@ fn instance_has_eight_jobs_and_one_budget() {
 }
 
 #[test]
+fn instance_rows_are_the_pinned_jobs() {
+    let (tasks, budgets) = read_jobs(Path::new(INSTANCE_DIR));
+    let pinned: Vec<Task> = ROWS
+        .iter()
+        .map(|&[time, deadline, penalty]| Task {
+            time,
+            deadline,
+            penalty,
+        })
+        .collect();
+    assert_eq!(tasks, pinned);
+    assert_eq!(budgets, [BUDGET; JOB_COUNT]);
+}
+
+#[test]
 fn instance_budget_is_the_least_penalty_any_order_pays() {
     let (tasks, _) = read_jobs(Path::new(INSTANCE_DIR));
     assert_eq!(least_penalty_by_deadline_table(&tasks, 0), BUDGET);
@@ -237,7 +262,7 @@ fn pushes_at_least_ten_thousand_candidates() {
 }
 
 #[test]
-fn candidate_count_is_p_n_8_because_no_stage_yields_n_factorial_gap_issue_499() {
+fn candidate_count_is_p_n_8_because_the_job_count_is_a_literal_gap_issue_499() {
     let sizes = InputSizes::new().bind(0, "n").unwrap();
     let analysis = marigold_analyze_with_sizes(SOURCE, &sizes).unwrap();
     assert_eq!(analysis.streams.len(), 1);
