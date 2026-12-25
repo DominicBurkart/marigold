@@ -7,10 +7,10 @@ in `.return` so tests can read their output; `marigold run` wraps a program in
 a `main` that expects no output, so use `marigold analyze` or `marigold check`
 on these files rather than `marigold run`.
 
-`build.rs` always emits the default (single-future) codegen. Forwarding the
-`tokio`/`async-std` features to `marigold-grammar` would change what `m!`
-generates for every crate in the workspace, so the examples run on the
-requested runtime but do not exercise the parallel codegen paths.
+The benches measure single-future (unbuffered) code. Under Cargo resolver 2,
+`m!` emits it even with `tokio` or `async-std` on. The parallel codegen those
+features select does not compile these programs, so `build.rs` leaves it off
+([#498](https://github.com/DominicBurkart/marigold/issues/498)).
 
 Programs that use `read_file` need the `io` feature: without it their module,
 tests and bench are compiled out, so add `--features io` to the commands below.
