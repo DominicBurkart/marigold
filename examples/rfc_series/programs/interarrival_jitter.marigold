@@ -1,0 +1,44 @@
+struct Arrival {
+    rtp_timestamp: u32,
+    arrival: u32,
+}
+
+struct Estimate {
+    started: bool,
+    transit: u32,
+    jitter_q16: u64,
+}
+
+fn no_packets() -> Estimate {
+    Estimate {
+        started: false,
+        transit: 0,
+        jitter_q16: 0,
+    }
+}
+
+fn smooth(jitter_q16: u64, deviation: u32) -> u64 {
+    let target = (deviation as i64) << 16;
+    let jitter = jitter_q16 as i64;
+    (jitter + (target - jitter).div_euclid(16)) as u64
+}
+
+fn observe(estimate: Estimate, packet: Arrival) -> Estimate {
+    let transit = packet.arrival.wrapping_sub(packet.rtp_timestamp);
+    let deviation = (transit.wrapping_sub(estimate.transit) as i32).unsigned_abs();
+    Estimate {
+        started: true,
+        transit,
+        jitter_q16: if estimate.started {
+            smooth(estimate.jitter_q16, deviation)
+        } else {
+            0
+        },
+    }
+}
+
+fn report(estimate: Estimate) -> u32 {
+    (estimate.jitter_q16 >> 16) as u32
+}
+
+read_file("arrivals.csv", csv, struct=Arrival).ok_or_panic().fold(no_packets, observe).map(report).return

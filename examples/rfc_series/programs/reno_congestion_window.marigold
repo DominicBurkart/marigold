@@ -1,0 +1,101 @@
+enum Kind {
+    NewAck = "new_ack",
+    DuplicateAck = "duplicate_ack",
+    Timeout = "timeout",
+}
+
+struct Event {
+    kind: Kind,
+    acked_bytes: u32,
+    flight_size: u32,
+}
+
+struct Window {
+    cwnd: u32,
+    ssthresh: u32,
+    duplicate_acks: u32,
+    recovering: bool,
+    timed_out: bool,
+}
+
+fn smss() -> u32 {
+    1460
+}
+
+fn initial_window() -> Window {
+    Window {
+        cwnd: 3 * smss(),
+        ssthresh: u32::MAX,
+        duplicate_acks: 0,
+        recovering: false,
+        timed_out: false,
+    }
+}
+
+fn halved(flight_size: u32) -> u32 {
+    (flight_size / 2).max(2 * smss())
+}
+
+fn on_new_ack(window: Window, acked_bytes: u32) -> Window {
+    let cwnd = if window.recovering {
+        window.ssthresh
+    } else if window.cwnd < window.ssthresh {
+        window.cwnd + acked_bytes.min(smss())
+    } else {
+        window.cwnd + (smss() * smss() / window.cwnd).max(1)
+    };
+    Window {
+        cwnd,
+        ssthresh: window.ssthresh,
+        duplicate_acks: 0,
+        recovering: false,
+        timed_out: false,
+    }
+}
+
+fn on_duplicate_ack(window: Window, flight_size: u32) -> Window {
+    if window.recovering {
+        Window {
+            cwnd: window.cwnd + smss(),
+            ..window
+        }
+    } else if window.duplicate_acks == 2 {
+        let ssthresh = halved(flight_size);
+        Window {
+            cwnd: ssthresh + 3 * smss(),
+            ssthresh,
+            duplicate_acks: 3,
+            recovering: true,
+            timed_out: window.timed_out,
+        }
+    } else {
+        Window {
+            duplicate_acks: window.duplicate_acks + 1,
+            ..window
+        }
+    }
+}
+
+fn on_timeout(window: Window, flight_size: u32) -> Window {
+    Window {
+        cwnd: smss(),
+        ssthresh: if window.timed_out {
+            window.ssthresh
+        } else {
+            halved(flight_size)
+        },
+        duplicate_acks: 0,
+        recovering: false,
+        timed_out: true,
+    }
+}
+
+fn react(window: Window, event: Event) -> Window {
+    match event.kind {
+        Kind::NewAck => on_new_ack(window, event.acked_bytes),
+        Kind::DuplicateAck => on_duplicate_ack(window, event.flight_size),
+        Kind::Timeout => on_timeout(window, event.flight_size),
+    }
+}
+
+read_file("events.csv", csv, struct=Event).ok_or_panic().fold(initial_window, react).return
