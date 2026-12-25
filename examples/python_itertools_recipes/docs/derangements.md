@@ -34,9 +34,9 @@ Differences from the recipe:
 - The recipe compares items by identity, so equal items at different
   positions are distinct. The numbers here are all different.
 - The check is a `filter_map` where a `filter` would do, because the
-  shared build helper, `examples/collection_build`, reads the item type of
-  a program from its last `map`, `fold` or `filter_map` function, and
-  `permutations` is none of them.
+  build helper, `examples/collection_build`, cannot type a stream ending
+  `permutations(8).filter(...)`. It reads the item type of a program from
+  the function of its last `map`, `fold` or `filter_map`.
 
 With `orderings()` ([#499][i499] E2) the candidates would come from a data
 stream and their count would be symbolic.
