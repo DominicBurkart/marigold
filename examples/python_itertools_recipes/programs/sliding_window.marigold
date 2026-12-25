@@ -1,0 +1,15 @@
+struct Reading {
+    position: u32,
+    value: i64,
+}
+
+fn is_contiguous(candidate: [Reading; 3]) -> bool {
+    candidate[1].position == candidate[0].position + 1
+        && candidate[2].position == candidate[1].position + 1
+}
+
+fn values(window: [Reading; 3]) -> [i64; 3] {
+    window.map(|reading| reading.value)
+}
+
+read_file("readings.csv", csv, struct=Reading).ok_or_panic().combinations(3).filter(is_contiguous).map(values).return

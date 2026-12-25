@@ -1,0 +1,29 @@
+struct Reading {
+    value: uint[0, 63],
+}
+
+struct Seen {
+    keys: u64,
+    distinct: u32,
+}
+
+fn nothing_seen() -> Seen {
+    Seen { keys: 0, distinct: 0 }
+}
+
+fn bit_of(reading: Reading) -> u64 {
+    match 1u64.checked_shl(u32::from(reading.value)) {
+        Some(bit) => bit,
+        None => panic!("key {} does not fit the 64 bits of keys", reading.value),
+    }
+}
+
+fn remember(seen: Seen, reading: Reading) -> Seen {
+    let bit = bit_of(reading);
+    Seen {
+        keys: seen.keys | bit,
+        distinct: seen.distinct + ((seen.keys & bit) == 0) as u32,
+    }
+}
+
+read_file("readings.csv", csv, struct=Reading).ok_or_panic().fold(nothing_seen, remember).return

@@ -1,0 +1,21 @@
+struct Entry {
+    source: u32,
+    position: u32,
+    value: i64,
+}
+
+struct Turn {
+    round: u32,
+    source: u32,
+    value: i64,
+}
+
+fn to_turn(entry: Entry) -> Turn {
+    Turn { round: entry.position, source: entry.source, value: entry.value }
+}
+
+select_all(
+    read_file("a.csv", csv, struct=Entry).ok_or_panic(),
+    read_file("b.csv", csv, struct=Entry).ok_or_panic(),
+    read_file("c.csv", csv, struct=Entry).ok_or_panic()
+).map(to_turn).return

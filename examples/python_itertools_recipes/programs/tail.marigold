@@ -1,0 +1,25 @@
+struct Reading {
+    value: i64,
+}
+
+struct Tail {
+    length: u32,
+    third_last: i64,
+    second_last: i64,
+    last: i64,
+}
+
+fn empty() -> Tail {
+    Tail { length: 0, third_last: 0, second_last: 0, last: 0 }
+}
+
+fn push(tail: Tail, reading: Reading) -> Tail {
+    Tail {
+        length: (tail.length + 1).min(3),
+        third_last: tail.second_last,
+        second_last: tail.last,
+        last: reading.value,
+    }
+}
+
+read_file("readings.csv", csv, struct=Reading).ok_or_panic().fold(empty, push).return

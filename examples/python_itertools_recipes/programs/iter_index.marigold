@@ -1,0 +1,18 @@
+struct Reading {
+    position: u32,
+    value: i64,
+}
+
+fn target() -> i64 {
+    7
+}
+
+fn is_target(reading: Reading) -> bool {
+    reading.value == target()
+}
+
+fn position(reading: Reading) -> u32 {
+    reading.position
+}
+
+read_file("readings.csv", csv, struct=Reading).ok_or_panic().filter(is_target).map(position).return

@@ -1,0 +1,21 @@
+struct Coefficient {
+    value: i64,
+}
+
+fn point() -> i64 {
+    5
+}
+
+fn modulus() -> i64 {
+    1000000007
+}
+
+fn horner(total: i64, coefficient: i64, x: i64, modulus: i64) -> i64 {
+    (total * x + coefficient).rem_euclid(modulus)
+}
+
+fn horner_step(total: i64, coefficient: Coefficient) -> i64 {
+    horner(total, coefficient.value, point(), modulus())
+}
+
+read_file("coefficients.csv", csv, struct=Coefficient).ok_or_panic().fold(0, horner_step).return

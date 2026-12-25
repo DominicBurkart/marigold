@@ -1,0 +1,16 @@
+struct Reading {
+    position: u32,
+    value: i64,
+}
+
+fn starts_a_run(pair: [Reading; 2]) -> bool {
+    let is_first_row = pair[1].position == 0 && pair[0].position == 0;
+    let follows = pair[1].position == pair[0].position + 1;
+    is_first_row || (follows && pair[1].value != pair[0].value)
+}
+
+fn later_value(pair: [Reading; 2]) -> i64 {
+    pair[1].value
+}
+
+read_file("readings.csv", csv, struct=Reading).ok_or_panic().permutations_with_replacement(2).filter(starts_a_run).map(later_value).return

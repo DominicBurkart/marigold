@@ -1,0 +1,26 @@
+struct Reading {
+    value: i64,
+}
+
+struct First {
+    found: bool,
+    value: i64,
+}
+
+fn is_large(reading: Reading) -> bool {
+    reading.value > 990
+}
+
+fn nothing_found() -> First {
+    First { found: false, value: 0 }
+}
+
+fn keep_first(first: First, reading: Reading) -> First {
+    if first.found {
+        first
+    } else {
+        First { found: true, value: reading.value }
+    }
+}
+
+read_file("readings.csv", csv, struct=Reading).ok_or_panic().filter(is_large).fold(nothing_found, keep_first).return

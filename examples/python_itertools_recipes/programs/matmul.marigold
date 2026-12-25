@@ -1,0 +1,40 @@
+struct MatrixEntry {
+    matrix: u32,
+    row: u32,
+    col: u32,
+    value: i64,
+}
+
+struct Term {
+    row: u32,
+    col: u32,
+    value: i64,
+}
+
+fn first_matrix_first(pair: [MatrixEntry; 2]) -> [MatrixEntry; 2] {
+    if pair[0].matrix <= pair[1].matrix {
+        pair
+    } else {
+        [pair[1], pair[0]]
+    }
+}
+
+fn joins(pair: [MatrixEntry; 2]) -> bool {
+    pair[0].matrix == 0 && pair[1].matrix == 1 && pair[0].col == pair[1].row
+}
+
+fn to_term(pair: [MatrixEntry; 2]) -> Term {
+    Term { row: pair[0].row, col: pair[1].col, value: pair[0].value * pair[1].value }
+}
+
+fn zero() -> [[i64; 9]; 9] {
+    [[0; 9]; 9]
+}
+
+fn add_term(product: [[i64; 9]; 9], term: Term) -> [[i64; 9]; 9] {
+    let mut next = product;
+    next[term.row as usize][term.col as usize] += term.value;
+    next
+}
+
+read_file("entries.csv", csv, struct=MatrixEntry).ok_or_panic().combinations(2).map(first_matrix_first).filter(joins).map(to_term).fold(zero, add_term).return

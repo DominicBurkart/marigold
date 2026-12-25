@@ -1,0 +1,12 @@
+fn is_derangement(arrangement: &[i32]) -> bool {
+    arrangement
+        .iter()
+        .enumerate()
+        .all(|(position, item)| *item != position as i32)
+}
+
+fn if_deranged(arrangement: [i32; 8]) -> Option<[i32; 8]> {
+    is_derangement(&arrangement).then_some(arrangement)
+}
+
+range(0, 8).permutations(8).filter_map(if_deranged).return
