@@ -21,6 +21,7 @@
 //! [`assert_layout`] and [`assert_prelude_in_sync`] are checks for the
 //! collection's `tests/layout.rs`.
 
+use std::collections::BTreeSet;
 use std::env;
 use std::fmt::Write as _;
 use std::fs;
@@ -312,8 +313,8 @@ pub fn assert_prelude_in_sync(root: impl AsRef<Path>) {
 /// lists `expected_members` programs, and every program is listed, tested and
 /// documented.
 ///
-/// The members are the names in backticks in the second column of the
-/// README's tables, except names that hold `/` or `<`, so a table of file
+/// The members are the distinct names in backticks in the second column of
+/// the README's tables, except names that hold `/` or `<`, so a table of file
 /// patterns such as `programs/<name>.marigold` does not count. For every
 /// `programs/<name>.marigold` there must be a row in that list, a
 /// `tests/<name>.rs` and a `docs/<name>.md`. A program may have
@@ -349,7 +350,7 @@ pub fn assert_prelude_in_sync(root: impl AsRef<Path>) {
 /// ```
 pub fn assert_layout(root: impl AsRef<Path>, expected_members: usize) {
     let root = root.as_ref();
-    let listed: Vec<String> = fs::read_to_string(root.join("README.md"))
+    let listed: BTreeSet<String> = fs::read_to_string(root.join("README.md"))
         .unwrap()
         .lines()
         .filter(|line| line.starts_with('|'))

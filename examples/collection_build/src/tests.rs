@@ -696,3 +696,12 @@ fn every_layout_problem_is_reported_at_once() {
     }
     assert!(!problems.contains("first"));
 }
+
+#[test]
+#[should_panic(expected = "the README lists 1 programs, not 2")]
+fn a_program_listed_twice_counts_once() {
+    let root = laid_out(&["first"]);
+    let twice = README.replace("`second`", "`first` ");
+    fs::write(root.path().join("README.md"), twice).unwrap();
+    assert_layout(root.path(), 2);
+}
