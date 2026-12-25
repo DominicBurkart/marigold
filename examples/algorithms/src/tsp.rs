@@ -58,6 +58,7 @@ mod tests {
     use super::*;
     use crate::block_on;
 
+    #[allow(clippy::vec_box)]
     fn assert_optimal_tour(mut out: Vec<Box<(Vec<usize>, u32)>>) {
         assert_eq!(out.len(), 1);
         let (tour, length) = *out.remove(0);
