@@ -12,7 +12,7 @@
   Heuristics for the Traveling Salesman Problem", SIAM Journal on Computing,
   1977 ([doi:10.1137/0206041][nn-siam]). The TSP article gives issue 5 for
   that paper; Crossref gives volume 6, issue 3, pages 563-581, September 1977,
-  and this README follows Crossref. The nearest-neighbour article itself does
+  and this file follows Crossref. The nearest-neighbour article itself does
   not mention that bound.
 - Canonical complexity: Theta(N^2) time (the Wikipedia infobox)
 
