@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 177137607bb6a53d37e5db90540607d72deb0667053b4e5c7e89c00a066281ae # shrinks to a = OCombinatorial(34), b = OPermutational(0)
+cc 5bb5295d67801993f1104a7548558850734a4978d80bc1b03af75d307b7af28d # shrinks to a = ONLogK(1), b = ONLogK(2)
+cc b9fb0b59404adf6b7fef6405423eb3698f5a9ca1b0e3890a2f4a9e98ea63df18 # shrinks to a = OPolynomial(18), b = OCombinatorial(0)
+cc 370dfbed7398d3a47da510bf9a954dcd63bcb950420dd56e595f72af2d7d1850 # shrinks to left = [(ONLogK(1), 1)], right = [(ONLogK(2), 1)]
