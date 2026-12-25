@@ -58,13 +58,14 @@ mod tests {
     use super::*;
     use crate::block_on;
 
-    fn assert_optimal_tour(out: Vec<[i64; N]>) {
+    fn assert_optimal_tour(mut out: Vec<Box<(Vec<usize>, u32)>>) {
         assert_eq!(out.len(), 1);
-        let tour: Vec<usize> = out[0].iter().map(|&c| c as usize).collect();
+        let (tour, length) = *out.remove(0);
         let mut sorted = tour.clone();
         sorted.sort();
         assert_eq!(sorted, (0..N).collect::<Vec<_>>());
         assert_eq!(tour_length(&tour), optimum());
+        assert_eq!(length, optimum() as u32);
     }
 
     #[test]
