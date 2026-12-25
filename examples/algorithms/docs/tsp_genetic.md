@@ -41,8 +41,14 @@ length 86; the optimum is 84.
 - Building the first population, because no stage can pass a stream into a
   fold's initial state.
 
-No proposed extension covers either
-([#498](https://github.com/DominicBurkart/marigold/issues/498)).
+No proposed extension covers the first
+([#498](https://github.com/DominicBurkart/marigold/issues/498)). For the second,
+the proposed
+[#499](https://github.com/DominicBurkart/marigold/issues/499) E4 would bring the
+city table into the stream: fold the file into one value, let `fold_each` hand
+it to every item, and build the population in the fold from the first item it
+sees. The building itself would stay in a function. E4 would also need the
+arrays of E8. Neither is implemented.
 
 The initial state also reads the city file in a function; see the
 [shared notes](tsp_metaheuristics_shared_notes.md).

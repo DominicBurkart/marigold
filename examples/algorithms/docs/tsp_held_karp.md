@@ -22,13 +22,14 @@ moves the vector and does not copy it.
 The cities are in `data/tsp/cities.csv`. The function that builds the empty
 table reads that file, because no stage can hand a stream to a fold's initial
 state. The function uses `std::fs`, so the analyzer does not see this input,
-and the bench includes the read. The proposed E11, `with(rel, init, step)`
-([comment on #499](https://github.com/DominicBurkart/marigold/issues/499#issuecomment-8054350071)),
-would cover it: it folds a stream into one value and hands that value to each
-item, so each transition would arrive with the city table and the empty table
-would no longer need the file. That value has a fixed size, so it would also
-need the arrays of E8. Neither is implemented. The number of cities, ten, is
-written in the program.
+and the bench includes the read. The proposed
+[#499](https://github.com/DominicBurkart/marigold/issues/499) E4 would cover it:
+a stream of its own folds the file into one value, and `fold_each` over that one
+row hands the value to every transition. The fold would take the city table from
+the first transition it sees, so the empty table would no longer need the file.
+The cost is one copy of the value in each item. The value has a fixed size, so
+it would also need the arrays of E8. Neither is implemented. The number of
+cities, ten, is written in the program.
 
 ## What Marigold lacks
 
