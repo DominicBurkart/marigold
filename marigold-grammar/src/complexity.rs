@@ -633,9 +633,11 @@ impl Symbolic {
     /// The exact item count under `bindings`, or `None` when an unbound size or an unknown or
     /// filtered part makes it unknowable. A count is also `None` when its size estimate exceeds
     /// 2^20 bits: `bits(n) × k` for `n^k` and `P(n, k)`, and `bits(n) × min(k, n - k)` for
-    /// `C(n, k)`. The estimate bounds every intermediate value, so memory stays bounded for any
-    /// input, but it can exceed the true size by up to a factor of two (`3^524289` is about
-    /// 831,000 bits and is not computed). Time is not bounded: it grows with the number of
+    /// `C(n, k)`, and the sum of the parts' bit lengths for a product, after a part equal to 0
+    /// has made the product 0. The estimate bounds every intermediate value, so memory stays
+    /// bounded for any input. For a power, permutation or combination it can exceed the true size
+    /// by up to a factor of two (`3^524289` is about 831,000 bits and is not computed). For a
+    /// product it can exceed it by one bit per part, so a product of very many ones is refused. Time is not bounded: it grows with the number of
     /// multiplications, about `k` per term, so a string of many large terms can take seconds.
     /// `k` above `u32::MAX` never reaches the arithmetic, so it is never truncated.
     ///
@@ -1354,8 +1356,6 @@ fn within_bit_limit(n: &BigUint, k: u64) -> bool {
         .is_some_and(|bits| bits <= EVALUATION_BIT_LIMIT)
 }
 
-/// `n^k`, or `None` past the bit limit. Past the shortcut for `n <= 1`, `bits(n) >= 2`, so the
-/// limit leaves `k <= 2^19` and the conversion to `u32` is exact.
 fn multiply(values: Vec<BigUint>) -> Option<BigUint> {
     if values.iter().any(Zero::is_zero) {
         return Some(BigUint::zero());
@@ -1369,6 +1369,8 @@ fn multiply(values: Vec<BigUint>) -> Option<BigUint> {
     Some(values.into_iter().product())
 }
 
+/// `n^k`, or `None` past the bit limit. Past the shortcut for `n <= 1`, `bits(n) >= 2`, so the
+/// limit leaves `k <= 2^19` and the conversion to `u32` is exact.
 fn power(n: &BigUint, k: u64) -> Option<BigUint> {
     if k == 0 || *n <= BigUint::one() {
         return Some(if k == 0 { BigUint::one() } else { n.clone() });
