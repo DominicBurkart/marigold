@@ -1,0 +1,48 @@
+struct Event {
+    key: u32,
+}
+
+struct Row {
+    multiplier: u64,
+    offset: u64,
+}
+
+fn rows() -> [Row; 4] {
+    [
+        Row { multiplier: 2024644923, offset: 2064632288 },
+        Row { multiplier: 1824145537, offset: 290283518 },
+        Row { multiplier: 1836429129, offset: 1408790805 },
+        Row { multiplier: 449837311, offset: 123804131 },
+    ]
+}
+
+fn cell(row: Row, key: u32) -> usize {
+    assert!(key < 2147483647, "a Count-Min key must be below the prime 2147483647");
+    ((row.multiplier * key as u64 + row.offset) % 2147483647 % 64) as usize
+}
+
+fn empty() -> [[u32; 64]; 4] {
+    [[0; 64]; 4]
+}
+
+fn add_with(rows: [Row; 4], sketch: [[u32; 64]; 4], event: Event) -> [[u32; 64]; 4] {
+    let mut next = sketch;
+    for (counts, row) in next.iter_mut().zip(rows) {
+        counts[cell(row, event.key)] += 1;
+    }
+    next
+}
+
+fn add(sketch: [[u32; 64]; 4], event: Event) -> [[u32; 64]; 4] {
+    add_with(rows(), sketch, event)
+}
+
+fn frequency_with(rows: [Row; 4], sketch: &[[u32; 64]; 4], key: u32) -> u32 {
+    sketch.iter().zip(rows).map(|(counts, row)| counts[cell(row, key)]).min().unwrap_or(0)
+}
+
+fn frequency(sketch: &[[u32; 64]; 4], key: u32) -> u32 {
+    frequency_with(rows(), sketch, key)
+}
+
+read_file("events.csv", csv, struct=Event).ok_or_panic().fold(empty, add).return

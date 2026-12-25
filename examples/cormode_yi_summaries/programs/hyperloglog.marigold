@@ -1,0 +1,48 @@
+struct Event {
+    key: u32,
+}
+
+fn finalise(z: u64) -> u64 {
+    let a = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    let b = (a ^ (a >> 27)).wrapping_mul(0x94d049bb133111eb);
+    b ^ (b >> 31)
+}
+
+fn splitmix64(seed: u64, index: u32) -> u64 {
+    finalise(seed.wrapping_add((index as u64 + 1).wrapping_mul(0x9e3779b97f4a7c15)))
+}
+
+fn seed() -> u64 {
+    2007
+}
+
+fn hashed(event: Event) -> u64 {
+    splitmix64(seed(), event.key)
+}
+
+fn empty() -> [u8; 256] {
+    [0; 256]
+}
+
+fn observe(registers: [u8; 256], hash: u64) -> [u8; 256] {
+    let address = (hash >> 56) as usize;
+    let rank = ((hash << 8) | 0x80).leading_zeros() as u8 + 1;
+    let mut next = registers;
+    next[address] = next[address].max(rank);
+    next
+}
+
+fn estimate(registers: [u8; 256]) -> f64 {
+    let m = 256.0;
+    let alpha = 0.7213 / (1.0 + 1.079 / m);
+    let harmonic: f64 = registers.iter().map(|&rank| 0.5f64.powi(rank as i32)).sum();
+    let raw = alpha * m * m / harmonic;
+    let untouched = registers.iter().filter(|&&rank| rank == 0).count();
+    if raw <= 2.5 * m && untouched > 0 {
+        m * (m / untouched as f64).ln()
+    } else {
+        raw
+    }
+}
+
+read_file("events.csv", csv, struct=Event).ok_or_panic().map(hashed).fold(empty, observe).map(estimate).return

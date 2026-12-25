@@ -1,0 +1,43 @@
+struct Event {
+    key: u32,
+}
+
+struct Morris {
+    exponent: u8,
+    generator: u64,
+}
+
+fn seed() -> u64 {
+    1978
+}
+
+fn base() -> f64 {
+    1.0625
+}
+
+fn finalise(z: u64) -> u64 {
+    let a = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    let b = (a ^ (a >> 27)).wrapping_mul(0x94d049bb133111eb);
+    b ^ (b >> 31)
+}
+
+fn empty() -> Morris {
+    Morris { exponent: 0, generator: seed() }
+}
+
+fn count(counter: Morris, _event: Event) -> Morris {
+    let generator = counter.generator.wrapping_add(0x9e3779b97f4a7c15);
+    let draw = (finalise(generator) >> 11) as f64 / 9007199254740992.0;
+    if draw < base().powi(-(counter.exponent as i32)) {
+        let exponent = counter.exponent.checked_add(1).expect("the Morris exponent passed 255");
+        Morris { exponent, generator }
+    } else {
+        Morris { exponent: counter.exponent, generator }
+    }
+}
+
+fn estimate(counter: Morris) -> f64 {
+    (base().powi(counter.exponent as i32) - 1.0) / (base() - 1.0)
+}
+
+read_file("events.csv", csv, struct=Event).ok_or_panic().fold(empty, count).map(estimate).return

@@ -1,0 +1,106 @@
+struct Reading {
+    value: u32,
+}
+
+struct Tuple {
+    value: u32,
+    gap: u32,
+    delta: u32,
+}
+
+struct Quartiles {
+    count: u32,
+    tuples: u32,
+    lower: u32,
+    median: u32,
+    upper: u32,
+}
+
+fn empty() -> [Tuple; 128] {
+    [Tuple { value: 0, gap: 0, delta: 0 }; 128]
+}
+
+fn tuples(summary: &[Tuple; 128]) -> usize {
+    summary.iter().filter(|tuple| tuple.gap > 0).count()
+}
+
+fn count(summary: &[Tuple; 128]) -> u32 {
+    summary.iter().map(|tuple| tuple.gap).sum()
+}
+
+fn allowed(count: u32) -> u32 {
+    count / 16
+}
+
+fn band(delta: u32, limit: u32) -> u32 {
+    if delta == limit {
+        return 0;
+    }
+    let mut alpha = 1;
+    while limit as i64 - (1i64 << alpha) - limit as i64 % (1i64 << alpha) >= delta as i64 {
+        alpha += 1;
+    }
+    alpha
+}
+
+fn compress(summary: [Tuple; 128]) -> [Tuple; 128] {
+    let limit = allowed(count(&summary));
+    let mut next = summary;
+    let mut length = tuples(&next);
+    let mut at = length.saturating_sub(2);
+    while at >= 1 {
+        let own = band(next[at].delta, limit);
+        let mut first = at;
+        let mut gap = next[at].gap;
+        while first > 0 && band(next[first - 1].delta, limit) < own {
+            first -= 1;
+            gap += next[first].gap;
+        }
+        if own <= band(next[at + 1].delta, limit) && gap + next[at + 1].gap + next[at + 1].delta < limit {
+            next[at + 1].gap += gap;
+            next.copy_within(at + 1..length, first);
+            let shorter = length - (at + 1 - first);
+            next[shorter..length].fill(Tuple { value: 0, gap: 0, delta: 0 });
+            length = shorter;
+            at = first;
+        }
+        at -= 1;
+    }
+    next
+}
+
+fn insert(summary: [Tuple; 128], reading: Reading) -> [Tuple; 128] {
+    let seen = count(&summary);
+    let mut next = if seen.is_multiple_of(16) { compress(summary) } else { summary };
+    let length = tuples(&next);
+    assert!(length < 128, "the Greenwald-Khanna summary passed its capacity of 128 tuples");
+    let at = next[..length].iter().position(|tuple| reading.value < tuple.value).unwrap_or(length);
+    let delta = if at == 0 || at == length { 0 } else { allowed(seen).saturating_sub(1) };
+    next.copy_within(at..length, at + 1);
+    next[at] = Tuple { value: reading.value, gap: 1, delta };
+    next
+}
+
+fn quantile(summary: &[Tuple; 128], rank: u32) -> u32 {
+    let mut lowest = 0;
+    let mut best = (u32::MAX, 0);
+    for tuple in summary.iter().filter(|tuple| tuple.gap > 0) {
+        lowest += tuple.gap;
+        let miss = rank.saturating_sub(lowest).max((lowest + tuple.delta).saturating_sub(rank));
+        best = best.min((miss, tuple.value));
+    }
+    best.1
+}
+
+fn quartiles(summary: [Tuple; 128]) -> Quartiles {
+    let count = count(&summary);
+    Quartiles {
+        count,
+        tuples: tuples(&summary) as u32,
+        lower: quantile(&summary, count.div_ceil(4)),
+        median: quantile(&summary, count.div_ceil(2)),
+        upper: quantile(&summary, (3 * count).div_ceil(4)),
+    }
+}
+
+read_file("readings.csv", csv, struct=Reading).ok_or_panic().fold(empty, insert).map(quartiles).return

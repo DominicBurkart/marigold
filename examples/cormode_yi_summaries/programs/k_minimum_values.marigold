@@ -1,0 +1,46 @@
+struct Event {
+    key: u32,
+}
+
+fn finalise(z: u64) -> u64 {
+    let a = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    let b = (a ^ (a >> 27)).wrapping_mul(0x94d049bb133111eb);
+    b ^ (b >> 31)
+}
+
+fn splitmix64(seed: u64, index: u32) -> u64 {
+    finalise(seed.wrapping_add((index as u64 + 1).wrapping_mul(0x9e3779b97f4a7c15)))
+}
+
+fn seed() -> u64 {
+    2002
+}
+
+fn hashed(event: Event) -> u64 {
+    splitmix64(seed(), event.key) >> 1
+}
+
+fn empty() -> [u64; 64] {
+    [u64::MAX; 64]
+}
+
+fn keep_smallest(smallest: [u64; 64], hash: u64) -> [u64; 64] {
+    let rank = smallest.iter().position(|&kept| kept >= hash);
+    let mut next = smallest;
+    if let Some(rank) = rank.filter(|&rank| smallest[rank] != hash) {
+        next.copy_within(rank..63, rank + 1);
+        next[rank] = hash;
+    }
+    next
+}
+
+fn estimate(smallest: [u64; 64]) -> f64 {
+    let kept = smallest.iter().filter(|&&hash| hash != u64::MAX).count();
+    if kept < 64 {
+        kept as f64
+    } else {
+        63.0 * 9223372036854775808.0 / smallest[63] as f64
+    }
+}
+
+read_file("events.csv", csv, struct=Event).ok_or_panic().map(hashed).fold(empty, keep_smallest).map(estimate).return

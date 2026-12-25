@@ -1,0 +1,26 @@
+struct Event {
+    key: u32,
+}
+
+struct Counter {
+    key: u32,
+    count: u32,
+}
+
+fn empty() -> [Counter; 16] {
+    [Counter { key: 0, count: 0 }; 16]
+}
+
+fn observe(counters: [Counter; 16], event: Event) -> [Counter; 16] {
+    let held = counters.iter().position(|c| c.key == event.key);
+    let free = counters.iter().position(|c| c.count == 0);
+    let mut next = counters;
+    match (held, free) {
+        (Some(slot), _) => next[slot].count += 1,
+        (None, Some(slot)) => next[slot] = Counter { key: event.key, count: 1 },
+        (None, None) => next.iter_mut().for_each(|c| c.count -= 1),
+    }
+    next
+}
+
+read_file("events.csv", csv, struct=Event).ok_or_panic().fold(empty, observe).return
