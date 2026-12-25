@@ -1,0 +1,38 @@
+struct Hitter {
+    elements: u32,
+    size: u32,
+}
+
+fn sets() -> [u32; 10] {
+    [8208, 2084, 4225, 6176, 785, 6144, 352, 580, 267, 5129]
+}
+
+fn choose(picks: &[i32]) -> Hitter {
+    let none = Hitter { elements: 0, size: 0 };
+    picks
+        .iter()
+        .enumerate()
+        .filter(|(_, pick)| **pick == 1)
+        .fold(none, |hitter, (index, _)| Hitter {
+            elements: hitter.elements | (1 << index),
+            size: hitter.size + 1,
+        })
+}
+
+fn choose_instance(picks: [i32; 14]) -> Hitter {
+    choose(&picks)
+}
+
+fn hits_each_once(hitter: Hitter, sets: &[u32]) -> bool {
+    sets.iter().all(|set| (set & hitter.elements).count_ones() == 1)
+}
+
+fn is_hitting_set(hitter: Hitter) -> bool {
+    hits_each_once(hitter, &sets())
+}
+
+fn fewer_elements(a: &Hitter, b: &Hitter) -> std::cmp::Ordering {
+    (b.size, b.elements).cmp(&(a.size, a.elements))
+}
+
+range(0, 2).permutations_with_replacement(14).map(choose_instance).filter(is_hitting_set).keep_first_n(1, fewer_elements).return
