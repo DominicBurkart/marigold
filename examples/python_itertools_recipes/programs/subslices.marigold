@@ -1,0 +1,10 @@
+struct Subslice {
+    start: u32,
+    stop: u32,
+}
+
+fn to_subslice(bounds: [i32; 2]) -> Subslice {
+    Subslice { start: bounds[0] as u32, stop: bounds[1] as u32 }
+}
+
+range(0, =150).combinations(2).map(to_subslice).return

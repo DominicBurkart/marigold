@@ -1,0 +1,13 @@
+struct Reading {
+    value: i64,
+}
+
+fn one_if_positive(reading: Reading) -> u64 {
+    (reading.value > 0) as u64
+}
+
+fn add(total: u64, flag: u64) -> u64 {
+    total + flag
+}
+
+read_file("readings.csv", csv, struct=Reading).ok_or_panic().map(one_if_positive).fold(0, add).return
