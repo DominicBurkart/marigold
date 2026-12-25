@@ -41,7 +41,7 @@ search of Lin-Kernighan and none of the candidate sets of LKH.
 
 - A stage that stops when a pass improves nothing. The program always runs 30
   passes ([#429](https://github.com/DominicBurkart/marigold/issues/429),
-  #499 E6).
+  [#499](https://github.com/DominicBurkart/marigold/issues/499) E6).
 - A product of streams, to build the move codes without decoding
   ([#502](https://github.com/DominicBurkart/marigold/issues/502) S9).
 - The sizes are constants, so the analyzer reports O(1)

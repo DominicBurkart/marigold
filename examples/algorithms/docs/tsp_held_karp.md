@@ -21,18 +21,25 @@ moves the vector and does not copy it.
 
 The cities are in `data/tsp/cities.csv`. The function that builds the empty
 table reads that file, because no stage can hand a stream to a fold's initial
-state. No proposed extension covers this
-([#498](https://github.com/DominicBurkart/marigold/issues/498)). The number of
-cities, ten, is written in the program.
+state. The function uses `std::fs`, so the analyzer does not see this input,
+and the bench includes the read. The proposed E11, `with(rel, init, step)`
+([comment on #499](https://github.com/DominicBurkart/marigold/issues/499#issuecomment-8054350071)),
+would cover it: it folds a stream into one value and hands that value to each
+item, so each transition would arrive with the city table and the empty table
+would no longer need the file. That value has a fixed size, so it would also
+need the arrays of E8. Neither is implemented. The number of cities, ten, is
+written in the program.
 
 ## What Marigold lacks
 
 - There is no source of subsets and no product of streams, so the three
-  parts of a transition are decoded from one index. #499 E1 `subsets` and
+  parts of a transition are decoded from one index.
+  [#499](https://github.com/DominicBurkart/marigold/issues/499) E1 `subsets` and
   [#502](https://github.com/DominicBurkart/marigold/issues/502) S9 `cross`
   would replace the decoding and most of the filter.
 - The size is a constant, so the analyzer reports O(1)
-  ([#415](https://github.com/DominicBurkart/marigold/issues/415)); #499 E10
+  ([#415](https://github.com/DominicBurkart/marigold/issues/415));
+  [#499](https://github.com/DominicBurkart/marigold/issues/499) E10
   would name it. There is no exponential class
   ([#435](https://github.com/DominicBurkart/marigold/issues/435)).
 - The table of 10,240 cells held by the fold is reported with no size
