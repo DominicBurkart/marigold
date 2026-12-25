@@ -313,9 +313,11 @@ pub fn assert_prelude_in_sync(root: impl AsRef<Path>) {
 /// lists `expected_members` programs, and every program is listed, tested and
 /// documented.
 ///
-/// The members are the distinct names in backticks in the second column of
-/// the README's tables, except names that hold `/` or `<`, so a table of file
-/// patterns such as `programs/<name>.marigold` does not count. For every
+/// The members are the distinct names that are the first text in backticks
+/// in a row of any table of the README, except names that hold `/` or `<`.
+/// So a table of file patterns such as `programs/<name>.marigold` does not
+/// count, but any other table whose rows start their backticks with a plain
+/// name does: keep backticks out of the columns before the program. For every
 /// `programs/<name>.marigold` there must be a row in that list, a
 /// `tests/<name>.rs` and a `docs/<name>.md`. A program may have
 /// `programs/<name>.instance` in place of `programs/<name>/`, see
