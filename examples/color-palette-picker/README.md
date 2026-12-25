@@ -101,7 +101,7 @@ Divergences from the canonical count:
 
 - `filter` discards the constant cardinality of its input
   (`Symbolic::Filtered`), so the brute-force example is classed as
-  combinatorial although its input is the constant 6 values; the geometric
+  `O(n^9)` although its input is the constant 6 values; the geometric
   program avoids `filter` and stays exact.
 - All inputs are constants, so every class collapses to `O(1)`; the exact
   complexity counts stream steps, not candidate evaluations. The 1,296 versus

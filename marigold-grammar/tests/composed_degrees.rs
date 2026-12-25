@@ -62,3 +62,15 @@ fn an_unnamed_input_stays_unknown() {
     assert_eq!(program.program_time, Unknown);
     assert_eq!(program.program_space, Unknown);
 }
+
+#[test]
+fn a_constant_cap_stops_the_degree_from_composing() {
+    let stream = sized(".combinations(3).keep_first_n(5, cmp).combinations(2)");
+    assert_eq!(stream.time_class, OCombinatorial(3));
+    assert!(!stream.exact_time.to_string().contains("n^6"));
+}
+
+#[test]
+fn permutations_of_a_composed_count_multiply_the_degrees() {
+    assert_eq!(time(".combinations(2).permutations(2)"), OPolynomial(4));
+}

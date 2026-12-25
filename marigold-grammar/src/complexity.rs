@@ -1589,6 +1589,14 @@ fn class_degree(class: &ComplexityClass) -> Option<u64> {
     }
 }
 
+fn is_capped(count: &Symbolic) -> bool {
+    match count {
+        Symbolic::Min(_, cap) => is_constant_count(cap),
+        Symbolic::Filtered(inner) => is_capped(inner),
+        _ => false,
+    }
+}
+
 fn count_degree(count: &Symbolic) -> Option<u64> {
     if is_constant_count(count) {
         return Some(0);
@@ -1601,7 +1609,11 @@ fn count_degree(count: &Symbolic) -> Option<u64> {
         Symbolic::Permutations { n, k }
         | Symbolic::PermutationsWithReplacement { n, k }
         | Symbolic::Combinations { n, k } => {
-            count_degree(n).map(|degree| degree.saturating_mul(*k))
+            if is_capped(n) {
+                Some(0)
+            } else {
+                count_degree(n).map(|degree| degree.saturating_mul(*k))
+            }
         }
         Symbolic::Min(a, _) => count_degree(a),
         Symbolic::Sum(parts) => parts
@@ -1660,7 +1672,7 @@ fn cardinality_to_time_class(cardinality: &Symbolic) -> ComplexityClass {
 
 fn combinatorial_work_class(input: &Symbolic, k: u64, single: ComplexityClass) -> ComplexityClass {
     match count_degree(input) {
-        Some(degree) if degree > 1 && k > 0 => {
+        Some(degree) if degree > 1 && k > 0 && !is_capped(input) => {
             ComplexityClass::OPolynomial(degree.saturating_mul(k))
         }
         _ => single,
