@@ -134,7 +134,9 @@ in a comment there.
   `orderings()`, with E4, `fold_each` over the arcs, would instead count the
   arcs that point backwards, at the cost of enumerating vertex orderings.
 - The loop in `breaks_every_cycle` is a graph algorithm inside a function.
-  Only the E2 form above removes it.
+  The E2 form above removes it. The proposed S11, `iterate`
+  ([comment on #502](https://github.com/DominicBurkart/marigold/issues/502#issuecomment-8042729237)),
+  would also replace the repetition, with the peeling round still a function.
 - k is a literal, and the question is "exactly 5". E1, `subsets()`, with a
   size filter read through E4 would take k from the instance.
 - The program reads every candidate after the first answer. E5, `take`, would
