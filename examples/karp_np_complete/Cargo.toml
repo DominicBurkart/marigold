@@ -8,7 +8,7 @@ license = "Apache-2.0 OR MIT"
 [features]
 tokio = ["marigold/tokio", "tokio/rt-multi-thread"]
 async-std = ["dep:async-std", "marigold/async-std"]
-io = ["marigold/io", "marigold-grammar/io"]
+io = ["marigold/io", "marigold-grammar/io", "collection_build/io"]
 
 [dependencies]
 async-std = {version = "1", features = ["attributes"], optional = true}
@@ -18,9 +18,8 @@ tokio = {version = "1", features = ["rt", "macros"]}
 path = "../../marigold"
 version = "=0.3.0"
 
-[build-dependencies.marigold-grammar]
-path = "../../marigold-grammar"
-version = "=0.3.0"
+[build-dependencies.collection_build]
+path = "../collection_build"
 
 [dev-dependencies]
 marigold-grammar = {path = "../../marigold-grammar", version = "=0.3.0"}

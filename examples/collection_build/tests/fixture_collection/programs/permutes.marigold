@@ -1,0 +1,5 @@
+fn starts_low(order: [i32; 4]) -> bool {
+    order[0] == 0
+}
+
+range(0, 4).permutations(4).filter(starts_low).return

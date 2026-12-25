@@ -1,0 +1,9 @@
+fn double(x: i32) -> i32 {
+    x * 2
+}
+
+fn smallest(a: &i32, b: &i32) -> Ordering {
+    b.cmp(a)
+}
+
+range(0, 5).map(double).keep_first_n(2, smallest).return
