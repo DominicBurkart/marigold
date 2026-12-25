@@ -4,8 +4,8 @@
 - Status: workaround.
   [#502](https://github.com/DominicBurkart/marigold/issues/502) S6
   (`chain`) would supply the closing END that the program omits. The
-  escape needs a stage that turns one item into one or two. No issue
-  proposes this.
+  escape needs a stage that turns one item into one or two. S5 (`flatten`)
+  of the same issue, followed by `filter_map`, covers it.
 - Source: [RFC 1055](https://doi.org/10.17487/RFC1055), "Nonstandard for
   transmission of IP datagrams over serial lines: SLIP", the section
   "Protocol". See also
@@ -85,8 +85,8 @@ ESC, and one in ten each of 220 and 221, which must pass unchanged.
   1 and 2n + 1.
 - `frame_octet_count_is_reported_as_n_items_gap_issue_502`
   pins what the analyzer reports, `$n` items, where the canonical count is
-  a range of octets. The name carries no issue number because no issue
-  covers the missing stage.
+  a range of octets. The name carries #502 because S5 of that issue is the
+  missing stage.
 
 ## Bench
 

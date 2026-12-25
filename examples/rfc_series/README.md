@@ -87,11 +87,11 @@ or `filter_map`, after which only `filter` and `keep_first_n` may follow. A
 stream that is `read_file` followed by `ok` or `ok_or_panic`, and then only
 by `filter` or `keep_first_n`, has the item type of the file's `struct`.
 
-The benches do not exercise the codegen of the runtime feature they are
-built with. `build.rs` always emits the default, single-future codegen, so
-`--features tokio` changes the runtime a stream runs on and not the
-generated code. [#498][i498] lists exercising that codegen as open work for the example
-crates.
+The benches measure single-future code, not the codegen of the runtime
+feature they are built with. `build.rs` always emits the default,
+single-future codegen, so `--features tokio` changes the runtime a stream
+runs on and not the generated code. [#498][i498] asks each example crate's
+README to say which codegen its benches measure.
 
 The bench runs locally with the command under "Running". CI does not run it
 yet: a separate pull request under [#503][i503] wires the bench of every
