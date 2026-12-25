@@ -170,7 +170,7 @@ fn candidate_count_is_the_falling_factorial_of_n() {
 }
 
 #[test]
-fn analyzer_has_no_factorial_class_gap_issue_435() {
+fn time_class_is_unknown_when_the_input_size_is_not_named() {
     let analysis = marigold_analyze(SOURCE).unwrap();
     assert_eq!(analysis.streams.len(), 1);
     let stream = &analysis.streams[0];

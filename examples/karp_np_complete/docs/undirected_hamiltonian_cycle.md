@@ -74,10 +74,11 @@ no loops and symmetric masks.
   and asserts that the analyzer reports `P($n, 8)` after `permutations(8)`,
   that it evaluates to 8! for the instance, and that the time class is
   `OPermutational(8)`.
-- `analyzer_has_no_factorial_class_gap_issue_435` pins what the analyzer
-  reports without a bound size: time class `Unknown`, exact time
-  `O(? + 4n!/(n-8)!)`, space `O(?)`, cardinality `?`. It has no class for n!
-  ([#435](https://github.com/DominicBurkart/marigold/issues/435)).
+- `time_class_is_unknown_when_the_input_size_is_not_named` pins what the
+  analyzer reports when no size is bound: time class `Unknown`, exact time
+  `O(? + 4n!/(n-8)!)`, space `O(?)`, cardinality `?`. A program cannot name
+  the size in its own text, which is E10 in
+  [#499](https://github.com/DominicBurkart/marigold/issues/499).
 
 ## Bench
 
@@ -131,9 +132,11 @@ Survivor:
 ## Missing abstractions
 
 - There is no stage for the orderings of a whole stream, E2 `orderings()`
-  in [#499](https://github.com/DominicBurkart/marigold/issues/499). With it
-  the program would not fix the vertex count at 8, the analyzer could count
-  n!, and orderings of `range(1, n)` would skip the repeated rotations.
+  in [#499](https://github.com/DominicBurkart/marigold/issues/499). The
+  analyzer has an `O(n!)` class, but no stage produces it: `permutations`
+  takes a literal, so the count is a falling factorial. With E2 the program
+  would not fix the vertex count at 8, the count would be n!, and orderings
+  of `range(1, n)` would skip the repeated rotations.
 - The check cannot read the edges from a second stream, so each vertex
   carries its links packed into a `u64`, and the check loops over the
   candidate inside a function. E4 (`fold_each`) in #499 removes both.
