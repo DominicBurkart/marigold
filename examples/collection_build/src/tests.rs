@@ -705,3 +705,69 @@ fn a_program_listed_twice_counts_once() {
     fs::write(root.path().join("README.md"), twice).unwrap();
     assert_layout(root.path(), 2);
 }
+
+const SORTED: &str = "fn sorted(order: [i32; 3]) -> bool { order[0] < order[1] }\n\
+                      fn order(a: &[i32; 3], b: &[i32; 3]) -> std::cmp::Ordering { a.cmp(b) }\n";
+
+#[test]
+fn the_item_type_of_a_stream_typed_only_by_a_filter_is_the_parameter_of_its_function() {
+    let (programs, _) = generate(&[(
+        "sorted.marigold",
+        &format!("{SORTED}range(0, 3).permutations(3).filter(sorted).return\n"),
+    )]);
+    assert!(programs.contains("pub async fn run() -> Vec<[i32; 3]> {"));
+}
+
+#[test]
+fn keep_first_n_may_follow_the_filter_that_types_a_stream() {
+    let (programs, _) = generate(&[(
+        "kept.marigold",
+        &format!(
+            "{SORTED}fn any(order: [i64; 3]) -> bool {{ true }}\n\
+             range(0, 3).combinations(3).filter(any).filter( sorted ).keep_first_n(1, order).return\n"
+        ),
+    )]);
+    assert!(programs.contains("pub async fn run() -> Vec<[i32; 3]> {"));
+}
+
+#[test]
+fn a_typed_stage_before_a_filter_still_gives_the_item_type() {
+    let (programs, _) = generate(&[(
+        "mapped.marigold",
+        &format!(
+            "{SORTED}fn widen(x: i32) -> i64 {{ x as i64 }}\nfn keep(x: i64) -> bool {{ true }}\n\
+             range(0, 3).map(widen).filter(keep).return\n"
+        ),
+    )]);
+    assert!(programs.contains("pub async fn run() -> Vec<i64> {"));
+}
+
+#[test]
+#[should_panic(expected = "To any other stream, add a `map` whose function returns the item type")]
+fn permutations_followed_only_by_keep_first_n_panic() {
+    generate(&[(
+        "unfiltered.marigold",
+        &format!("{SORTED}range(0, 3).permutations(3).keep_first_n(1, order).return\n"),
+    )]);
+}
+
+#[test]
+#[should_panic(expected = "To any other stream, add a `map` whose function returns the item type")]
+fn a_filter_before_an_ok_does_not_type_the_stream() {
+    generate(&[(
+        "results.marigold",
+        "fn keep(result: Result<i32, i32>) -> bool { true }\n\
+         range(0, 3).filter(keep).ok().return\n",
+    )]);
+}
+
+#[test]
+#[should_panic(
+    expected = "`nothing` takes no parameter, so its `filter` does not give an item type"
+)]
+fn a_filter_function_without_a_parameter_panics() {
+    generate(&[(
+        "nothing.marigold",
+        "fn nothing() -> bool { true }\nrange(0, 3).filter(nothing).return\n",
+    )]);
+}

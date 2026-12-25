@@ -173,7 +173,22 @@ impl Collection {
     /// `filter_map` function, after which only `filter` and `keep_first_n` may
     /// follow. A stream that is `read_file(..., struct=T)` followed by `ok` or
     /// `ok_or_panic`, and then only by `filter` or `keep_first_n`, has item
-    /// type `T`.
+    /// type `T`. A stream with none of those stages has the parameter type of
+    /// its last `filter` function, which takes the item by value: that types
+    /// `range(0, 8).permutations(8).filter(f)`.
+    ///
+    /// The helper cannot type, and panics on:
+    ///
+    /// - a stream of a `range` alone, or of `permutations`,
+    ///   `permutations_with_replacement` or `combinations` followed by no
+    ///   `filter`, `map`, `fold` or `filter_map`, as in
+    ///   `range(0, 8).permutations(8).keep_first_n(1, f)`;
+    /// - `read_file` without `ok` or `ok_or_panic` after it;
+    /// - `ok` or `ok_or_panic` after a `map`, `fold`, `filter_map` or `filter`;
+    /// - a stream read from a stream variable or `select_all` with no
+    ///   `filter`, `map`, `fold` or `filter_map` after it.
+    ///
+    /// To each of these, add a `map` whose function returns the item type.
     ///
     /// If a program has both `programs/<name>.instance` and `programs/<name>/`,
     /// or its `.instance` file does not name a directory relative to the crate
@@ -639,6 +654,7 @@ fn item_type(path: &Path, source: &str, program: &GeneratedProgram) -> String {
         path.display()
     );
     let mut unwrapped = false;
+    let mut filter = None;
     for stage in program.map.children(streams[0]).into_iter().rev() {
         let stage = &segments[stage];
         let call = &source[stage.source.start..stage.source.end];
@@ -650,6 +666,7 @@ fn item_type(path: &Path, source: &str, program: &GeneratedProgram) -> String {
             .unwrap()
             .trim();
         match stage.kind {
+            SegmentKind::StreamFilter if !unwrapped => filter = filter.or(Some(function)),
             SegmentKind::StreamFilter | SegmentKind::StreamKeepFirstN => continue,
             SegmentKind::StreamOk | SegmentKind::StreamOkOrPanic => unwrapped = true,
             SegmentKind::InputReadFile if unwrapped => return deserialized_struct(call),
@@ -670,12 +687,17 @@ fn item_type(path: &Path, source: &str, program: &GeneratedProgram) -> String {
             _ => break,
         }
     }
+    if let Some(function) = filter {
+        return parameter_type(path, program, function);
+    }
     panic!(
         "{}: the item type of a discovered program is the return type of its last `map`, `fold` \
          or `filter_map` function, and only `filter` and `keep_first_n` may follow that stage. A \
          stream that is `read_file(..., struct=T)` followed by `ok` or `ok_or_panic`, and then \
-         only by `filter` or `keep_first_n`, has item type `T`. To any other stream, add a `map` \
-         whose function returns the item type",
+         only by `filter` or `keep_first_n`, has item type `T`. A stream with none of those \
+         stages has the parameter type of its last `filter` function, so `permutations(n)` or \
+         `combinations(n)` followed by a `filter` is typed and followed only by `keep_first_n` \
+         is not. To any other stream, add a `map` whose function returns the item type",
         path.display()
     )
 }
@@ -696,6 +718,34 @@ fn deserialized_struct(read_file: &str) -> String {
 }
 
 fn return_type(path: &Path, program: &GeneratedProgram, function: &str) -> String {
+    signature(path, program, function)
+        .split_once("->")
+        .unwrap()
+        .1
+        .trim()
+        .to_string()
+}
+
+fn parameter_type(path: &Path, program: &GeneratedProgram, function: &str) -> String {
+    let signature = signature(path, program, function);
+    let parameters = signature.split_once('(').unwrap().1;
+    let parameters = parameters.rsplit_once("->").unwrap().0;
+    parameters
+        .trim_end()
+        .trim_end_matches(')')
+        .split_once(':')
+        .unwrap_or_else(|| {
+            panic!(
+                "{}: `{function}` takes no parameter, so its `filter` does not give an item type",
+                path.display()
+            )
+        })
+        .1
+        .trim()
+        .to_string()
+}
+
+fn signature<'a>(path: &Path, program: &'a GeneratedProgram, function: &str) -> &'a str {
     let segments = program.map.segments();
     let declaration = program
         .map
@@ -710,12 +760,7 @@ fn return_type(path: &Path, program: &GeneratedProgram, function: &str) -> Strin
         .map(|i| &segments[i])
         .find(|s| s.kind == SegmentKind::FunctionSignature)
         .unwrap();
-    program.rust[signature.generated.start..signature.generated.end]
-        .split_once("->")
-        .unwrap()
-        .1
-        .trim()
-        .to_string()
+    &program.rust[signature.generated.start..signature.generated.end]
 }
 
 #[cfg(test)]
