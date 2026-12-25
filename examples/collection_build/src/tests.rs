@@ -5,7 +5,8 @@ use marigold_grammar::diagnostics::ByteRange;
 use marigold_grammar::source_map::{GeneratedProgram, Segment, SegmentKind, SourceMap};
 
 use super::{
-    assert_prelude_in_sync, module, names_impl_export, Collection, IMPL_EXPORTS, IMPL_IMPORT,
+    assert_layout, assert_prelude_in_sync, module, names_impl_export, Collection, IMPL_EXPORTS,
+    IMPL_IMPORT,
 };
 
 const DOUBLE: &str = "fn double(x: i32) -> i32 { x * 2 }\n";
@@ -548,4 +549,150 @@ fn a_prelude_that_does_not_parse_panics_with_its_path() {
     fs::create_dir(root.path().join("shared")).unwrap();
     fs::write(root.path().join("shared/prelude.marigold"), "fn mix(").unwrap();
     assert_prelude_in_sync(root.path());
+}
+
+const README: &str = "# Some collection\n\n\
+    | No. | Name   | Program  |\n| --: | ------ | -------- |\n\
+    |   1 | First  | `first`  |\n|   2 | Second | `second` |\n\n\
+    | File                       | Holds       |\n| -------------------------- | ----------- |\n\
+    | `programs/<name>.marigold` | the program |\n| `tests/<name>.rs`          | its tests   |\n\
+    | `docs/<name>.md`           | its `docs`  |\n";
+
+fn laid_out(programs: &[&str]) -> tempfile::TempDir {
+    let root = collection(&[]);
+    fs::write(root.path().join("README.md"), README).unwrap();
+    fs::create_dir(root.path().join("tests")).unwrap();
+    fs::create_dir(root.path().join("docs")).unwrap();
+    for name in programs {
+        fs::write(
+            root.path().join(format!("programs/{name}.marigold")),
+            READS_ROWS,
+        )
+        .unwrap();
+        fs::write(root.path().join(format!("tests/{name}.rs")), "").unwrap();
+        fs::write(root.path().join(format!("docs/{name}.md")), "").unwrap();
+    }
+    root
+}
+
+fn layout_problems(root: &Path, expected_members: usize) -> String {
+    let path = root.to_path_buf();
+    let panic = std::panic::catch_unwind(|| assert_layout(path, expected_members)).unwrap_err();
+    panic.downcast_ref::<String>().unwrap().clone()
+}
+
+#[test]
+fn a_collection_with_some_of_its_listed_programs_has_the_layout() {
+    let root = laid_out(&["second"]);
+    fs::create_dir(root.path().join("programs/second")).unwrap();
+    fs::write(root.path().join("programs/notes.txt"), "").unwrap();
+    assert_layout(root.path(), 2);
+}
+
+#[test]
+fn the_karp_collection_has_the_layout() {
+    assert_layout(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../karp_np_complete"),
+        21,
+    );
+}
+
+#[test]
+fn a_program_may_have_an_instance_pointer_in_place_of_its_directory() {
+    let root = laid_out(&["first", "second"]);
+    fs::create_dir_all(root.path().join("shared/rows")).unwrap();
+    fs::write(root.path().join("programs/first.instance"), "shared/rows\n").unwrap();
+    fs::write(
+        root.path().join("programs/second.instance"),
+        "shared/rows\n",
+    )
+    .unwrap();
+    assert_layout(root.path(), 2);
+}
+
+#[test]
+#[should_panic(expected = "the README lists 2 programs, not 21")]
+fn a_readme_with_another_number_of_members_panics() {
+    let root = laid_out(&["first"]);
+    assert_layout(root.path(), 21);
+}
+
+#[test]
+#[should_panic(expected = "there is no program in programs/")]
+fn a_collection_without_programs_panics() {
+    let root = laid_out(&[]);
+    assert_layout(root.path(), 2);
+}
+
+#[test]
+#[should_panic(expected = "third is not in the README table")]
+fn a_program_that_the_readme_does_not_list_panics() {
+    let root = laid_out(&["first", "third"]);
+    assert_layout(root.path(), 2);
+}
+
+#[test]
+#[should_panic(expected = "tests/first.rs is missing")]
+fn a_program_without_a_test_file_panics() {
+    let root = laid_out(&["first"]);
+    fs::remove_file(root.path().join("tests/first.rs")).unwrap();
+    assert_layout(root.path(), 2);
+}
+
+#[test]
+#[should_panic(expected = "docs/first.md is missing")]
+fn a_program_without_documentation_panics() {
+    let root = laid_out(&["first"]);
+    fs::remove_file(root.path().join("docs/first.md")).unwrap();
+    assert_layout(root.path(), 2);
+}
+
+#[test]
+#[should_panic(expected = "programs/second.instance has no program")]
+fn an_instance_pointer_without_a_program_panics() {
+    let root = laid_out(&["first"]);
+    fs::create_dir_all(root.path().join("shared/rows")).unwrap();
+    fs::write(root.path().join("programs/second.instance"), "shared/rows").unwrap();
+    assert_layout(root.path(), 2);
+}
+
+#[test]
+#[should_panic(expected = "programs/first.instance and programs/first/ both exist")]
+fn a_layout_with_a_pointer_beside_an_instance_directory_panics() {
+    let root = laid_out(&["first"]);
+    fs::create_dir_all(root.path().join("shared/rows")).unwrap();
+    fs::create_dir(root.path().join("programs/first")).unwrap();
+    fs::write(root.path().join("programs/first.instance"), "shared/rows").unwrap();
+    assert_layout(root.path(), 2);
+}
+
+#[test]
+fn a_pointer_that_names_no_directory_of_the_crate_is_a_problem() {
+    let root = laid_out(&["first"]);
+    let pointer = root.path().join("programs/first.instance");
+    let elsewhere = tempfile::tempdir().unwrap();
+    for target in ["", "shared/missing", elsewhere.path().to_str().unwrap()] {
+        fs::write(&pointer, target).unwrap();
+        assert!(layout_problems(root.path(), 2).contains(
+            "programs/first.instance does not name a directory relative to the crate root"
+        ));
+    }
+}
+
+#[test]
+fn every_layout_problem_is_reported_at_once() {
+    let root = laid_out(&["first", "third"]);
+    fs::remove_file(root.path().join("docs/third.md")).unwrap();
+    let problems = layout_problems(root.path(), 3);
+    for expected in [
+        "the README lists 2 programs, not 3",
+        "third is not in the README table",
+        "docs/third.md is missing",
+    ] {
+        assert!(
+            problems.contains(expected),
+            "{expected} is not in {problems}"
+        );
+    }
+    assert!(!problems.contains("first"));
 }

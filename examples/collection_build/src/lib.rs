@@ -18,7 +18,8 @@
 //! The collection includes the first from `src/lib.rs` and the second from its
 //! bench file, and provides `runtime()` for the benches.
 //!
-//! [`assert_prelude_in_sync`] is a check for the collection's tests.
+//! [`assert_layout`] and [`assert_prelude_in_sync`] are checks for the
+//! collection's `tests/layout.rs`.
 
 use std::env;
 use std::fmt::Write as _;
@@ -304,6 +305,102 @@ pub fn assert_prelude_in_sync(root: impl AsRef<Path>) {
         drifted.is_empty(),
         "these declarations differ from the ones in shared/prelude.marigold: {}",
         drifted.join(", ")
+    );
+}
+
+/// Check that a collection has the layout its README promises: the README
+/// lists `expected_members` programs, and every program is listed, tested and
+/// documented.
+///
+/// The members are the names in backticks in the second column of the
+/// README's tables, except names that hold `/` or `<`, so a table of file
+/// patterns such as `programs/<name>.marigold` does not count. For every
+/// `programs/<name>.marigold` there must be a row in that list, a
+/// `tests/<name>.rs` and a `docs/<name>.md`. A program may have
+/// `programs/<name>.instance` in place of `programs/<name>/`, see
+/// [`Collection::generate`]: the file must belong to a program, name a
+/// directory relative to the crate root, and not sit beside
+/// `programs/<name>/`.
+///
+/// Call this from the collection's `tests/layout.rs` with
+/// `env!("CARGO_MANIFEST_DIR")`.
+///
+/// # Panics
+///
+/// With every broken rule, if any is broken, or if there is no program.
+///
+/// ```
+/// use collection_build::assert_layout;
+///
+/// let root = tempfile::tempdir().unwrap();
+/// for directory in ["programs", "tests", "docs"] {
+///     std::fs::create_dir(root.path().join(directory)).unwrap();
+/// }
+/// let readme = "| No. | Program |\n| --: | ------- |\n|   1 | `first` |\n|   2 | `second` |\n";
+/// std::fs::write(root.path().join("README.md"), readme).unwrap();
+/// std::fs::write(root.path().join("programs/first.marigold"), "range(0, 3).return\n").unwrap();
+/// std::fs::write(root.path().join("tests/first.rs"), "").unwrap();
+///
+/// let missing = root.path().to_path_buf();
+/// assert!(std::panic::catch_unwind(|| assert_layout(missing, 2)).is_err());
+///
+/// std::fs::write(root.path().join("docs/first.md"), "# First\n").unwrap();
+/// assert_layout(root.path(), 2);
+/// ```
+pub fn assert_layout(root: impl AsRef<Path>, expected_members: usize) {
+    let root = root.as_ref();
+    let listed: Vec<String> = fs::read_to_string(root.join("README.md"))
+        .unwrap()
+        .lines()
+        .filter(|line| line.starts_with('|'))
+        .filter_map(|line| line.split('`').nth(1).map(str::to_string))
+        .filter(|name| !name.contains(['/', '<']))
+        .collect();
+    let stem = |path: &PathBuf| path.file_stem().unwrap().to_str().unwrap().to_string();
+    let programs: Vec<String> = files(root, "marigold").iter().map(stem).collect();
+
+    let mut problems = Vec::new();
+    if listed.len() != expected_members {
+        problems.push(format!(
+            "the README lists {} programs, not {expected_members}",
+            listed.len()
+        ));
+    }
+    if programs.is_empty() {
+        problems.push("there is no program in programs/".to_string());
+    }
+    for name in &programs {
+        if !listed.contains(name) {
+            problems.push(format!("{name} is not in the README table"));
+        }
+        for file in [format!("tests/{name}.rs"), format!("docs/{name}.md")] {
+            if !root.join(&file).is_file() {
+                problems.push(format!("{file} is missing"));
+            }
+        }
+    }
+    for name in files(root, "instance").iter().map(stem) {
+        let shared = fs::read_to_string(root.join(format!("programs/{name}.instance"))).unwrap();
+        let shared = shared.trim();
+        if !programs.contains(&name) {
+            problems.push(format!("programs/{name}.instance has no program"));
+        }
+        if root.join("programs").join(&name).exists() {
+            problems.push(format!(
+                "programs/{name}.instance and programs/{name}/ both exist"
+            ));
+        }
+        if shared.is_empty() || !Path::new(shared).is_relative() || !root.join(shared).is_dir() {
+            problems.push(format!(
+                "programs/{name}.instance does not name a directory relative to the crate root"
+            ));
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "{}: {}",
+        root.display(),
+        problems.join("; ")
     );
 }
 
