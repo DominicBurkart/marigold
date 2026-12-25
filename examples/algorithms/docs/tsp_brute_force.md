@@ -33,7 +33,8 @@ Space is O(n), the collected cities.
 ## Tests
 
 A dynamic program over city subsets, in Rust, is the oracle: on the ten shared
-cities and on random ten-city instances with shuffled rows.
+cities and on random ten-city instances with shuffled rows and coordinates up
+to 100,000,000.
 
 ## Bench
 
@@ -51,6 +52,7 @@ Each mutant was applied, run with `cargo test -p algorithms --features io`
 (the test targets of this program), and removed.
 
 Killed by the dynamic program: distances to the second next city; the longest
-tour; the closing edge dropped; y ignored.
+tour; the closing edge dropped; y ignored; a fold seed of 90 in place of the
+largest `u32`.
 
 [tsp-exact]: https://en.wikipedia.org/wiki/Travelling_salesman_problem#Exact_algorithms

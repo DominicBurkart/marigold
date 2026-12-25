@@ -44,10 +44,11 @@ name the classes are unknown.
 
 ## Tests
 
-On the ten shared cities and on random instances of 2 to 13 cities, a checker
-asserts that every step goes to a nearest unvisited city, that ties go to the
-lowest id, and that the reported length is the length of the closed tour. On
-the shared cities the first step is a tie between cities 1 and 2.
+On the ten shared cities and on random instances of 2 to 13 cities with
+shuffled rows, a checker asserts that the tour starts at the first row, that
+every step goes to a nearest unvisited city, that ties go to the lowest id, and
+that the reported length is the length of the closed tour. On the shared cities
+the first step is a tie between cities 1 and 2.
 
 ## Bench
 

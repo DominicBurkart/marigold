@@ -56,8 +56,15 @@ search of Lin-Kernighan and none of the candidate sets of LKH.
 A second best-improvement search in Rust is the oracle: on the shared cities
 and on random ten-city instances. On the shared cities it also checks that the
 search has converged before the last pass and that no move shortens the
-result. The result is a tour of length 84, the optimum; the seed was chosen to
-make mutants visible, so this says nothing about typical quality.
+result.
+
+On the random instances a second check does not repeat the search. The result
+must visit every city once from city 0, have the reported length, be no shorter
+than the best of all tours, and have no shorter neighbour among its reversals
+and relocations, which the test enumerates itself.
+
+The result on the shared cities is a tour of length 84, the optimum; the seed
+was chosen to make mutants visible, so this says nothing about typical quality.
 
 ## Bench
 
