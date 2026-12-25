@@ -21,6 +21,13 @@ solves ten-city instances only.
 [#499](https://github.com/DominicBurkart/marigold/issues/499) E2 `orderings`
 would take the length from the input.
 
+Any other number of rows stops the program with a panic. Without the check,
+nine rows give no orderings and the fold's seed comes back as a length, and
+eleven rows give the shortest tour of some ten of them. The check is in
+`no_tour`, the fold's seed, which reads the file a second time and counts its
+rows, because no stage can pass the count to it
+([#498](https://github.com/DominicBurkart/marigold/issues/498)).
+
 ## Analyzer
 
 With the number of cities named, the count after `permutations` is
@@ -34,7 +41,8 @@ Space is O(n), the collected cities.
 
 A dynamic program over city subsets, in Rust, is the oracle: on the ten shared
 cities and on random ten-city instances with shuffled rows and coordinates up
-to 100,000,000.
+to 100,000,000. A separate test gives the program nine, ten and eleven rows and
+expects an answer for ten only.
 
 ## Bench
 

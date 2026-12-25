@@ -12,8 +12,19 @@ fn tour_length(tour: [City;10]) -> u32 {
         .sum()
 }
 
+fn no_tour() -> u32 {
+    let rows = std::fs::read_to_string("data/tsp/cities.csv")
+        .expect("data/tsp/cities.csv")
+        .lines()
+        .skip(1)
+        .filter(|line| !line.is_empty())
+        .count();
+    assert_eq!(rows, 10, "tsp_brute_force takes exactly ten cities");
+    u32::MAX
+}
+
 fn shorter(best: u32, candidate: u32) -> u32 {
     best.min(candidate)
 }
 
-read_file("data/tsp/cities.csv", csv, struct=City).ok_or_panic().permutations(10).map(tour_length).fold(4294967295, shorter).return
+read_file("data/tsp/cities.csv", csv, struct=City).ok_or_panic().permutations(10).map(tour_length).fold(no_tour, shorter).return

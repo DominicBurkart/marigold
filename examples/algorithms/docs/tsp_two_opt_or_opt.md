@@ -32,7 +32,9 @@ best city there. The start tour is a shuffle of cities 1 to 9 by a linear
 congruential generator with seed 982; city 0 stays first. The function that
 builds it reads `data/tsp/cities.csv`, because no stage can hand a stream to a
 fold's initial state. No proposed extension covers this
-([#498](https://github.com/DominicBurkart/marigold/issues/498)).
+([#498](https://github.com/DominicBurkart/marigold/issues/498)). The move
+codes are written for ten cities, and that function panics on any other number
+of rows.
 
 The moves are a fixed neighbourhood. There is none of the variable-depth
 search of Lin-Kernighan and none of the candidate sets of LKH.
@@ -61,7 +63,8 @@ result.
 On the random instances a second check does not repeat the search. The result
 must visit every city once from city 0, have the reported length, be no shorter
 than the best of all tours, and have no shorter neighbour among its reversals
-and relocations, which the test enumerates itself.
+and relocations, which the test enumerates itself. Another test gives the
+program nine, ten and eleven rows and expects an answer for ten only.
 
 The result on the shared cities is a tour of length 84, the optimum; the seed
 was chosen to make mutants visible, so this says nothing about typical quality.
