@@ -1,0 +1,31 @@
+struct Vertex {
+    id: u32,
+    successors: u64,
+}
+
+fn is_acyclic(kept: [Vertex; 15]) -> bool {
+    let mut left = kept
+        .iter()
+        .fold(0u64, |mask, vertex| mask | (1 << vertex.id));
+    loop {
+        let sinks = kept
+            .iter()
+            .filter(|vertex| (left >> vertex.id) & 1 == 1 && vertex.successors & left == 0)
+            .fold(0u64, |mask, vertex| mask | (1 << vertex.id));
+        if sinks == 0 {
+            return left == 0;
+        }
+        left &= !sinks;
+    }
+}
+
+fn removed_ids(kept: [Vertex; 15]) -> [u32; 5] {
+    let mut removed = (0u32..20).filter(|id| kept.iter().all(|vertex| vertex.id != *id));
+    std::array::from_fn(|_| removed.next().unwrap())
+}
+
+fn lowest_ids(a: &[u32; 5], b: &[u32; 5]) -> std::cmp::Ordering {
+    b.cmp(a)
+}
+
+read_file("vertices.csv", csv, struct=Vertex).ok_or_panic().combinations(15).filter(is_acyclic).map(removed_ids).keep_first_n(1, lowest_ids).return
