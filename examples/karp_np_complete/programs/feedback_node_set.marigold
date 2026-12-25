@@ -1,17 +1,28 @@
 struct Vertex {
     id: u32,
-    successors: u64,
+    from_0_to_3: u64,
+    from_4_to_7: u64,
+    from_8_to_11: u64,
+    from_12_to_15: u64,
 }
 
-fn is_acyclic(kept: [Vertex; 15]) -> bool {
-    let mut left = kept
+fn breaks_every_cycle(removed: [Vertex; 7]) -> bool {
+    let successors = [
+        removed[0].from_0_to_3,
+        removed[0].from_4_to_7,
+        removed[0].from_8_to_11,
+        removed[0].from_12_to_15,
+    ];
+    let mut left = removed
         .iter()
-        .fold(0u64, |mask, vertex| mask | (1 << vertex.id));
+        .fold(0xffffu64, |mask, vertex| mask & !(1 << vertex.id));
     loop {
-        let sinks = kept
-            .iter()
-            .filter(|vertex| (left >> vertex.id) & 1 == 1 && vertex.successors & left == 0)
-            .fold(0u64, |mask, vertex| mask | (1 << vertex.id));
+        let sinks = (0..16)
+            .filter(|&vertex| {
+                (left >> vertex) & 1 == 1
+                    && (successors[vertex / 4] >> (16 * (vertex % 4))) & left == 0
+            })
+            .fold(0u64, |mask, vertex| mask | (1 << vertex));
         if sinks == 0 {
             return left == 0;
         }
@@ -19,13 +30,12 @@ fn is_acyclic(kept: [Vertex; 15]) -> bool {
     }
 }
 
-fn removed_ids(kept: [Vertex; 15]) -> [u32; 5] {
-    let mut removed = (0u32..20).filter(|id| kept.iter().all(|vertex| vertex.id != *id));
-    std::array::from_fn(|_| removed.next().unwrap())
+fn ids(removed: [Vertex; 7]) -> [u32; 7] {
+    removed.map(|vertex| vertex.id)
 }
 
-fn lowest_ids(a: &[u32; 5], b: &[u32; 5]) -> std::cmp::Ordering {
+fn lowest_ids(a: &[u32; 7], b: &[u32; 7]) -> std::cmp::Ordering {
     b.cmp(a)
 }
 
-read_file("vertices.csv", csv, struct=Vertex).ok_or_panic().combinations(15).filter(is_acyclic).map(removed_ids).keep_first_n(1, lowest_ids).return
+read_file("vertices.csv", csv, struct=Vertex).ok_or_panic().combinations(7).filter(breaks_every_cycle).map(ids).keep_first_n(1, lowest_ids).return
