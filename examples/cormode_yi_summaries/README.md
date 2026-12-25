@@ -155,7 +155,9 @@ the runtime the stream runs on and not the generated code. [#498][i498]
 tracks this for every example crate.
 
 `tests/layout.rs` fails if a program is not in the table above or lacks its
-test or documentation file. `tests/common/mod.rs` holds what the test files
+test or documentation file. It also fails if `finalise` or `splitmix64` in a
+program differs from the text in `shared/prelude.marigold`; see "Hashing".
+`tests/common/mod.rs` holds what the test files
 share: a SplitMix64 generator with its own copy of the constants, the
 instance generators, CSV helpers, the proptest configuration and a summary of
 the analyzer's report. Most instances come from `skewed_keys`, which draws a
@@ -237,7 +239,10 @@ to the public domain and grants permission to use, copy, modify and
 distribute it; it asks for no notice. It describes the generator as a
 fixed-increment version of Java 8's SplittableRandom. A program cannot import
 a function from a sibling file, so the eight lines are repeated;
-[#502][i502] lists that under "Not proposed". `count_min_sketch` uses a
+[#502][i502] lists that under "Not proposed". `shared/prelude.marigold` holds
+the one text of `finalise` and `splitmix64`, no program reads it, and
+`tests/layout.rs` fails when a program's copy differs from it.
+`morris_counter` has `finalise` only. `count_min_sketch` uses a
 multiply-add hash modulo a prime instead.
 
 The accuracy figures of `k_minimum_values`, `hyperloglog` and `bloom_filter`

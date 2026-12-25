@@ -1,0 +1,9 @@
+fn finalise(z: u64) -> u64 {
+    let a = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    let b = (a ^ (a >> 27)).wrapping_mul(0x94d049bb133111eb);
+    b ^ (b >> 31)
+}
+
+fn splitmix64(seed: u64, index: u32) -> u64 {
+    finalise(seed.wrapping_add((index as u64 + 1).wrapping_mul(0x9e3779b97f4a7c15)))
+}
