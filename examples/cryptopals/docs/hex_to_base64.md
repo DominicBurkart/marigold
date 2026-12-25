@@ -11,7 +11,7 @@
   [Base64](https://en.wikipedia.org/wiki/Base64).
 - Computes: the base 64 text of the bytes written in hexadecimal in
   `programs/hex_to_base64/groups.csv`.
-- Output: one `[u8; 4]` per group of up to three bytes: four characters
+- Output: one `string_4` per group of up to three bytes: four characters
   of the base 64 alphabet, or two or three followed by `=`.
 - Canonical: n bytes in, 4 * ceil(n / 3) characters out, O(n) time, O(1)
   space.
@@ -93,11 +93,10 @@ bytes.
 ## Bench
 
 `hex_to_base64` in `cryptopals_bench` pushes 10,923 groups per run, which
-is 32,768 bytes. Local Criterion median on 2026-12-25: 2.11 ms per run,
-193 ns per group (`cargo
-bench -p cryptopals --bench cryptopals_bench --features tokio,io`, AMD
+is 32,768 bytes. Local Criterion median on 2026-12-25: 1.99 ms per run,
+182 ns per group (`cargo bench -p cryptopals --features tokio,io`, AMD
 Ryzen AI 7 350). The machine was running other jobs at a load average of
-about 12, so read this as an upper bound.
+about 8, so read this as an upper bound.
 
 ## Mutants
 

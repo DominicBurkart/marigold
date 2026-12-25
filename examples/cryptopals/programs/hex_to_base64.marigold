@@ -15,7 +15,7 @@ fn hex_digit(digit: u8) -> u32 {
     }
 }
 
-fn encode(group: HexGroup) -> [u8; 4] {
+fn encode(group: HexGroup) -> string_4 {
     let digits = group.hex.as_bytes();
     assert!(
         matches!(digits.len(), 2 | 4 | 6),
@@ -27,13 +27,15 @@ fn encode(group: HexGroup) -> [u8; 4] {
         .fold(0, |bits, &digit| bits * 16 + hex_digit(digit));
     let bits = read << (24 - 8 * octets);
     let alphabet = alphabet();
-    std::array::from_fn(|i| {
-        if i <= octets {
-            alphabet[((bits >> (18 - 6 * i)) & 63) as usize]
+    let mut text = arrayvec::ArrayString::new();
+    for i in 0..4 {
+        text.push(if i <= octets {
+            alphabet[((bits >> (18 - 6 * i)) & 63) as usize] as char
         } else {
-            b'='
-        }
-    })
+            '='
+        });
+    }
+    text
 }
 
 read_file("groups.csv", csv, struct=HexGroup).ok_or_panic().map(encode).return

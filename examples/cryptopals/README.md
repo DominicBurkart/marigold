@@ -239,8 +239,8 @@ Found while writing these programs, beyond the notes in the README of
   string.
 - A function builds a `string_N` value by naming the type behind it,
   `arrayvec::ArrayString`. The helper brings `arrayvec` into scope for a
-  program that names it, as the `m!` macro does. The programs here
-  return `[u8; N]`.
+  program that names it, as the `m!` macro does. `hex_to_base64` returns
+  its four characters as a `string_4`. No other program returns text.
 - No stage cuts a stream into blocks, so the data files of
   `hex_to_base64`, `aes_in_ecb_mode`, `detect_aes_in_ecb_mode`, `cbc_mode`,
   `cbc_mode_encryption` and `break_repeating_key_xor` are cut already.

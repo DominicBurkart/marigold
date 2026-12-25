@@ -35,8 +35,8 @@ fn csv(bytes: &[u8]) -> String {
     csv_of_hex(&common::hex(bytes))
 }
 
-fn text_of(groups: &[[u8; 4]]) -> String {
-    String::from_utf8(groups.concat()).unwrap()
+fn text_of<T: AsRef<str>>(groups: &[T]) -> String {
+    groups.iter().map(AsRef::as_ref).collect()
 }
 
 fn encoded_file(file: &str) -> String {
