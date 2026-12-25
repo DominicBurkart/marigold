@@ -13,7 +13,7 @@
   lexicographically lowest is returned, so it starts at vertex 0.
 - Canonical candidate count: n!. Here n = 8, so 40,320.
 - Analyzer, with the input bound to `n`: `P($n, 8)` items after
-  `permutations(8)`, time class `O(P(n,8))`. That is the falling factorial
+  `permutations(8)`, time class `O(n!/(n-8)!)`. That is the falling factorial
   n (n - 1) ... (n - 7), which equals n! only at n = 8.
 
 ## Program
