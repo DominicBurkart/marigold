@@ -20,9 +20,10 @@ carries the city it ends at, which is how a step finds the distance. The fold
 moves the vector and does not copy it.
 
 The cities are in `data/tsp/cities.csv`. The function that builds the empty
-table reads that file, because no stage can hand a second input to a fold's
-initial state ([#499](https://github.com/DominicBurkart/marigold/issues/499)
-E4). The number of cities, ten, is written in the program.
+table reads that file, because no stage can hand a stream to a fold's initial
+state. No proposed extension covers this
+([#498](https://github.com/DominicBurkart/marigold/issues/498)). The number of
+cities, ten, is written in the program.
 
 ## What Marigold lacks
 

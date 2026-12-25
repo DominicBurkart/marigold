@@ -14,8 +14,10 @@ items.
 The program visits 10! = 3,628,800 orderings, which is each distinct tour 20
 times: ten starting cities and two directions. Fixing the start would need the
 first city outside the stream, because `permutations` cannot hold one item in
-place. The number of cities is written in the program, in `permutations(10)`
-and `[City;10]`, so it solves ten-city instances only.
+place. No proposed extension covers that
+([#498](https://github.com/DominicBurkart/marigold/issues/498)). The number of
+cities is written in the program, in `permutations(10)` and `[City;10]`, so it
+solves ten-city instances only.
 [#499](https://github.com/DominicBurkart/marigold/issues/499) E2 `orderings`
 would take the length from the input.
 

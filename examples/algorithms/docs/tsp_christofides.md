@@ -32,10 +32,10 @@ the cheapest edge to each city, and the tree. Ties go to the lowest ids. The
 
 - `cheapest_pairs` searches the pairings by recursion. Which vertices are odd
   is known only after the tree, and no stage can turn one folded value into a
-  new stream of candidates.
-  [#502](https://github.com/DominicBurkart/marigold/issues/502) S5 `flatten`
-  followed by [#499](https://github.com/DominicBurkart/marigold/issues/499)
-  E2 `orderings` would.
+  new stream whose length depends on the data. No proposed extension covers
+  that ([#498](https://github.com/DominicBurkart/marigold/issues/498)). With
+  such a stage, [#499](https://github.com/DominicBurkart/marigold/issues/499)
+  E2 `orderings` would enumerate the pairings.
 - `euler_circuit` loops until every edge is used
   ([#429](https://github.com/DominicBurkart/marigold/issues/429), #499 E6).
 
