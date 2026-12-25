@@ -50,6 +50,12 @@ the range for the file, and that no triple appears twice.
 The instance is a fixed set of 24 of the 64 possible triples. It contains
 three matchings. The program and the oracle both read the file.
 
+The instance was made up for this example and is not taken from a benchmark
+library. A one-off Python script, not kept in the repository, drew 24 of the
+64 triples with `random.Random(seed).sample`. It kept the first seed from 0
+(seed 25) that gave exactly three matchings, the lowest of which does not
+use row 0.
+
 ## Tests
 
 `tests/three_dimensional_matching.rs`, built with the `io` feature.

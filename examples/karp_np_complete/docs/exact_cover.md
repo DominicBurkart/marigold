@@ -57,6 +57,15 @@ The program returns the first row: sets 3 `{0, 3, 6, 7, 13, 14}`, 4 `{2, 4}`,
 lowest nor the highest of the three, so both parts of `fewer_sets` decide the
 result.
 
+The instance was made up for this example and is not taken from a benchmark
+library. A one-off Python script, not kept in the repository, called
+`random.seed(498)` and built candidate families from three random partitions
+of the 16 elements, into 4, 4 and 5 blocks, plus one random set of 3
+elements, in shuffled order. It kept the first family of 14 different sets
+with 3 to 8 exact covers in which the smallest cover has at least 4 sets,
+another cover ties with it, cover sizes differ, and the expected witness has
+neither the lowest nor the highest mask.
+
 ## Tests
 
 `tests/exact_cover.rs`.

@@ -45,6 +45,12 @@ members. It contains three packings of size 4. The program and the oracle
 both read the file. `instance_is_a_family_of_distinct_nonempty_sets` checks
 that no set is empty and no set appears twice.
 
+The instance was made up for this example and is not taken from a benchmark
+library. A one-off Python script, not kept in the repository, drew 24 sets
+of 4 to 7 elements with `random.Random(seed)`, then overwrote 4 rows with
+disjoint sets so that a packing exists. It kept the first seed from 0 (seed
+0) that gave 24 different sets with exactly three packings of size 4.
+
 ## Tests
 
 `tests/set_packing.rs`, built with the `io` feature.

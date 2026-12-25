@@ -56,6 +56,12 @@ The instance is a fixed family of 24 sets over 24 elements, each with 4 to 8
 members. It contains three covers of size 4. The program and the oracle both
 read the file.
 
+The instance was made up for this example and is not taken from a benchmark
+library. A one-off Python script, not kept in the repository, drew 24 sets
+of 4 to 8 elements with `random.Random(seed)`, then overwrote 4 rows with
+sets that together hold all 24 elements. It kept the first seed from 0 (seed
+25) that gave 24 different sets with exactly three covers of size 4.
+
 ## Tests
 
 `tests/set_cover.rs`, built with the `io` feature.

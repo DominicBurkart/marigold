@@ -60,6 +60,15 @@ result. It uses elements 0 and 13, the first and last positions of the
 vector, so a mutant that shifts the bit index or drops a position changes
 the witness.
 
+The instance was made up for this example and is not taken from a benchmark
+library. A one-off Python script, not kept in the repository, called
+`random.seed(499)`, chose three element sets to be solutions, and drew 10
+different sets that each meet all three in exactly one element. It kept the
+first family using all 14 elements with 3 to 8 solutions in which the
+smallest has at least 4 elements, another ties with it, solution sizes
+differ, and the expected witness contains elements 0 and 13 and has neither
+the lowest nor the highest mask.
+
 ## Tests
 
 `tests/hitting_set.rs`.
