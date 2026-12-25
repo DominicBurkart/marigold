@@ -2,37 +2,37 @@
   "analyze": {
     "streams": [
       {
-        "description": "input.ok_or_panic().permutations_with_replacement(2).fold(...).map(...).return",
-        "cardinality": "1",
+        "description": "input.ok_or_panic().map(...).return",
+        "cardinality": "?",
         "time_class": "O(?)",
-        "exact_time": "O(? + 2n^2)",
-        "space_class": "O(?)",
-        "exact_space": "O(?)",
-        "collects_input": true
+        "exact_time": "O(2?)",
+        "space_class": "O(1)",
+        "exact_space": "O(2)",
+        "collects_input": false
       }
     ],
     "program_time": "O(?)",
-    "program_exact_time": "O(? + 2n^2)",
-    "program_space": "O(?)",
-    "program_exact_space": "O(?)",
-    "program_cardinality": "1"
+    "program_exact_time": "O(2?)",
+    "program_space": "O(1)",
+    "program_exact_space": "O(2)",
+    "program_cardinality": "?"
   },
   "nodes": [
     {
       "name": null,
-      "expr_index": 7,
+      "expr_index": 2,
       "range": {
-        "start": 1862,
-        "end": 2019
+        "start": 767,
+        "end": 856
       },
       "complexity": {
-        "description": "input.ok_or_panic().permutations_with_replacement(2).fold(...).map(...).return",
-        "cardinality": "1",
+        "description": "input.ok_or_panic().map(...).return",
+        "cardinality": "?",
         "time_class": "O(?)",
-        "exact_time": "O(? + 2n^2)",
-        "space_class": "O(?)",
-        "exact_space": "O(?)",
-        "collects_input": true
+        "exact_time": "O(2?)",
+        "space_class": "O(1)",
+        "exact_space": "O(2)",
+        "collects_input": false
       }
     }
   ]

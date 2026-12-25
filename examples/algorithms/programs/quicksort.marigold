@@ -1,67 +1,35 @@
-struct Element {
-    position: usize,
-    value: u32,
+struct Row {
+    e0: u32,
+    e1: u32,
+    e2: u32,
+    e3: u32,
+    e4: u32,
+    e5: u32,
+    e6: u32,
+    e7: u32,
 }
 
-struct Segment {
-    low: usize,
-    high: usize,
-}
-
-struct Partition {
-    low: usize,
-    high: usize,
-    store: usize,
-    next: usize,
-    active: bool,
-}
-
-fn open(segment: Segment) -> Partition {
-    Partition {
-        low: segment.low,
-        high: segment.high,
-        store: segment.low,
-        next: segment.low,
-        active: segment.low < segment.high,
-    }
-}
-
-fn unsorted() -> Box<(Vec<u32>,Partition,Vec<Segment>)> {
-    Box::new((Vec::new(), open(Segment { low: 0, high: 0 }), Vec::new()))
-}
-
-fn load_or_compare(state: Box<(Vec<u32>,Partition,Vec<Segment>)>, pair: [Element;2]) -> Box<(Vec<u32>,Partition,Vec<Segment>)> {
-    let mut state = state;
-    let (values, partition, pending) = &mut *state;
-    if pair[0].position == 0 {
-        values.push(pair[1].value);
-        *partition = open(Segment { low: 0, high: values.len() - 1 });
-    } else if partition.active {
-        if values[partition.next] < values[partition.high] {
-            values.swap(partition.store, partition.next);
-            partition.store += 1;
+fn quicksort(row: Row) -> [u32; 8] {
+    fn sort(values: &mut [u32]) {
+        if values.len() < 2 {
+            return;
         }
-        partition.next += 1;
-        if partition.next == partition.high {
-            values.swap(partition.store, partition.high);
-            if partition.store > partition.low + 1 {
-                pending.push(Segment { low: partition.low, high: partition.store - 1 });
-            }
-            if partition.high > partition.store + 1 {
-                pending.push(Segment { low: partition.store + 1, high: partition.high });
-            }
-            match pending.pop() {
-                Some(segment) => *partition = open(segment),
-                None => partition.active = false,
+        let high = values.len() - 1;
+        let mut store = 0;
+        for next in 0..high {
+            if values[next] < values[high] {
+                values.swap(store, next);
+                store += 1;
             }
         }
+        values.swap(store, high);
+        let (below, from_pivot) = values.split_at_mut(store);
+        sort(below);
+        sort(&mut from_pivot[1..]);
     }
-    state
+    let mut values = [row.e0, row.e1, row.e2, row.e3, row.e4, row.e5, row.e6, row.e7];
+    sort(&mut values);
+    values
 }
 
-fn values(state: Box<(Vec<u32>,Partition,Vec<Segment>)>) -> Vec<u32> {
-    let sorting = state;
-    sorting.0
-}
-
-read_file("data/quicksort/values.csv", csv, struct=Element).ok_or_panic().permutations_with_replacement(2).fold(unsorted, load_or_compare).map(values).return
+read_file("data/quicksort/rows.csv", csv, struct=Row).ok_or_panic().map(quicksort).return

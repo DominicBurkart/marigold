@@ -2,67 +2,56 @@
 
 - Issue: [#413](https://github.com/DominicBurkart/marigold/issues/413)
 - Reference: Hoare, "Quicksort", The Computer Journal 5:1, 1962, pp. 10-16
-  (doi 10.1093/comjnl/5.1.10), [Quicksort][quicksort]
-- Canonical complexity: O(n log n) average, O(n^2) worst; O(n) space
+  (doi 10.1093/comjnl/5.1.10), [Wikipedia][quicksort]
+- Canonical complexity: O(k log k) average and O(k^2) worst per row of k values
 - Needs `--features io`.
 
 ## Program
 
-101 values are read from `data/quicksort/values.csv`, each with its row number
-as `position`. `permutations_with_replacement(2)` turns them into 10,201 pairs,
-and one `fold` uses that stream in two ways:
-
-- The first 101 pairs hold the first row on the left and every row in order on
-  the right, so the fold loads the values from them.
-- Each later pair is one step of the sort and makes one comparison: a Lomuto
-  partition with the last element as pivot. When a range is done, the same step
-  places the pivot and takes the next range from the work list.
-
-The stream is as long as the worst case needs: at most `n (n - 1) / 2`
-comparisons in the `n^2 - n` pairs after loading. Once the work list is empty
-the remaining pairs do nothing. The bench instance needs 630 comparisons, so
-most of its items are such idle steps.
-
-The state is boxed, so the fold moves a pointer for each item. It is a tuple of
-the values, the current partition and the work list, because a Marigold
-`struct` cannot hold a `Vec`. Array fields
-([#499](https://github.com/DominicBurkart/marigold/issues/499) E8) need a
-literal length, so they would allow a `struct` only with a fixed capacity in
-place of each `Vec`.
-
-For the work list, 64 entries would be enough if the program pushed the larger
-part first and handled the smaller one next, which it does not do now. A fixed
-array of 64 with a length could then hold it
-([#499](https://github.com/DominicBurkart/marigold/issues/499) E8). E8 is
-proposed, not implemented.
+10,000 rows of eight values are read from `data/quicksort/rows.csv`, and a
+`map` quicksorts each row: a Lomuto partition with the last element as pivot,
+then a recursive call on each side of the pivot. Each value is its own field,
+because a `struct` field cannot be an array. The file holds sorted and reversed
+rows, a row of equal values, rows with duplicates and the `u32` extremes.
 
 ## What the analyzer reports
 
-With the length named `n`, the time class is O(n^2), the worst case, and the
-space class is O(n). It cannot report the average, because the steps that do
-work depend on the data
-([#429](https://github.com/DominicBurkart/marigold/issues/429)). Without a name
+With the row count named `n`, the time class is O(n). The comparisons and swaps
+inside the function are not counted
+([#416](https://github.com/DominicBurkart/marigold/issues/416)). Without a name
 the class is O(?);
 [#499](https://github.com/DominicBurkart/marigold/issues/499) E10 would let
 the program name its size.
 
 ## What Marigold lacks
 
-- `fold_while` ([#499](https://github.com/DominicBurkart/marigold/issues/499)
-  E6) would stop when the work list is empty.
-- `chain` ([#502](https://github.com/DominicBurkart/marigold/issues/502) S6)
-  would load the values and then drive the steps without the pairs, once both
-  inputs are mapped to a common `struct`.
-- `enumerate` ([#499](https://github.com/DominicBurkart/marigold/issues/499)
-  E7) would replace the `position` column.
+Each row's partition loop and recursion run inside a function, for a number of
+steps that depends on the data
+([#429](https://github.com/DominicBurkart/marigold/issues/429)). The stream has
+one item per row, so every item sorts a row. A stream of partition steps would
+need its length fixed before the run, and would carry items with nothing to do.
+`fold_while` ([#499](https://github.com/DominicBurkart/marigold/issues/499) E6)
+stops a fold over a whole stream, so it cannot loop separately for each row.
 
-A test compares the output with `slice::sort`, and a property test does the same
-for random, sorted and reversed inputs.
+Two proposals would move the loop into the pipeline, and neither is
+implemented:
+
+- S11, `iterate(step, keep_going, max=k)`
+  ([comment on #502](https://github.com/DominicBurkart/marigold/issues/502#issuecomment-8042729237)),
+  would apply one step function to each row until no slice is left to sort. A
+  work list of those slices would replace the recursion.
+- [#499](https://github.com/DominicBurkart/marigold/issues/499) E8, array
+  fields, would let the step's state hold the row and a fixed-capacity work
+  list. As proposed, only `u8` array fields can be read from CSV, so the input
+  would keep one field per value.
+
+A test compares every row with `slice::sort`, and a property test does the same
+for random rows, including duplicates, sorted and reversed rows.
 
 ## Bench
 
-`quicksort/10201_element_pairs`: one run pushes 10,201 items through the stream
-in 221.5 µs, 21.7 ns per item (2026-12-24, 1-minute load below 20), from
+`quicksort/10000_rows`: one run pushes 10,000 items through the stream in
+3.45 ms, 345 ns per item (2026-12-25, 1-minute load about 13), from
 `examples/algorithms`:
 
 ```sh
@@ -76,13 +65,12 @@ The time includes reading and parsing the CSV file.
 Each mutant was applied to the program, run with
 `cargo test -p algorithms --features io`, and removed.
 
-Killed by `slice::sort` and by the property test: `>` for `<`; the pivot
-swapped to the start of its range; ranges of two values not sorted, on either
-side; a work list that never ends; the first range one short; loading the wrong
-element of the pair. `combinations(2)` was also killed by the analyzer pins.
+Killed by both the fixed-rows test and the property test: `>` for `<`; a store index
+that does not advance; a partition scan that starts at 1 or ends one element
+early; no final pivot swap, or a swap to the start; slices of two values left
+unsorted; no recursion below the pivot, or none above it. Keeping the pivot in
+the upper slice overflows the stack in both.
 
 `<=` for `<` survives: equal values may sit on either side of the pivot.
-`segment.low <= segment.high` survives: ranges on the work list hold at least
-two values.
 
 [quicksort]: https://en.wikipedia.org/wiki/Quicksort
