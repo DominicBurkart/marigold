@@ -1,0 +1,120 @@
+struct Base {
+    sequence: u8,
+    position: i32,
+    code: u8,
+}
+
+struct Affine {
+    scale: u64,
+    shift: u64,
+}
+
+fn n() -> i32 {
+    1000
+}
+
+fn modulus() -> u64 {
+    139968
+}
+
+fn one_step() -> Affine {
+    Affine {
+        scale: 3877,
+        shift: 29573,
+    }
+}
+
+fn first_seed() -> u64 {
+    42
+}
+
+fn repeated() -> [u8; 287] {
+    *b"GGCCGGGCGCGGTGGCTCACGCCTGTAATCCCAGCACTTTGGGAGGCCGAGGCGGGCGGATCACCTGAGGTCAGGAGTTCGAGACCAGCCTGGCCAACATGGTGAAACCCCGTCTCTACTAAAAATACAAAAATTAGCCGGGCGTGGTGGCGCGCGCCTGTAATCCCAGCTACTCGGGAGGCTGAGGCAGGAGAATCGCTTGAACCCGGGAGGCGGAGGTTGCAGTGAGCCGAGATCGCGCCACTGCACTCCAGCCTGGGCGACAGAGCGAGACTCCGTCTCAAAAA"
+}
+
+fn ambiguity_codes() -> [u8; 15] {
+    *b"acgtBDHKMNRSVWY"
+}
+
+fn ambiguity_code_probabilities() -> [f64; 15] {
+    [
+        0.27, 0.12, 0.12, 0.27, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02,
+    ]
+}
+
+fn human_codes() -> [u8; 4] {
+    *b"acgt"
+}
+
+fn human_probabilities() -> [f64; 4] {
+    [0.3029549426680, 0.1979883004921, 0.1975473066391, 0.3015094502008]
+}
+
+fn then(first: Affine, second: Affine) -> Affine {
+    Affine {
+        scale: first.scale * second.scale % modulus(),
+        shift: (first.shift * second.scale + second.shift) % modulus(),
+    }
+}
+
+fn seed_after(steps: i32) -> u64 {
+    let mut jump = Affine { scale: 1, shift: 0 };
+    let mut doubled = one_step();
+    let mut remaining = steps;
+    while remaining > 0 {
+        if remaining % 2 == 1 {
+            jump = then(jump, doubled);
+        }
+        doubled = then(doubled, doubled);
+        remaining /= 2;
+    }
+    (first_seed() * jump.scale + jump.shift) % modulus()
+}
+
+fn select(seed: u64, codes: &[u8], probabilities: &[f64]) -> u8 {
+    let fraction = seed as f64 / modulus() as f64;
+    let mut cumulative = 0.0;
+    for (code, probability) in codes.iter().zip(probabilities) {
+        cumulative += probability;
+        if fraction < cumulative {
+            return *code;
+        }
+    }
+    codes[codes.len() - 1]
+}
+
+fn base_at(index: i32) -> Base {
+    let two_starts = 2 * n();
+    let three_starts = 5 * n();
+    if index < two_starts {
+        Base {
+            sequence: 1,
+            position: index,
+            code: repeated()[index as usize % 287],
+        }
+    } else if index < three_starts {
+        let position = index - two_starts;
+        Base {
+            sequence: 2,
+            position,
+            code: select(
+                seed_after(position + 1),
+                &ambiguity_codes(),
+                &ambiguity_code_probabilities(),
+            ),
+        }
+    } else {
+        let position = index - three_starts;
+        Base {
+            sequence: 3,
+            position,
+            code: select(
+                seed_after(3 * n() + position + 1),
+                &human_codes(),
+                &human_probabilities(),
+            ),
+        }
+    }
+}
+
+range(0, 10000).map(base_at).return

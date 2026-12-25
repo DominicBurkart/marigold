@@ -1,0 +1,36 @@
+[package]
+name = "benchmarks_game"
+version = "0.1.0"
+publish = false
+edition = "2021"
+license = "(Apache-2.0 OR MIT) AND BSD-3-Clause"
+
+[features]
+tokio = ["marigold/tokio", "tokio/rt-multi-thread"]
+async-std = ["dep:async-std", "marigold/async-std"]
+io = ["marigold/io", "marigold-grammar/io", "collection_build/io"]
+
+[dependencies]
+async-std = {version = "1", features = ["attributes"], optional = true}
+tokio = {version = "1", features = ["rt", "macros"]}
+
+[dependencies.marigold]
+path = "../../marigold"
+version = "=0.3.0"
+
+[build-dependencies.collection_build]
+path = "../collection_build"
+
+[dev-dependencies]
+marigold-grammar = {path = "../../marigold-grammar", version = "=0.3.0"}
+criterion = {version = "0.5", features = ["async_tokio", "html_reports"]}
+collection_build = {path = "../collection_build"}
+num-bigint = "0.4"
+proptest = "1"
+regex = "1"
+sha2 = "0.10"
+tempfile = "3"
+
+[[bench]]
+name = "benchmarks_game_bench"
+harness = false

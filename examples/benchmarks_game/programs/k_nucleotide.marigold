@@ -1,0 +1,140 @@
+enum Nucleotide {
+    A = "a",
+    C = "c",
+    G = "g",
+    T = "t",
+}
+
+struct Base {
+    code: Nucleotide,
+}
+
+struct Counts {
+    window: u64,
+    seen: u32,
+    a: u32,
+    c: u32,
+    g: u32,
+    t: u32,
+    aa: u32,
+    ac: u32,
+    ag: u32,
+    at: u32,
+    ca: u32,
+    cc: u32,
+    cg: u32,
+    ct: u32,
+    ga: u32,
+    gc: u32,
+    gg: u32,
+    gt: u32,
+    ta: u32,
+    tc: u32,
+    tg: u32,
+    tt: u32,
+    ggt: u32,
+    ggta: u32,
+    ggtatt: u32,
+    ggtattttaatt: u32,
+    ggtattttaatttatagt: u32,
+}
+
+fn empty() -> Counts {
+    Counts {
+        window: 0,
+        seen: 0,
+        a: 0,
+        c: 0,
+        g: 0,
+        t: 0,
+        aa: 0,
+        ac: 0,
+        ag: 0,
+        at: 0,
+        ca: 0,
+        cc: 0,
+        cg: 0,
+        ct: 0,
+        ga: 0,
+        gc: 0,
+        gg: 0,
+        gt: 0,
+        ta: 0,
+        tc: 0,
+        tg: 0,
+        tt: 0,
+        ggt: 0,
+        ggta: 0,
+        ggtatt: 0,
+        ggtattttaatt: 0,
+        ggtattttaatttatagt: 0,
+    }
+}
+
+fn two_bits(code: Nucleotide) -> u64 {
+    match code {
+        Nucleotide::A => 0,
+        Nucleotide::C => 1,
+        Nucleotide::G => 2,
+        Nucleotide::T => 3,
+    }
+}
+
+fn low_bases(window: u64, bases: u32) -> u64 {
+    window & ((1 << (2 * bases)) - 1)
+}
+
+fn spelled(codes: &[Nucleotide]) -> u64 {
+    codes
+        .iter()
+        .fold(0, |window, code| window << 2 | two_bits(*code))
+}
+
+fn ends_with(counts: &Counts, codes: &[Nucleotide]) -> u32 {
+    let bases = codes.len() as u32;
+    u32::from(counts.seen >= bases && low_bases(counts.window, bases) == spelled(codes))
+}
+
+fn roll(counts: Counts, base: Base) -> Counts {
+    use Nucleotide::{A, G, T};
+    let mut next = counts;
+    next.window = counts.window << 2 | two_bits(base.code);
+    next.seen = counts.seen + 1;
+    match low_bases(next.window, 1) {
+        0 => next.a += 1,
+        1 => next.c += 1,
+        2 => next.g += 1,
+        _ => next.t += 1,
+    }
+    if next.seen >= 2 {
+        match low_bases(next.window, 2) {
+            0 => next.aa += 1,
+            1 => next.ac += 1,
+            2 => next.ag += 1,
+            3 => next.at += 1,
+            4 => next.ca += 1,
+            5 => next.cc += 1,
+            6 => next.cg += 1,
+            7 => next.ct += 1,
+            8 => next.ga += 1,
+            9 => next.gc += 1,
+            10 => next.gg += 1,
+            11 => next.gt += 1,
+            12 => next.ta += 1,
+            13 => next.tc += 1,
+            14 => next.tg += 1,
+            _ => next.tt += 1,
+        }
+    }
+    next.ggt += ends_with(&next, &[G, G, T]);
+    next.ggta += ends_with(&next, &[G, G, T, A]);
+    next.ggtatt += ends_with(&next, &[G, G, T, A, T, T]);
+    next.ggtattttaatt += ends_with(&next, &[G, G, T, A, T, T, T, T, A, A, T, T]);
+    next.ggtattttaatttatagt += ends_with(
+        &next,
+        &[G, G, T, A, T, T, T, T, A, A, T, T, T, A, T, A, G, T],
+    );
+    next
+}
+
+read_file("three.csv", csv, struct=Base).ok_or_panic().fold(empty, roll).return

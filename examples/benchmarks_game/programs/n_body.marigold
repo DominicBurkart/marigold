@@ -1,0 +1,152 @@
+struct Body {
+    x_bits: u64,
+    y_bits: u64,
+    z_bits: u64,
+    vx_bits: u64,
+    vy_bits: u64,
+    vz_bits: u64,
+    mass_bits: u64,
+}
+
+fn time_step() -> f64 {
+    0.01
+}
+
+fn solar_mass() -> f64 {
+    4.0 * std::f64::consts::PI * std::f64::consts::PI
+}
+
+fn days_per_year() -> f64 {
+    365.24
+}
+
+fn body(position: [f64; 3], velocity: [f64; 3], mass: f64) -> Body {
+    Body {
+        x_bits: position[0].to_bits(),
+        y_bits: position[1].to_bits(),
+        z_bits: position[2].to_bits(),
+        vx_bits: velocity[0].to_bits(),
+        vy_bits: velocity[1].to_bits(),
+        vz_bits: velocity[2].to_bits(),
+        mass_bits: mass.to_bits(),
+    }
+}
+
+fn position(body: &Body) -> [f64; 3] {
+    [
+        f64::from_bits(body.x_bits),
+        f64::from_bits(body.y_bits),
+        f64::from_bits(body.z_bits),
+    ]
+}
+
+fn velocity(body: &Body) -> [f64; 3] {
+    [
+        f64::from_bits(body.vx_bits),
+        f64::from_bits(body.vy_bits),
+        f64::from_bits(body.vz_bits),
+    ]
+}
+
+fn mass(body: &Body) -> f64 {
+    f64::from_bits(body.mass_bits)
+}
+
+fn planet(position: [f64; 3], daily_velocity: [f64; 3], solar_masses: f64) -> Body {
+    body(
+        position,
+        daily_velocity.map(|component| component * days_per_year()),
+        solar_masses * solar_mass(),
+    )
+}
+
+fn planets() -> [Body; 4] {
+    [
+        planet(
+            [4.841431442464721, -1.1603200440274284, -0.10362204447112311],
+            [0.001660076642744037, 0.007699011184197404, -6.90460016972063e-05],
+            0.0009547919384243266,
+        ),
+        planet(
+            [8.34336671824458, 4.124798564124305, -0.4035234171143214],
+            [-0.002767425107268624, 0.004998528012349172, 2.3041729757376393e-05],
+            0.0002858859806661308,
+        ),
+        planet(
+            [12.894369562139131, -15.111151401698631, -0.22330757889265573],
+            [0.002964601375647616, 0.0023784717395948095, -2.9658956854023756e-05],
+            4.366244043351563e-05,
+        ),
+        planet(
+            [15.379697114850917, -25.919314609987964, 0.17925877295037118],
+            [0.0026806777249038932, 0.001628241700382423, -9.515922545197159e-05],
+            5.1513890204661145e-05,
+        ),
+    ]
+}
+
+fn initial() -> [Body; 5] {
+    let [jupiter, saturn, uranus, neptune] = planets();
+    let mut momentum = [0.0; 3];
+    for planet in [jupiter, saturn, uranus, neptune] {
+        let moving = velocity(&planet);
+        for axis in 0..3 {
+            momentum[axis] += moving[axis] * mass(&planet);
+        }
+    }
+    let sun = body(
+        [0.0; 3],
+        momentum.map(|component| -component / solar_mass()),
+        solar_mass(),
+    );
+    [sun, jupiter, saturn, uranus, neptune]
+}
+
+fn advance(system: [Body; 5], _step: i32) -> [Body; 5] {
+    let positions = system.map(|body| position(&body));
+    let mut velocities = system.map(|body| velocity(&body));
+    for first in 0..5 {
+        for second in first + 1..5 {
+            let mut apart = [0.0; 3];
+            for axis in 0..3 {
+                apart[axis] = positions[first][axis] - positions[second][axis];
+            }
+            let squared = apart[0] * apart[0] + apart[1] * apart[1] + apart[2] * apart[2];
+            let pull = time_step() / (squared * squared.sqrt());
+            for axis in 0..3 {
+                velocities[first][axis] -= apart[axis] * mass(&system[second]) * pull;
+                velocities[second][axis] += apart[axis] * mass(&system[first]) * pull;
+            }
+        }
+    }
+    let mut moved = system;
+    for index in 0..5 {
+        let mut place = positions[index];
+        for axis in 0..3 {
+            place[axis] += time_step() * velocities[index][axis];
+        }
+        moved[index] = body(place, velocities[index], mass(&system[index]));
+    }
+    moved
+}
+
+fn energy(system: [Body; 5]) -> f64 {
+    let mut total = 0.0;
+    for first in 0..5 {
+        let moving = velocity(&system[first]);
+        let speed_squared = moving[0] * moving[0] + moving[1] * moving[1] + moving[2] * moving[2];
+        total += 0.5 * mass(&system[first]) * speed_squared;
+        for second in first + 1..5 {
+            let here = position(&system[first]);
+            let there = position(&system[second]);
+            let mut squared = 0.0;
+            for axis in 0..3 {
+                squared += (here[axis] - there[axis]) * (here[axis] - there[axis]);
+            }
+            total -= mass(&system[first]) * mass(&system[second]) / squared.sqrt();
+        }
+    }
+    total
+}
+
+range(0, 10000).fold(initial, advance).map(energy).return
