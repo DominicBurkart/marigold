@@ -57,8 +57,7 @@ field's Rust type, `u8`, and generates the constants `Reading::VALUE_MIN`,
 `read_file` reads: a row `64` or `200` passes `ok_or_panic()` and reaches
 the fold with that value. Only a value that does not fit a `u8`, 256 or
 more, fails when its row is read. The three out-of-range tests below pin
-this in a debug and in a release build. As of 2026-12-25 no issue tracks
-it: the issue is not yet filed.
+this in a debug and in a release build. [#517][i517] tracks it.
 
 So the program checks the key itself. `bit_of` shifts with `checked_shl`
 and panics when the key is 64 or more. A plain `1u64 << reading.value`
@@ -145,3 +144,4 @@ and reverted. All were killed.
 [recipes]: https://docs.python.org/3.15/library/itertools.html#itertools-recipes
 [i499]: https://github.com/DominicBurkart/marigold/issues/499
 [i502]: https://github.com/DominicBurkart/marigold/issues/502
+[i517]: https://github.com/DominicBurkart/marigold/issues/517
