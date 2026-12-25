@@ -1,0 +1,38 @@
+struct MessageByte {
+    byte: u8,
+}
+
+struct Tail {
+    held: u128,
+    length: u32,
+}
+
+fn empty() -> Tail {
+    Tail { held: 0, length: 0 }
+}
+
+fn take(tail: Tail, next: MessageByte) -> Tail {
+    if tail.length == 15 {
+        empty()
+    } else {
+        Tail {
+            held: (tail.held << 8) | next.byte as u128,
+            length: tail.length + 1,
+        }
+    }
+}
+
+fn last_block(tail: Tail) -> [u8; 16] {
+    let held = tail.held.to_be_bytes();
+    let length = tail.length as usize;
+    let padding = (16 - length) as u8;
+    std::array::from_fn(|i| {
+        if i < length {
+            held[16 - length + i]
+        } else {
+            padding
+        }
+    })
+}
+
+read_file("message.csv", csv, struct=MessageByte).ok_or_panic().fold(empty, take).map(last_block).return

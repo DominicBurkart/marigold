@@ -1,0 +1,100 @@
+struct BlockPair {
+    size: u32,
+    first: string_80,
+    second: string_80,
+}
+
+struct Distance {
+    size: u32,
+    bits: u32,
+    bytes: u32,
+}
+
+struct KeySize {
+    found: bool,
+    size: u32,
+    bits: u32,
+    bytes: u32,
+}
+
+fn hex_digit(digit: u8) -> u8 {
+    match digit {
+        b'0'..=b'9' => digit - b'0',
+        b'a'..=b'f' => digit - b'a' + 10,
+        b'A'..=b'F' => digit - b'A' + 10,
+        _ => panic!("not a hexadecimal digit"),
+    }
+}
+
+fn octet(pair: &[u8]) -> u8 {
+    hex_digit(pair[0]) * 16 + hex_digit(pair[1])
+}
+
+fn distance(pair: BlockPair) -> Distance {
+    let first = pair.first.as_bytes();
+    let second = pair.second.as_bytes();
+    assert!(
+        first.len() == 2 * pair.size as usize && second.len() == first.len(),
+        "both blocks hold as many octets as the key size"
+    );
+    Distance {
+        size: pair.size,
+        bits: first
+            .chunks(2)
+            .zip(second.chunks(2))
+            .map(|(a, b)| (octet(a) ^ octet(b)).count_ones())
+            .sum(),
+        bytes: pair.size,
+    }
+}
+
+fn no_distances() -> [Distance; 41] {
+    std::array::from_fn(|size| Distance {
+        size: size as u32,
+        bits: 0,
+        bytes: 0,
+    })
+}
+
+fn add_distance(totals: [Distance; 41], distance: Distance) -> [Distance; 41] {
+    assert!(
+        (2..=40).contains(&distance.size),
+        "a key size is from 2 to 40"
+    );
+    let mut totals = totals;
+    let total = &mut totals[distance.size as usize];
+    total.bits += distance.bits;
+    total.bytes += distance.bytes;
+    totals
+}
+
+fn closer(a: &Distance, b: &Distance) -> std::cmp::Ordering {
+    (a.bits as u64 * b.bytes as u64).cmp(&(b.bits as u64 * a.bytes as u64))
+}
+
+fn near(total: &Distance, least: &Distance) -> bool {
+    16 * total.bits as u64 * least.bytes as u64 <= 17 * least.bits as u64 * total.bytes as u64
+}
+
+fn likeliest(totals: [Distance; 41]) -> KeySize {
+    let seen = || totals.iter().filter(|total| total.bytes > 0);
+    match seen().min_by(|a, b| closer(a, b)) {
+        None => KeySize {
+            found: false,
+            size: 0,
+            bits: 0,
+            bytes: 0,
+        },
+        Some(least) => {
+            let chosen = seen().find(|total| near(total, least)).unwrap_or(least);
+            KeySize {
+                found: true,
+                size: chosen.size,
+                bits: chosen.bits,
+                bytes: chosen.bytes,
+            }
+        }
+    }
+}
+
+read_file("block_pairs.csv", csv, struct=BlockPair).ok_or_panic().map(distance).fold(no_distances, add_distance).map(likeliest).return
