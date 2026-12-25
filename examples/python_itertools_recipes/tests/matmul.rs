@@ -165,6 +165,32 @@ fn product_of_an_empty_file_is_all_zeros() {
 }
 
 #[test]
+fn a_cell_left_out_counts_as_zero_and_a_cell_listed_twice_is_added_twice() {
+    let mut rows = entry_lines(&quoted_matrices());
+    assert_eq!(rows.remove(1), "0,0,1,5");
+    rows.push("0,1,0,3".to_string());
+    let dir = instance(&[("entries.csv", csv(HEADER, rows))]);
+    let expected = pad(&vec![vec![14, 35], vec![47, 75]]);
+    assert_eq!(block_on(run_in(dir.path())), [expected]);
+}
+
+#[test]
+#[should_panic(expected = "index out of bounds: the len is 9 but the index is 9")]
+fn panics_on_row_9_of_the_first_matrix() {
+    let rows = ["0,9,0,1", "1,0,0,1"].map(str::to_string);
+    let dir = instance(&[("entries.csv", csv(HEADER, rows))]);
+    block_on(run_in(dir.path()));
+}
+
+#[test]
+#[should_panic(expected = "index out of bounds: the len is 9 but the index is 9")]
+fn panics_on_column_9_of_the_second_matrix() {
+    let rows = ["0,0,0,1", "1,0,9,1"].map(str::to_string);
+    let dir = instance(&[("entries.csv", csv(HEADER, rows))]);
+    block_on(run_in(dir.path()));
+}
+
+#[test]
 fn pushes_at_least_ten_thousand_candidates() {
     let rows = read_entries(Path::new(INSTANCE_DIR)).len();
     assert_eq!(choose(rows as u64, 2), 13_041);

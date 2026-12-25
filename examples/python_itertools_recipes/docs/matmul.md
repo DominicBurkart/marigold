@@ -70,7 +70,7 @@ Limits:
   `add_term`, on the array index. The dimension the two share is not
   bounded.
 
-The first limit has a test. The other two have none.
+Each limit has a test.
 
 ## Instance
 
@@ -97,6 +97,12 @@ matrix before the second; the program does not need that.
   with `matrix` 2 to the example and expects the same product.
 - `product_of_an_empty_file_is_all_zeros` runs the program on a file that
   holds only the header.
+- `a_cell_left_out_counts_as_zero_and_a_cell_listed_twice_is_added_twice`
+  runs the example without one cell of the first matrix and with another
+  listed twice, and expects the product of the matrix those rows amount to.
+- `panics_on_row_9_of_the_first_matrix` and
+  `panics_on_column_9_of_the_second_matrix` expect the index panic from
+  `add_term`.
 - `matches_three_loops_on_random_matrices` runs the program on random
   matrices of 1 to 4 rows and columns, square or not, with their rows
   shuffled, with `run_in`.
