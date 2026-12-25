@@ -1,0 +1,68 @@
+struct Edge {
+    u: u32,
+    v: u32,
+}
+
+struct Cover {
+    code: u32,
+    first: u32,
+    second: u32,
+    third: u32,
+}
+
+fn link(u: u32, v: u32) -> Edge {
+    Edge { u, v }
+}
+
+fn edges() -> [Edge; 33] {
+    [
+        link(0, 1), link(0, 3), link(0, 4), link(0, 5), link(0, 6),
+        link(0, 8), link(1, 2), link(1, 4), link(1, 5), link(1, 6),
+        link(1, 7), link(1, 9), link(2, 4), link(2, 5), link(2, 6),
+        link(2, 7), link(2, 8), link(2, 9), link(3, 4), link(3, 5),
+        link(3, 6), link(3, 7), link(3, 9), link(4, 5), link(4, 6),
+        link(4, 9), link(5, 7), link(5, 8), link(5, 9), link(6, 7),
+        link(7, 8), link(7, 9), link(8, 9),
+    ]
+}
+
+fn is_clique_cover(cliques: &[i32], edges: &[Edge]) -> bool {
+    let adjacent = |u: usize, v: usize| {
+        edges
+            .iter()
+            .any(|edge| (edge.u as usize, edge.v as usize) == (u, v))
+    };
+    (0..cliques.len())
+        .all(|v| (0..v).all(|u| cliques[u] != cliques[v] || adjacent(u, v)))
+}
+
+fn cover(labels: &[i32]) -> Cover {
+    let members = |wanted: i32| {
+        labels
+            .iter()
+            .enumerate()
+            .filter(|(_, label)| **label == wanted)
+            .map(|(vertex, _)| 1u32 << vertex)
+            .sum()
+    };
+    Cover {
+        code: labels.iter().fold(0, |code, label| code * 3 + *label as u32),
+        first: members(0),
+        second: members(1),
+        third: members(2),
+    }
+}
+
+fn is_cover_instance(labels: [i32; 10]) -> bool {
+    is_clique_cover(&labels, &edges())
+}
+
+fn cover_instance(labels: [i32; 10]) -> Cover {
+    cover(&labels)
+}
+
+fn lower_code(a: &Cover, b: &Cover) -> std::cmp::Ordering {
+    b.code.cmp(&a.code)
+}
+
+range(0, 3).permutations_with_replacement(10).filter(is_cover_instance).map(cover_instance).keep_first_n(1, lower_code).return
