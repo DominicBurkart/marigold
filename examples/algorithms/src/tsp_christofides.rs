@@ -1,132 +1,206 @@
-program!("tsp_christofides" => [i64; 13]);
+#![cfg(feature = "io")]
+#![allow(clippy::type_complexity)]
+
+program!("tsp_christofides" => Box<(Vec<usize>, Vec<(usize, usize)>, Vec<(usize, usize)>)>);
+
+pub mod oracle {
+    fn distance(cities: &[(i32, i32)], a: usize, b: usize) -> u32 {
+        cities[a].0.abs_diff(cities[b].0) + cities[a].1.abs_diff(cities[b].1)
+    }
+
+    pub fn weight(cities: &[(i32, i32)], edges: &[(usize, usize)]) -> u32 {
+        edges.iter().map(|&(a, b)| distance(cities, a, b)).sum()
+    }
+
+    fn component(parent: &mut [usize], mut city: usize) -> usize {
+        while parent[city] != city {
+            parent[city] = parent[parent[city]];
+            city = parent[city];
+        }
+        city
+    }
+
+    fn kruskal_weight(cities: &[(i32, i32)]) -> u32 {
+        let mut edges: Vec<(usize, usize)> = (0..cities.len())
+            .flat_map(|a| (a + 1..cities.len()).map(move |b| (a, b)))
+            .collect();
+        edges.sort_by_key(|&(a, b)| distance(cities, a, b));
+        let mut parent: Vec<usize> = (0..cities.len()).collect();
+        edges
+            .into_iter()
+            .filter(|&(a, b)| {
+                let (a, b) = (component(&mut parent, a), component(&mut parent, b));
+                parent[a] = b;
+                a != b
+            })
+            .map(|(a, b)| distance(cities, a, b))
+            .sum()
+    }
+
+    pub fn minimum_matching_weight(cities: &[(i32, i32)], vertices: &[usize]) -> u32 {
+        let count = vertices.len();
+        let mut best = vec![u32::MAX; 1 << count];
+        best[0] = 0;
+        for matched in 0usize..1 << count {
+            if best[matched] == u32::MAX {
+                continue;
+            }
+            for a in (0..count).filter(|a| matched >> a & 1 == 0) {
+                for b in (a + 1..count).filter(|b| matched >> b & 1 == 0) {
+                    let cost = best[matched] + distance(cities, vertices[a], vertices[b]);
+                    let entry = &mut best[matched | 1 << a | 1 << b];
+                    *entry = (*entry).min(cost);
+                }
+            }
+        }
+        best[(1 << count) - 1]
+    }
+
+    fn scanned_tree(cities: &[(i32, i32)]) -> Vec<(usize, usize)> {
+        let mut joined = vec![0];
+        let mut tree = Vec::new();
+        while joined.len() < cities.len() {
+            let (_, from, to) = joined
+                .iter()
+                .flat_map(|&from| (0..cities.len()).map(move |to| (from, to)))
+                .filter(|(_, to)| !joined.contains(to))
+                .map(|(from, to)| (distance(cities, from, to), from, to))
+                .min()
+                .expect("a city outside the tree");
+            joined.push(to);
+            tree.push((from, to));
+        }
+        tree
+    }
+
+    fn walk(at: usize, unused: &mut Vec<(usize, usize)>, circuit: &mut Vec<usize>) {
+        while let Some((next, edge)) = unused
+            .iter()
+            .enumerate()
+            .filter(|(_, &(a, b))| a == at || b == at)
+            .map(|(edge, &(a, b))| (a + b - at, edge))
+            .min()
+        {
+            unused.swap_remove(edge);
+            walk(next, unused, circuit);
+        }
+        circuit.push(at);
+    }
+
+    fn lowest_neighbour_tour(mut edges: Vec<(usize, usize)>) -> Vec<usize> {
+        let mut circuit = Vec::new();
+        walk(0, &mut edges, &mut circuit);
+        let mut tour = Vec::new();
+        for city in circuit {
+            if !tour.contains(&city) {
+                tour.push(city);
+            }
+        }
+        tour
+    }
+
+    pub fn check(
+        cities: &[(i32, i32)],
+        tour: &[usize],
+        tree: &[(usize, usize)],
+        matching: &[(usize, usize)],
+    ) -> Result<(), String> {
+        let count = cities.len();
+        let all: Vec<usize> = (0..count).collect();
+        let sorted = |mut list: Vec<usize>| {
+            list.sort_unstable();
+            list
+        };
+        if sorted(tour.to_vec()) != all {
+            return Err(format!("the tour is not a permutation: {tour:?}"));
+        }
+        let mut parent = all.clone();
+        for &(a, b) in tree {
+            let (a, b) = (component(&mut parent, a), component(&mut parent, b));
+            if a == b {
+                return Err("the tree has a cycle".to_string());
+            }
+            parent[a] = b;
+        }
+        if tree.len() != count - 1 || weight(cities, tree) != kruskal_weight(cities) {
+            return Err(format!("not a minimum spanning tree: {tree:?}"));
+        }
+        let odd: Vec<usize> = (0..count)
+            .filter(|&v| tree.iter().filter(|e| e.0 == v || e.1 == v).count() % 2 == 1)
+            .collect();
+        if sorted(matching.iter().flat_map(|&(a, b)| [a, b]).collect()) != odd {
+            return Err(format!("not a perfect matching of {odd:?}: {matching:?}"));
+        }
+        if weight(cities, matching) != minimum_matching_weight(cities, &odd) {
+            return Err(format!("not a minimum matching: {matching:?}"));
+        }
+        if tree != scanned_tree(cities) {
+            return Err(format!("ties not broken towards the lowest ids: {tree:?}"));
+        }
+        if tour != lowest_neighbour_tour([tree, matching].concat()) {
+            return Err(format!(
+                "not the lowest-neighbour circuit, shortcut: {tour:?}"
+            ));
+        }
+        let length: u32 = (0..count)
+            .map(|i| distance(cities, tour[i], tour[(i + 1) % count]))
+            .sum();
+        if length > weight(cities, tree) + weight(cities, matching) {
+            return Err(format!("shortcutting lengthened the walk: {length}"));
+        }
+        Ok(())
+    }
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::block_on;
-    use crate::tsp::{dist, optimum, tour_length, N};
+    use crate::tsp::{cities, optimum, tour_length};
 
-    const PROGRAM: &str = include_str!("../programs/tsp_christofides.marigold");
-    const PINNED_TOUR: [i64; N] = [0, 2, 7, 9, 3, 5, 8, 6, 4, 1];
-    const PINNED_LENGTH: i32 = 90;
-    const PINNED_MST_WEIGHT: i64 = 61;
-    const PINNED_MATCHING_WEIGHT: i64 = 39;
-    const PINNED_ODD_MASK: i64 = 0b11_1110_1101;
-    const PINNED_MATCHING_COUNT: usize = 105;
+    type Output = (Vec<usize>, Vec<(usize, usize)>, Vec<(usize, usize)>);
 
-    fn solve() -> [i64; 13] {
-        let out = block_on(run());
+    fn solve() -> Output {
+        let mut out = crate::runtime().block_on(run());
         assert_eq!(out.len(), 1);
-        out[0]
-    }
-
-    fn tour_of(out: &[i64; 13]) -> Vec<usize> {
-        out[..N].iter().map(|&c| c as usize).collect()
-    }
-
-    fn kruskal_weight() -> i32 {
-        let mut edges: Vec<(i32, usize, usize)> = (0..N)
-            .flat_map(|a| ((a + 1)..N).map(move |b| (dist(a, b), a, b)))
-            .collect();
-        edges.sort();
-        let mut parent: Vec<usize> = (0..N).collect();
-        fn find(p: &mut Vec<usize>, x: usize) -> usize {
-            if p[x] != x {
-                let r = find(p, p[x]);
-                p[x] = r;
-            }
-            p[x]
-        }
-        let mut total = 0;
-        for (w, a, b) in edges {
-            let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
-            if ra != rb {
-                parent[ra] = rb;
-                total += w;
-            }
-        }
-        total
-    }
-
-    fn all_perfect_matchings(odd: &[usize]) -> Vec<Vec<(usize, usize)>> {
-        match odd.split_first() {
-            None => vec![Vec::new()],
-            Some((&a, rest)) => {
-                let mut all = Vec::new();
-                for k in 0..rest.len() {
-                    let mut others = rest.to_vec();
-                    let b = others.remove(k);
-                    for mut m in all_perfect_matchings(&others) {
-                        m.push((a, b));
-                        all.push(m);
-                    }
-                }
-                all
-            }
-        }
+        *out.remove(0)
     }
 
     #[test]
-    fn tour_visits_every_city_once() {
-        let mut sorted = tour_of(&solve());
-        sorted.sort();
-        assert_eq!(sorted, (0..N).collect::<Vec<_>>());
-    }
-
-    #[test]
-    fn matches_independent_python_reference() {
-        let out = solve();
-        assert_eq!(out[..N], PINNED_TOUR);
-        assert_eq!(tour_length(&tour_of(&out)), PINNED_LENGTH);
-        assert_eq!(out[10], PINNED_MST_WEIGHT);
-        assert_eq!(out[11], PINNED_MATCHING_WEIGHT);
-        assert_eq!(out[12], PINNED_ODD_MASK);
-    }
-
-    #[test]
-    fn mst_weight_matches_kruskal() {
-        assert_eq!(solve()[10], i64::from(kruskal_weight()));
-    }
-
-    #[test]
-    fn matching_weight_is_the_minimum_over_every_perfect_matching_of_the_odd_vertices() {
-        let out = solve();
-        let odd: Vec<usize> = (0..N).filter(|&v| (out[12] >> v) & 1 == 1).collect();
-        assert_eq!(odd.len() % 2, 0);
-        let matchings = all_perfect_matchings(&odd);
-        assert_eq!(matchings.len(), PINNED_MATCHING_COUNT);
-        let weights: Vec<i32> = matchings
-            .iter()
-            .map(|m| m.iter().map(|&(a, b)| dist(a, b)).sum())
-            .collect();
-        assert_eq!(out[11], i64::from(*weights.iter().min().unwrap()));
-        assert!(weights.iter().any(|&w| i64::from(w) > out[11]));
+    fn performs_christofides_steps_on_the_shared_instance() {
+        let (tour, tree, matching) = solve();
+        assert_eq!(oracle::check(cities(), &tour, &tree, &matching), Ok(()));
     }
 
     #[test]
     fn tour_is_within_three_halves_of_the_optimum_and_not_below_it() {
-        let len = tour_length(&tour_of(&solve()));
-        assert!(len >= optimum());
-        assert!(2 * len <= 3 * optimum());
-    }
-
-    #[test]
-    fn tour_is_no_longer_than_the_mst_plus_the_matching() {
-        let out = solve();
-        assert!(i64::from(tour_length(&tour_of(&out))) <= out[10] + out[11]);
-    }
-
-    #[test]
-    fn program_embeds_the_prim_step_count_and_tie_breaks() {
-        assert!(PROGRAM.contains(
-            "range(0, 9).fold(mst_start, prim_step).map(add_matching).map(euler_circuit).map(shortcut).map(finish)"
-        ));
-        assert!(PROGRAM.contains("if d < best_d {"));
-        assert!(PROGRAM.contains("dist(i, j) + match_cost(rest & !(1i64 << j)) == target"));
+        let length = tour_length(&solve().0);
+        assert!(length >= optimum());
+        assert!(2 * length <= 3 * optimum());
     }
 
     #[test]
     fn is_deterministic() {
-        assert_eq!(block_on(run()), block_on(run()));
+        assert_eq!(
+            crate::runtime().block_on(run()),
+            crate::runtime().block_on(run())
+        );
+    }
+
+    #[test]
+    fn oracle_rejects_wrong_steps() {
+        let line = [(0, 0), (1, 0), (3, 0), (6, 0)];
+        let tree = [(0, 1), (1, 2), (2, 3)];
+        let matching = [(0, 3)];
+        let tour = [0, 3, 2, 1];
+        assert_eq!(oracle::check(&line, &tour, &tree, &matching), Ok(()));
+        assert!(oracle::check(&line, &[0, 1, 2, 3], &tree, &matching).is_err());
+        assert!(oracle::check(&line, &[0, 3, 2, 2], &tree, &matching).is_err());
+        assert!(oracle::check(&line, &tour, &[(0, 1), (1, 2), (0, 3)], &matching).is_err());
+        assert!(oracle::check(&line, &tour, &tree, &[(0, 2)]).is_err());
+        assert!(oracle::check(&line, &tour, &tree, &[(0, 3), (1, 2)]).is_err());
+        let square = [(0, 0), (1, 0), (0, 1), (1, 1)];
+        assert!(
+            oracle::check(&square, &[0, 2, 3, 1], &[(0, 1), (1, 3), (0, 2)], &[(3, 2)]).is_err()
+        );
     }
 }

@@ -4,36 +4,68 @@
 - Reference: Held and Karp 1962 and Bellman 1962, below, and
   [Held-Karp algorithm][held-karp]
 - Canonical complexity: O(2^n n^2)
-- Analyzer estimate: O(1), exact O(2), does not collect input, cardinality 1.
 
-The stream is a fold over the constant `range(1, 512)` followed by a map. The
-prefix stream has 511 items, the non-empty subsets of the nine non-start
-cities. That stream length is the 2^(n-1) factor of the canonical bound; the
-analyzer hides it as a constant
-([#415](https://github.com/DominicBurkart/marigold/issues/415)). Only the n^2
-factor lives inside `fill_mask`, where the analyzer cannot see it
-([#416](https://github.com/DominicBurkart/marigold/issues/416)).
+## Program
 
-The analyzer has no exponential complexity class
-([#435](https://github.com/DominicBurkart/marigold/issues/435)), so the
-canonical class cannot be expressed.
-`held_karp_canonical_class_is_not_representable` pins the O(1) time class and
-the 511-mask prefix instead; `tsp_held_karp` pins exact O(2).
+The stream is every transition of the dynamic program. `range(0, 102400)`
+numbers the triples (set of visited cities, city the path ends at, next city)
+for ten cities: 1024 sets by 10 by 10. `map` decodes a number, `filter` keeps
+the 11,530 triples that extend a path, and `fold` applies one relaxation each.
+Sets are visited in increasing order, so a set's paths are final before they
+are extended. Returning to city 0 is a transition like any other, so the
+answer is one table cell and no function loops over cities.
 
-Simplification: the DP table (512 masks x 9 end cities, a fixed
-`[i32; 4608]`) is the fold state, a choice made when generated functions were
-`const fn` and had no heap structures.
-Each fold step fills exactly one mask row, pull-style, so subsets are visited
-in increasing order and every predecessor row is complete. `close_tour` is a
-separate map.
+The fold's state is a `Vec<Path>` indexed by set and end city. Each cell also
+carries the city it ends at, which is how a step finds the distance. The fold
+moves the vector and does not copy it.
 
-Cost of that state: the fold passes the roughly 18 KB table by value on every
-step. In a release build the whole program takes about 549 microseconds per
-run, against about 399 microseconds for a variant whose `fill_mask` only
-copies the table, so roughly 70 to 80 percent of the runtime is state copying
-rather than DP work (the program executes 9,216 relaxations). The benchmark
-therefore measures the fold-state copy more than the algorithm. A smaller
-state is a follow-up.
+The cities are in `data/tsp/cities.csv`. The function that builds the empty
+table reads that file, because no stage can hand a second input to a fold's
+initial state ([#499](https://github.com/DominicBurkart/marigold/issues/499)
+E4). The number of cities, ten, is written in the program.
+
+## What Marigold lacks
+
+- There is no source of subsets and no product of streams, so the three
+  parts of a transition are decoded from one index. #499 E1 `subsets` and
+  [#502](https://github.com/DominicBurkart/marigold/issues/502) S9 `cross`
+  would replace the decoding and most of the filter.
+- The size is a constant, so the analyzer reports O(1)
+  ([#415](https://github.com/DominicBurkart/marigold/issues/415)); #499 E10
+  would name it. There is no exponential class
+  ([#435](https://github.com/DominicBurkart/marigold/issues/435)).
+- The table of 10,240 cells held by the fold is reported with no size
+  ([#501](https://github.com/DominicBurkart/marigold/issues/501)).
+
+## Tests
+
+Enumeration of every tour, in Rust, is the oracle: on the shared cities and on
+random ten-city instances.
+
+## Bench
+
+`tsp_held_karp/102400_transitions`: one run pushes 102,400 numbers through the
+stream in 505 µs, 4.9 ns per number
+(2026-12-24, 1-minute load below 20), from `examples/algorithms`:
+
+```sh
+cargo bench --bench algorithms_bench --features tokio,io -- '^tsp_held_karp/'
+```
+
+## Mutants
+
+Each mutant was applied, run with `cargo test -p algorithms --features io`
+(the test targets of this program), and removed.
+
+Killed by enumeration: y ignored in distances; the last relaxation winning
+instead of the shortest; the answer read from another set. `range(0, 102300)`
+fails only the analyzer pin, because the dropped numbers are not paths that
+reach the answer.
+
+Survived, and cannot change the answer: removing from the filter the test that
+skips closed tours, or the test that the next city is unvisited. With
+distances that obey the triangle inequality, those relaxations never shorten a
+cell that the answer reads. The filter only saves work.
 
 References for Held-Karp, as listed in the Wikipedia article (which gives no
 DOI or URL for either):
