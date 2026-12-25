@@ -133,18 +133,19 @@ failed.
 ## Missing abstractions
 
 The extension numbers are those of
-[#499](https://github.com/DominicBurkart/marigold/issues/499); E11 is proposed
-in a comment there.
+[#499](https://github.com/DominicBurkart/marigold/issues/499).
 
 - A function sees only its candidate, so the whole graph is packed into four
   `u64` columns and repeated on every row, which caps the graph at 16
-  vertices. A relation stage, E4, would read the arcs as a stream. The
-  proposed E11, `with`, would fold them into the graph once, and E8, array
-  fields, would hold it as `[u16; 16]`.
+  vertices. A relation stage, E4, would read the arcs as a stream. It could
+  also fold them into the graph once, as one row that `fold_each` hands to
+  every candidate, and E8, array fields, would hold that graph as `[u16; 16]`.
 - The loop in `breaks_every_cycle` is a graph algorithm inside a function.
   E2, `orderings()`, with E4, `all_of` over the arcs, would replace it: an
   ordering of the vertices certifies that the kept ones have no cycle. That
-  enumerates n! orderings instead of C(n, k) sets.
+  enumerates n! orderings instead of C(n, k) sets. The proposed S11,
+  `iterate` ([comment on #502](https://github.com/DominicBurkart/marigold/issues/502#issuecomment-8042729237)),
+  would also replace the repetition, with the peeling round still a function.
 - k is a literal, and the question is "exactly 7". E1, `subsets()`, with a
   size filter read through E4 would take k from the instance.
 - The program reads every candidate after the first answer. E5, `take`, would

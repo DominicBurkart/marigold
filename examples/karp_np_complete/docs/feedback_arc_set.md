@@ -125,14 +125,14 @@ failed.
 ## Missing abstractions
 
 The extension numbers are those of
-[#499](https://github.com/DominicBurkart/marigold/issues/499); E11 is proposed
-in a comment there.
+[#499](https://github.com/DominicBurkart/marigold/issues/499).
 
 - A function sees only its candidate, so the whole graph is packed into one
-  `u64` and repeated on every row, which caps the graph at 8 vertices. The
-  proposed E11, `with`, would fold the arcs into the graph once. E2,
-  `orderings()`, with E4, `fold_each` over the arcs, would instead count the
-  arcs that point backwards, at the cost of enumerating vertex orderings.
+  `u64` and repeated on every row, which caps the graph at 8 vertices. E4
+  could build the graph once: fold the arcs into one row, and let `fold_each`
+  hand that row to every candidate. E2, `orderings()`, with `fold_each` over
+  the arcs, would instead count the arcs that point backwards, at the cost of
+  enumerating vertex orderings.
 - The loop in `breaks_every_cycle` is a graph algorithm inside a function.
   The E2 form above removes it. The proposed S11, `iterate`
   ([comment on #502](https://github.com/DominicBurkart/marigold/issues/502#issuecomment-8042729237)),

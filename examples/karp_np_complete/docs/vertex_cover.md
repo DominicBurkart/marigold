@@ -122,13 +122,14 @@ failed.
 ## Missing abstractions
 
 The extension numbers are those of
-[#499](https://github.com/DominicBurkart/marigold/issues/499); E11 is proposed
-in a comment there.
+[#499](https://github.com/DominicBurkart/marigold/issues/499).
 
 - A function sees only its candidate, so each vertex carries its adjacency
   and the edge count is repeated on every row. E4, `all_of(edges, touches)`,
-  would read the edges as a stream and remove both. The proposed E11, `with`,
-  would compute the edge count once.
+  would read the edges as a stream and remove both. Alternatively,
+  `covers_every_edge` could keep its degree count and take the edge count from
+  E4: fold the edges into one row that holds their count, and let `fold_each`
+  hand it to every candidate.
 - k is a literal, and the question is "exactly 5". E1, `subsets()`, with a
   size filter would ask "at most k" and would remove the limit on graphs with
   fewer than k vertices.
