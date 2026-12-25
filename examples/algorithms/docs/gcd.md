@@ -11,6 +11,11 @@
 algorithm to each. The file holds the consecutive Fibonacci pair that takes the
 most steps in `u32`, in both orders, and pairs with zero operands.
 
+The pairs were made up for this example by a one-off Python script that is not
+kept in the repository. The first seven are written by hand. Each of the other
+9,993 is two random multiples of one random factor from 1 to 5,000, drawn with
+`random.Random(410)`.
+
 ## What the analyzer reports
 
 With the pair count named `n`, the time class is O(n). The Euclidean steps

@@ -24,6 +24,12 @@ matrix from the first triple it sees. It would need fixed-length array fields
 (E8 there, also proposed) and would copy the matrix into each triple. E4 and E8
 are not implemented.
 
+The graph was made up for this example by a one-off Python script that is not
+kept in the repository, using `random.Random(411)`. A cycle through vertices 0
+to 17 in random order, with weights from 10 to 60, is joined by 14 random arcs
+with weights from 20 to 200. Five arcs written by hand attach vertices 18 to
+21.
+
 ## What the analyzer reports
 
 With the vertex count named `n`, the triples are `n^3` and the time class is

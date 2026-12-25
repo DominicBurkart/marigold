@@ -21,6 +21,13 @@ it to every cell. It would need fixed-length array fields (E8 there, also
 proposed) and would copy the objects into each cell. The bound of the `range`
 would still be written out. E4 and E8 are not implemented.
 
+The instance was made up for this example by a one-off Python script that is
+not kept in the repository. Each object has a weight from 23 to 97 and a value
+1 to 40 above its weight, drawn with `random.Random(3)`. The capacity is 500.
+The seed is the first for which each of these changes the best value: dropping
+the first object, dropping the last, allowing repeats, and lowering the
+capacity to 499.
+
 ## What Marigold lacks
 
 - There is no stage that pairs two streams, so the two dimensions are decoded

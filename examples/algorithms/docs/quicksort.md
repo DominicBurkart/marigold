@@ -14,6 +14,10 @@ then a recursive call on each side of the pivot. Each value is its own field,
 because a `struct` field cannot be an array. The file holds sorted and reversed
 rows, a row of equal values, rows with duplicates and the `u32` extremes.
 
+The rows were made up for this example. The first five are written by hand.
+The other 9,995 hold values from 0 to 99, drawn with Python's
+`random.Random(498)`. The generator is not kept in the repository.
+
 ## What the analyzer reports
 
 With the row count named `n`, the time class is O(n). The comparisons and swaps

@@ -19,6 +19,12 @@ that array to every query. It would need fixed-length array fields (E8 there,
 also proposed) and would copy all 1,024 entries into each query. E4 and E8 are
 not implemented.
 
+The table and the queries were made up for this example by a one-off Python
+script that is not kept in the repository, using `random.Random(412)`. The
+table is 1,020 random values from 10 to 60,000, sorted, plus second copies of
+four of them. Six queries are chosen boundary cases. Each of the others is a
+table entry, with probability 0.3, or a value from 0 to 61,000.
+
 ## What the analyzer reports
 
 With the query count named `n`, the time class is O(n). The halvings inside the
