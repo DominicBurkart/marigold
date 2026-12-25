@@ -86,8 +86,11 @@ bytes.
 - `a_short_group_in_the_middle_is_padded_where_it_stands` pins what the
   workaround costs: the program writes `=` in the middle of the text,
   which the decoder refuses.
-- `half_an_octet_is_refused`, `an_empty_group_is_refused` and
-  `a_letter_past_f_is_refused` cover the input.
+- `half_an_octet_is_refused`, `an_empty_group_is_refused`,
+  `a_group_longer_than_its_field_is_refused` and
+  `a_letter_past_f_is_refused` cover the input. A group of seven digits
+  does not fit the `string_6` field, and the run stops when the row is
+  read.
 - `group_count_is_n_and_time_is_linear` asserts the analyzer's report.
 
 ## Bench

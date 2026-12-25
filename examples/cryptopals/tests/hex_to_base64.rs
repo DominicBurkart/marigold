@@ -135,6 +135,12 @@ fn an_empty_group_is_refused() {
 }
 
 #[test]
+#[should_panic(expected = "expected a string no more than 6 bytes long")]
+fn a_group_longer_than_its_field_is_refused() {
+    encoded_file("hex\n666F6F6\n");
+}
+
+#[test]
 #[should_panic(expected = "not a hexadecimal digit")]
 fn a_letter_past_f_is_refused() {
     encoded_file("hex\n66g6\n");
