@@ -90,10 +90,10 @@ both programs. The stage prefixes are cut from the program file itself.
 | geometric time                 | 1,296     | `O(1)`, exact `O(3)` |
 | geometric space                | 5 kept    | `O(1)`, exact `O(3)` |
 | `range(0, 74).combinations(3)` | 64,824    | `Exact(64824)`       |
-| brute-force time               | 1,656,360 | `O(C(n,3))`          |
+| brute-force time               | 1,656,360 | `O(n^9)`             |
 | brute-force space              | constant  | `O(n^3)`             |
 
-Brute-force exact time is `O(2C(n,3) + n^3)` and exact space is
+Brute-force exact time is `O(n^9 + n^3)` and exact space is
 `O(n^3 + n)`. The analyzer's upper bound on brute-force palettes enumerated
 is C(256^3, 3) against the canonical 1,656,360.
 

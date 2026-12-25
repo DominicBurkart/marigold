@@ -1645,10 +1645,25 @@ fn cardinality_to_time_class(cardinality: &Symbolic) -> ComplexityClass {
         return ComplexityClass::O1;
     }
     let base = cardinality.classify_as_time();
-    if base == ComplexityClass::O1 {
+    let base = if base == ComplexityClass::O1 {
         ComplexityClass::ON
     } else {
         base
+    };
+    match (count_degree(cardinality), class_degree(&base)) {
+        (Some(degree), Some(outermost)) if degree > outermost => {
+            ComplexityClass::OPolynomial(degree)
+        }
+        _ => base,
+    }
+}
+
+fn combinatorial_work_class(input: &Symbolic, k: u64, single: ComplexityClass) -> ComplexityClass {
+    match count_degree(input) {
+        Some(degree) if degree > 1 && k > 0 => {
+            ComplexityClass::OPolynomial(degree.saturating_mul(k))
+        }
+        _ => single,
     }
 }
 
@@ -1657,9 +1672,15 @@ fn step_work_class(cardinality: &Symbolic, kind: &StreamFunctionKind) -> Complex
         return ComplexityClass::O1;
     }
     match kind {
-        StreamFunctionKind::Permutations(k) => ComplexityClass::OPermutational(*k),
-        StreamFunctionKind::PermutationsWithReplacement(k) => ComplexityClass::OPolynomial(*k),
-        StreamFunctionKind::Combinations(k) => ComplexityClass::OCombinatorial(*k),
+        StreamFunctionKind::Permutations(k) => {
+            combinatorial_work_class(cardinality, *k, ComplexityClass::OPermutational(*k))
+        }
+        StreamFunctionKind::PermutationsWithReplacement(k) => {
+            combinatorial_work_class(cardinality, *k, ComplexityClass::OPolynomial(*k))
+        }
+        StreamFunctionKind::Combinations(k) => {
+            combinatorial_work_class(cardinality, *k, ComplexityClass::OCombinatorial(*k))
+        }
         _ if is_constant_upper_bound(cardinality) => ComplexityClass::O1,
         _ => cardinality_to_time_class(cardinality),
     }
@@ -3859,10 +3880,10 @@ mod product {
     }
 
     #[test]
-    fn a_count_without_a_product_keeps_its_class() {
+    fn a_count_without_a_product_takes_at_least_the_class_of_its_degree() {
         for (text, class) in [
-            ("C(C($n, 3), 2)", ComplexityClass::OCombinatorial(2)),
-            ("P($n^2, 3)", ComplexityClass::OPermutational(3)),
+            ("C(C($n, 3), 2)", ComplexityClass::OPolynomial(6)),
+            ("P($n^2, 3)", ComplexityClass::OPolynomial(6)),
             ("$n + C($n, 2)", ComplexityClass::OCombinatorial(2)),
             ("min($n, 5)", ComplexityClass::ON),
             ("\u{2264}5", ComplexityClass::ON),
