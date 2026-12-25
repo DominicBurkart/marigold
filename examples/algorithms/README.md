@@ -8,8 +8,9 @@ a `main` that expects no output, so use `marigold analyze` or `marigold check`
 on these files rather than `marigold run`.
 
 The benches measure single-future (unbuffered) code. Under Cargo resolver 2,
-`m!` emits it even with `tokio` or `async-std` on. The parallel codegen those
-features select does not compile these programs, so `build.rs` leaves it off
+`m!` emits it even with `tokio` or `async-std` on. `build.rs` does not forward
+those features to `marigold-grammar`: that would change `m!` for other crates in
+the same build, and the parallel `filter` they select does not compile
 ([#498](https://github.com/DominicBurkart/marigold/issues/498)).
 
 Programs that use `read_file` need the `io` feature: without it their module,
