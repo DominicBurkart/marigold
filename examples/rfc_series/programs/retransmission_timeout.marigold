@@ -1,0 +1,56 @@
+struct Sample {
+    rtt_micros: u64,
+    retransmitted: bool,
+}
+
+struct Timer {
+    measured: bool,
+    srtt_nanos: u64,
+    rttvar_nanos: u64,
+    rto_micros: u64,
+}
+
+fn clock_granularity_nanos() -> u64 {
+    1_000_000
+}
+
+fn minimum_rto_micros() -> u64 {
+    1_000_000
+}
+
+fn unambiguous(sample: Sample) -> bool {
+    !sample.retransmitted
+}
+
+fn unmeasured() -> Timer {
+    Timer {
+        measured: false,
+        srtt_nanos: 0,
+        rttvar_nanos: 0,
+        rto_micros: minimum_rto_micros(),
+    }
+}
+
+fn with_timeout(srtt_nanos: u64, rttvar_nanos: u64) -> Timer {
+    let rto_nanos = srtt_nanos + clock_granularity_nanos().max(4 * rttvar_nanos);
+    Timer {
+        measured: true,
+        srtt_nanos,
+        rttvar_nanos,
+        rto_micros: minimum_rto_micros().max(rto_nanos.div_ceil(1000)),
+    }
+}
+
+fn measure(timer: Timer, sample: Sample) -> Timer {
+    let rtt_nanos = sample.rtt_micros * 1000;
+    if timer.measured {
+        with_timeout(
+            (7 * timer.srtt_nanos + rtt_nanos) / 8,
+            (3 * timer.rttvar_nanos + timer.srtt_nanos.abs_diff(rtt_nanos)) / 4,
+        )
+    } else {
+        with_timeout(rtt_nanos, rtt_nanos / 2)
+    }
+}
+
+read_file("samples.csv", csv, struct=Sample).ok_or_panic().filter(unambiguous).fold(unmeasured, measure).return

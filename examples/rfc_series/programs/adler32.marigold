@@ -1,0 +1,33 @@
+struct Octet {
+    value: u8,
+}
+
+struct Sums {
+    octet_sum: u32,
+    sum_of_sums: u32,
+}
+
+fn modulus() -> u32 {
+    65521
+}
+
+fn initial() -> Sums {
+    Sums {
+        octet_sum: 1,
+        sum_of_sums: 0,
+    }
+}
+
+fn add_octet(sums: Sums, octet: Octet) -> Sums {
+    let octet_sum = (sums.octet_sum + octet.value as u32) % modulus();
+    Sums {
+        octet_sum,
+        sum_of_sums: (sums.sum_of_sums + octet_sum) % modulus(),
+    }
+}
+
+fn pack(sums: Sums) -> u32 {
+    sums.sum_of_sums * 65536 + sums.octet_sum
+}
+
+read_file("octets.csv", csv, struct=Octet).ok_or_panic().fold(initial, add_octet).map(pack).return

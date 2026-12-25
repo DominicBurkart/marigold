@@ -1,0 +1,41 @@
+struct Octet {
+    value: u8,
+}
+
+struct Sent {
+    first: u8,
+    second: u8,
+    length: u8,
+}
+
+fn end() -> u8 {
+    192
+}
+
+fn esc() -> u8 {
+    219
+}
+
+fn escaped(second: u8) -> Sent {
+    Sent {
+        first: esc(),
+        second,
+        length: 2,
+    }
+}
+
+fn escape(octet: Octet) -> Sent {
+    if octet.value == end() {
+        escaped(220)
+    } else if octet.value == esc() {
+        escaped(221)
+    } else {
+        Sent {
+            first: octet.value,
+            second: 0,
+            length: 1,
+        }
+    }
+}
+
+read_file("octets.csv", csv, struct=Octet).ok_or_panic().map(escape).return

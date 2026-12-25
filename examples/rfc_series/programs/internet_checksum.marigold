@@ -1,0 +1,31 @@
+struct Octet {
+    value: u8,
+}
+
+struct Sum {
+    total: u16,
+    odd: bool,
+}
+
+fn empty() -> Sum {
+    Sum { total: 0, odd: false }
+}
+
+fn add_octet(sum: Sum, octet: Octet) -> Sum {
+    let word = if sum.odd {
+        octet.value as u16
+    } else {
+        (octet.value as u16) << 8
+    };
+    let (low, carried) = sum.total.overflowing_add(word);
+    Sum {
+        total: low + carried as u16,
+        odd: !sum.odd,
+    }
+}
+
+fn complement(sum: Sum) -> u16 {
+    !sum.total
+}
+
+read_file("octets.csv", csv, struct=Octet).ok_or_panic().fold(empty, add_octet).map(complement).return

@@ -1,0 +1,50 @@
+struct Route {
+    prefix: u32,
+    length: u8,
+    next_hop: u32,
+}
+
+struct Choice {
+    reachable: bool,
+    length: u8,
+    next_hop: u32,
+}
+
+fn destination() -> u32 {
+    0x0a90_0205
+}
+
+fn covers(route: Route, address: u32) -> bool {
+    let significant = u32::MAX.checked_shl(32 - route.length as u32).unwrap_or(0);
+    (route.prefix ^ address) & significant == 0
+}
+
+fn basic_match(route: Route) -> bool {
+    covers(route, destination())
+}
+
+fn unreachable() -> Choice {
+    Choice {
+        reachable: false,
+        length: 0,
+        next_hop: 0,
+    }
+}
+
+fn preferred(choice: Choice, route: Route) -> bool {
+    !choice.reachable || (route.length, choice.next_hop) > (choice.length, route.next_hop)
+}
+
+fn longest_match(choice: Choice, route: Route) -> Choice {
+    if preferred(choice, route) {
+        Choice {
+            reachable: true,
+            length: route.length,
+            next_hop: route.next_hop,
+        }
+    } else {
+        choice
+    }
+}
+
+read_file("routes.csv", csv, struct=Route).ok_or_panic().filter(basic_match).fold(unreachable, longest_match).return

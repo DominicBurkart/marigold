@@ -1,0 +1,79 @@
+struct Packet {
+    arrival_micros: u64,
+    size_bytes: u32,
+}
+
+struct Meter {
+    last_micros: u64,
+    partial_token: u64,
+    committed_tokens: u32,
+    excess_tokens: u32,
+    green: u32,
+    yellow: u32,
+    red: u32,
+}
+
+fn committed_information_rate() -> u64 {
+    125_000
+}
+
+fn committed_burst_size() -> u32 {
+    4000
+}
+
+fn excess_burst_size() -> u32 {
+    8000
+}
+
+fn full_buckets() -> Meter {
+    Meter {
+        last_micros: 0,
+        partial_token: 0,
+        committed_tokens: committed_burst_size(),
+        excess_tokens: excess_burst_size(),
+        green: 0,
+        yellow: 0,
+        red: 0,
+    }
+}
+
+fn refill(meter: Meter, now_micros: u64) -> Meter {
+    let earned = (now_micros - meter.last_micros) * committed_information_rate() + meter.partial_token;
+    let tokens = earned / 1_000_000;
+    let to_committed = tokens.min((committed_burst_size() - meter.committed_tokens) as u64);
+    let to_excess = (tokens - to_committed).min((excess_burst_size() - meter.excess_tokens) as u64);
+    Meter {
+        last_micros: now_micros,
+        partial_token: earned % 1_000_000,
+        committed_tokens: meter.committed_tokens + to_committed as u32,
+        excess_tokens: meter.excess_tokens + to_excess as u32,
+        ..meter
+    }
+}
+
+fn mark(meter: Meter, size_bytes: u32) -> Meter {
+    if meter.committed_tokens >= size_bytes {
+        Meter {
+            committed_tokens: meter.committed_tokens - size_bytes,
+            green: meter.green + 1,
+            ..meter
+        }
+    } else if meter.excess_tokens >= size_bytes {
+        Meter {
+            excess_tokens: meter.excess_tokens - size_bytes,
+            yellow: meter.yellow + 1,
+            ..meter
+        }
+    } else {
+        Meter {
+            red: meter.red + 1,
+            ..meter
+        }
+    }
+}
+
+fn meter_packet(meter: Meter, packet: Packet) -> Meter {
+    mark(refill(meter, packet.arrival_micros), packet.size_bytes)
+}
+
+read_file("packets.csv", csv, struct=Packet).ok_or_panic().fold(full_buckets, meter_packet).return

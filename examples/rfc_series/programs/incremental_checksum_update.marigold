@@ -1,0 +1,16 @@
+struct Rewrite {
+    checksum: u16,
+    old_field: u16,
+    new_field: u16,
+}
+
+fn add(a: u16, b: u16) -> u16 {
+    let (low, carried) = a.overflowing_add(b);
+    low + carried as u16
+}
+
+fn update(rewrite: Rewrite) -> u16 {
+    !add(add(!rewrite.checksum, !rewrite.old_field), rewrite.new_field)
+}
+
+read_file("rewrites.csv", csv, struct=Rewrite).ok_or_panic().map(update).return
