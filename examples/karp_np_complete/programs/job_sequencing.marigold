@@ -1,0 +1,40 @@
+struct Job {
+    id: u32,
+    time: i64,
+    deadline: i64,
+    penalty: i64,
+    budget: i64,
+}
+
+struct Progress {
+    elapsed: i64,
+    penalty: i64,
+}
+
+fn after(progress: Progress, job: &Job) -> Progress {
+    let finish = progress.elapsed + job.time;
+    if finish > job.deadline {
+        Progress { elapsed: finish, penalty: progress.penalty + job.penalty }
+    } else {
+        Progress { elapsed: finish, penalty: progress.penalty }
+    }
+}
+
+fn total_penalty(order: &[Job]) -> i64 {
+    let start = Progress { elapsed: 0, penalty: 0 };
+    order.iter().fold(start, after).penalty
+}
+
+fn within_budget(order: [Job; 8]) -> bool {
+    total_penalty(&order) <= order[0].budget
+}
+
+fn ids(order: [Job; 8]) -> [u32; 8] {
+    order.map(|job| job.id)
+}
+
+fn lowest_ids(a: &[u32; 8], b: &[u32; 8]) -> std::cmp::Ordering {
+    b.cmp(a)
+}
+
+read_file("jobs.csv", csv, struct=Job).ok_or_panic().permutations(8).filter(within_budget).map(ids).keep_first_n(1, lowest_ids).return
