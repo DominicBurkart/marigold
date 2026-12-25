@@ -27,8 +27,9 @@ The loop in `euclid` stops on a data-dependent condition
 per stream item. `fold_while`
 ([#499](https://github.com/DominicBurkart/marigold/issues/499) E6) stops a fold
 over a whole stream, so it could express one pair but not a loop for each of
-10,000 pairs. No proposed extension covers that; see
-[#498](https://github.com/DominicBurkart/marigold/issues/498).
+10,000 pairs. The proposed S11, `iterate(step, keep_going, max=k)`
+([comment on #502](https://github.com/DominicBurkart/marigold/issues/502#issuecomment-8042729237)),
+would express such a loop. It is not implemented.
 
 A test compares every result with a binary GCD. A property test compares random
 pairs with a search over all candidate divisors.

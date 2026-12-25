@@ -30,6 +30,12 @@ the values, the current partition and the work list, because a Marigold
 literal length, so they would allow a `struct` only with a fixed capacity in
 place of each `Vec`.
 
+For the work list, 64 entries would be enough if the program pushed the larger
+part first and handled the smaller one next, which it does not do now. A fixed
+array of 64 with a length could then hold it
+([#499](https://github.com/DominicBurkart/marigold/issues/499) E8). E8 is
+proposed, not implemented.
+
 ## What the analyzer reports
 
 With the length named `n`, the time class is O(n^2), the worst case, and the

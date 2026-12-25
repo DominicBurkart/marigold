@@ -28,8 +28,9 @@ The loop in `lower_bound` stops on a data-dependent condition
 per stream item. `fold_while`
 ([#499](https://github.com/DominicBurkart/marigold/issues/499) E6) stops a fold
 over a whole stream, so it could express one query but not a loop for each of
-10,000 queries. No proposed extension covers that; see
-[#498](https://github.com/DominicBurkart/marigold/issues/498).
+10,000 queries. The proposed S11, `iterate(step, keep_going, max=k)`
+([comment on #502](https://github.com/DominicBurkart/marigold/issues/502#issuecomment-8042729237)),
+would express such a loop. It is not implemented.
 
 A test compares every result with a linear count of the smaller entries, and a
 property test does the same for random queries.
