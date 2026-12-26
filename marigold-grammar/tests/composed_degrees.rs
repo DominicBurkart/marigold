@@ -85,3 +85,10 @@ fn a_cap_still_holds_for_later_stages() {
         assert!(!stream.exact_time.to_string().contains("n^6"), "{tail}");
     }
 }
+
+#[test]
+fn a_filter_after_the_cap_keeps_the_cap() {
+    let stream = sized(".combinations(3).keep_first_n(5, cmp).filter(f).combinations(2)");
+    assert_eq!(stream.time_class, OCombinatorial(3));
+    assert!(!stream.exact_time.to_string().contains("n^6"));
+}
