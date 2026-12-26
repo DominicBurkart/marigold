@@ -2,19 +2,19 @@
   "analyze": {
     "streams": [
       {
-        "description": "input.permutations(9).map(...).fold(...).return",
+        "description": "input.ok_or_panic().permutations(10).map(...).fold(...).return",
         "cardinality": "1",
-        "time_class": "O(1)",
-        "exact_time": "O(3)",
-        "space_class": "O(1)",
-        "exact_space": "O(3)",
+        "time_class": "O(?)",
+        "exact_time": "O(? + 3n!/(n-10)!)",
+        "space_class": "O(?)",
+        "exact_space": "O(?)",
         "collects_input": true
       }
     ],
-    "program_time": "O(1)",
-    "program_exact_time": "O(3)",
-    "program_space": "O(1)",
-    "program_exact_space": "O(3)",
+    "program_time": "O(?)",
+    "program_exact_time": "O(? + 3n!/(n-10)!)",
+    "program_space": "O(?)",
+    "program_exact_space": "O(?)",
     "program_cardinality": "1"
   },
   "nodes": [
@@ -22,16 +22,16 @@
       "name": null,
       "expr_index": 3,
       "range": {
-        "start": 557,
-        "end": 635
+        "start": 329,
+        "end": 460
       },
       "complexity": {
-        "description": "input.permutations(9).map(...).fold(...).return",
+        "description": "input.ok_or_panic().permutations(10).map(...).fold(...).return",
         "cardinality": "1",
-        "time_class": "O(1)",
-        "exact_time": "O(3)",
-        "space_class": "O(1)",
-        "exact_space": "O(3)",
+        "time_class": "O(?)",
+        "exact_time": "O(? + 3n!/(n-10)!)",
+        "space_class": "O(?)",
+        "exact_space": "O(?)",
         "collects_input": true
       }
     }

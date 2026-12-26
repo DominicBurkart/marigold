@@ -1,20 +1,27 @@
+use std::sync::OnceLock;
+
 pub const N: usize = 10;
 
-pub const CITIES: [(i32, i32); N] = [
-    (0, 0),
-    (4, 7),
-    (9, 2),
-    (13, 8),
-    (6, 12),
-    (15, 15),
-    (2, 14),
-    (11, 5),
-    (8, 9),
-    (17, 3),
-];
+const CSV: &str = include_str!("../data/tsp/cities.csv");
+
+pub fn cities() -> &'static [(i32, i32)] {
+    static CITIES: OnceLock<Vec<(i32, i32)>> = OnceLock::new();
+    CITIES.get_or_init(|| {
+        CSV.lines()
+            .skip(1)
+            .enumerate()
+            .map(|(row, line)| {
+                let fields: Vec<i32> = line.split(',').map(|v| v.parse().unwrap()).collect();
+                assert_eq!(fields[0] as usize, row, "ids are the row positions");
+                (fields[1], fields[2])
+            })
+            .collect()
+    })
+}
 
 pub fn dist(a: usize, b: usize) -> i32 {
-    (CITIES[a].0 - CITIES[b].0).abs() + (CITIES[a].1 - CITIES[b].1).abs()
+    let cities = cities();
+    (cities[a].0 - cities[b].0).abs() + (cities[a].1 - cities[b].1).abs()
 }
 
 pub fn tour_length(tour: &[usize]) -> i32 {
@@ -49,22 +56,20 @@ pub fn optimum() -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::block_on;
 
-    fn literal(program: &str, name: &str) -> Vec<i32> {
-        let prefix = format!("let {name}: [i32; 10] = [");
-        let line = program
-            .lines()
-            .find(|l| l.trim_start().starts_with(&prefix))
-            .unwrap_or_else(|| panic!("no `{prefix}` line"));
-        let inner = line.split_once('[').unwrap().1;
-        let inner = inner.split_once('[').unwrap().1;
-        inner
-            .split_once(']')
-            .unwrap()
-            .0
-            .split(',')
-            .map(|v| v.trim().parse().unwrap())
-            .collect()
+    fn assert_optimal_tour(out: Vec<[i64; N]>) {
+        assert_eq!(out.len(), 1);
+        let tour: Vec<usize> = out[0].iter().map(|&c| c as usize).collect();
+        let mut sorted = tour.clone();
+        sorted.sort();
+        assert_eq!(sorted, (0..N).collect::<Vec<_>>());
+        assert_eq!(tour_length(&tour), optimum());
+    }
+
+    #[test]
+    fn the_data_file_has_one_row_per_city() {
+        assert_eq!(cities().len(), N);
     }
 
     #[test]
@@ -73,23 +78,18 @@ mod tests {
     }
 
     #[test]
-    fn programs_embed_the_shared_cities() {
-        let programs = [
-            include_str!("../programs/tsp_brute_force.marigold"),
-            include_str!("../programs/tsp_held_karp.marigold"),
-            include_str!("../programs/tsp_simulated_annealing.marigold"),
-            include_str!("../programs/tsp_genetic.marigold"),
-            include_str!("../programs/tsp_ant_colony.marigold"),
-            include_str!("../programs/tsp_nearest_neighbour.marigold"),
-            include_str!("../programs/tsp_christofides.marigold"),
-            include_str!("../programs/tsp_lkh.marigold"),
-        ];
-        let xs: Vec<i32> = CITIES.iter().map(|c| c.0).collect();
-        let ys: Vec<i32> = CITIES.iter().map(|c| c.1).collect();
-        for program in programs {
-            assert_eq!(literal(program, "xs"), xs);
-            assert_eq!(literal(program, "ys"), ys);
-        }
+    fn simulated_annealing_tour_is_optimal_on_the_shared_cities() {
+        assert_optimal_tour(block_on(crate::tsp_simulated_annealing::run()));
+    }
+
+    #[test]
+    fn genetic_tour_is_optimal_on_the_shared_cities() {
+        assert_optimal_tour(block_on(crate::tsp_genetic::run()));
+    }
+
+    #[test]
+    fn ant_colony_tour_is_optimal_on_the_shared_cities() {
+        assert_optimal_tour(block_on(crate::tsp_ant_colony::run()));
     }
 
     #[test]

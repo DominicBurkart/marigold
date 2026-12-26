@@ -78,7 +78,10 @@ test or documentation file.
 The bench does not exercise the codegen of the runtime feature it is built
 with: `build.rs` always emits the default (single-future) codegen, as in
 `examples/algorithms`, so `--features tokio` changes the runtime the stream
-runs on but not the generated code.
+runs on but not the generated code. Under Cargo resolver 2, `m!` also emits the
+single-future code with `tokio` or `async-std` on
+([#523](https://github.com/DominicBurkart/marigold/pull/523)), so the benches
+measure the code that `m!` users get.
 
 ## Writing a program
 
@@ -123,6 +126,8 @@ Language notes:
 - `map`, `filter` and `fold` take function names, not closures. A `filter`
   function takes the item by value. Functions are emitted as plain `fn`, so
   bodies may allocate and use iterators.
+- Write `std::cmp::Ordering` in full in signatures. A bare `Ordering` passes
+  `marigold check` but does not compile in this crate.
 - `keep_first_n(n, compare)` keeps the `n` largest items by `compare`. Make
   `compare` a total order: the order of equal items depends on the build
   ([#452][i452]).

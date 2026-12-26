@@ -1,0 +1,104 @@
+struct City {
+    id: usize,
+    x: i32,
+    y: i32,
+}
+
+struct Slot {
+    current: City,
+    best: City,
+}
+
+struct Move {
+    kind: usize,
+    first: usize,
+    second: usize,
+    flipped: usize,
+}
+
+fn seeded_tour() -> Vec<Slot> {
+    let mut tour: Vec<City> = std::fs::read_to_string("data/tsp/cities.csv")
+        .expect("data/tsp/cities.csv")
+        .lines()
+        .skip(1)
+        .map(|line| {
+            let mut fields = line.split(',');
+            let mut field = || fields.next().and_then(|v| v.parse::<i32>().ok()).expect("a number");
+            City { id: field() as usize, x: field(), y: field() }
+        })
+        .collect();
+    let mut seed = 982u64;
+    for i in (1..tour.len()).rev() {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        tour.swap(i, 1 + ((seed >> 16) as usize) % i);
+    }
+    tour.into_iter().map(|city| Slot { current: city, best: city }).collect()
+}
+
+fn decode(index: i32) -> Move {
+    let index = index as usize % 800;
+    Move {
+        kind: index / 200,
+        first: index / 20 % 10,
+        second: index / 2 % 10,
+        flipped: index % 2,
+    }
+}
+
+fn opens_a_pass(m: Move) -> bool {
+    m.kind == 0 && m.first == 0 && m.second == 0 && m.flipped == 0
+}
+
+fn is_reversal(m: Move) -> bool {
+    m.kind == 0 && m.first >= 1 && m.second > m.first && m.flipped == 0
+}
+
+fn is_relocation(m: Move) -> bool {
+    m.kind >= 1 && m.first >= 1 && m.first + m.kind <= 10 && m.second >= 1 && m.second <= 10 - m.kind
+}
+
+fn opens_or_moves(m: Move) -> bool {
+    opens_a_pass(m) || is_reversal(m) || is_relocation(m)
+}
+
+fn length(tour: &[City]) -> u32 {
+    let next = tour.iter().cycle().skip(1);
+    tour.iter()
+        .zip(next)
+        .map(|(a, b)| a.x.abs_diff(b.x) + a.y.abs_diff(b.y))
+        .sum()
+}
+
+fn consider(slots: Vec<Slot>, m: Move) -> Vec<Slot> {
+    let mut slots = slots;
+    if opens_a_pass(m) {
+        for slot in &mut slots {
+            slot.current = slot.best;
+        }
+        return slots;
+    }
+    let mut candidate: Vec<City> = slots.iter().map(|slot| slot.current).collect();
+    if m.kind == 0 {
+        candidate[m.first..=m.second].reverse();
+    } else {
+        let mut segment: Vec<City> = candidate.drain(m.first..m.first + m.kind).collect();
+        if m.flipped == 1 {
+            segment.reverse();
+        }
+        candidate.splice(m.second..m.second, segment);
+    }
+    let best: Vec<City> = slots.iter().map(|slot| slot.best).collect();
+    if length(&candidate) < length(&best) {
+        for (slot, city) in slots.iter_mut().zip(candidate) {
+            slot.best = city;
+        }
+    }
+    slots
+}
+
+fn best_tour(slots: Vec<Slot>) -> Box<(Vec<usize>,u32)> {
+    let best: Vec<City> = slots.iter().map(|slot| slot.best).collect();
+    Box::new((best.iter().map(|city| city.id).collect(), length(&best)))
+}
+
+range(0, 24000).map(decode).filter(opens_or_moves).fold(seeded_tour, consider).map(best_tour).return

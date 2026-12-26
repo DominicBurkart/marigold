@@ -1,0 +1,51 @@
+struct Vector {
+    values: u32,
+}
+
+fn matrix() -> [[i64; 16]; 4] {
+    [
+        [-2, 9, -6, 1, -2, -8, -5, 7, 7, 7, 0, 9, -7, 8, 2, 1],
+        [-6, -7, 5, 3, -6, 7, 0, 2, 7, 4, 5, -2, 6, -2, 1, 9],
+        [0, -6, -7, -5, 9, -1, 2, -4, 7, -3, 6, 1, -7, 7, -5, -6],
+        [0, 1, -8, -3, 4, -7, -1, 1, -7, -3, -2, -3, 5, -7, -5, 9],
+    ]
+}
+
+fn bounds() -> [i64; 4] {
+    [12, 12, 0, -24]
+}
+
+fn assign(picks: [i32; 16]) -> Vector {
+    let values = picks
+        .iter()
+        .enumerate()
+        .filter(|(_, pick)| **pick == 1)
+        .fold(0, |values, (column, _)| values | (1 << column));
+    Vector { values }
+}
+
+fn row_total(coefficients: &[i64; 16], values: u32) -> i64 {
+    coefficients
+        .iter()
+        .enumerate()
+        .filter(|(column, _)| (values >> column) & 1 == 1)
+        .map(|(_, coefficient)| coefficient)
+        .sum()
+}
+
+fn solves(values: u32, matrix: &[[i64; 16]], bounds: &[i64]) -> bool {
+    matrix
+        .iter()
+        .zip(bounds)
+        .all(|(coefficients, bound)| row_total(coefficients, values) == *bound)
+}
+
+fn solves_instance(vector: Vector) -> bool {
+    solves(vector.values, &matrix(), &bounds())
+}
+
+fn lowest_vector(a: &Vector, b: &Vector) -> std::cmp::Ordering {
+    b.values.cmp(&a.values)
+}
+
+range(0, 2).permutations_with_replacement(16).map(assign).filter(solves_instance).keep_first_n(1, lowest_vector).return

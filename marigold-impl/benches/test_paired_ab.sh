@@ -223,7 +223,7 @@ for spec in \
     "pipeline_stages|marigold-impl|--features tokio" \
     "parser_bench|marigold-grammar|" \
     "color_picker_bench|examples/color-palette-picker|--features tokio" \
-    "algorithms_bench|examples/algorithms|--features tokio" \
+    "algorithms_bench|examples/algorithms|--features tokio,io" \
     "karp_np_complete_bench|examples/karp_np_complete|--features tokio,io"; do
     IFS='|' read -r t wd feat <<< "$spec"
     tail="--bench $t"
