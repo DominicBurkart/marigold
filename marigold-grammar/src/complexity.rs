@@ -48,18 +48,27 @@ pub enum ComplexityClass {
 }
 
 impl ComplexityClass {
-    fn ordinal(&self) -> u64 {
+    fn growth_key(&self) -> (u8, u64, u8, u8, u64) {
+        const CONSTANT: u8 = 0;
+        const LOGARITHMIC: u8 = 1;
+        const FIXED_DEGREE: u8 = 2;
+        const FACTORIAL: u8 = 3;
+        const UNKNOWN: u8 = 4;
+        let of_degree = |degree: u64, variant: u8| {
+            let tier = if degree == 0 { CONSTANT } else { FIXED_DEGREE };
+            (tier, degree, 0, variant, 0)
+        };
         match self {
-            ComplexityClass::O1 => 0,
-            ComplexityClass::OLogN => 1,
-            ComplexityClass::ON => 2,
-            ComplexityClass::ONLogK(_) => 3,
-            ComplexityClass::ONLogN => 4,
-            ComplexityClass::OPolynomial(k) => 5 + *k,
-            ComplexityClass::OCombinatorial(k) => 1_000_000 + *k,
-            ComplexityClass::OPermutational(k) => 2_000_000 + *k,
-            ComplexityClass::OFactorial => 3_000_000,
-            ComplexityClass::Unknown => u64::MAX,
+            ComplexityClass::O1 => (CONSTANT, 0, 0, 0, 0),
+            ComplexityClass::OLogN => (LOGARITHMIC, 0, 0, 0, 0),
+            ComplexityClass::ON => (FIXED_DEGREE, 1, 0, 0, 0),
+            ComplexityClass::ONLogK(k) => (FIXED_DEGREE, 1, 1, 0, *k),
+            ComplexityClass::ONLogN => (FIXED_DEGREE, 1, 2, 0, 0),
+            ComplexityClass::OPolynomial(k) => of_degree(*k, 1),
+            ComplexityClass::OCombinatorial(k) => of_degree(*k, 2),
+            ComplexityClass::OPermutational(k) => of_degree(*k, 3),
+            ComplexityClass::OFactorial => (FACTORIAL, 0, 0, 0, 0),
+            ComplexityClass::Unknown => (UNKNOWN, 0, 0, 0, 0),
         }
     }
 
@@ -72,7 +81,34 @@ impl ComplexityClass {
     }
 }
 
-impl_ord_via_ordinal!(ComplexityClass);
+impl PartialOrd for ComplexityClass {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// Classes are ordered by how fast they grow with the input size `n`, so the greater of two
+/// classes is never the slower-growing one. `C(n,k)`, `n!/(n-k)!` and `n^k` all have degree
+/// `k`, so a class of higher degree is greater whichever of the three forms it takes. At equal
+/// degree the three grow at the same rate and order as `n^k < C(n,k) < n!/(n-k)!`. Two classes
+/// compare equal only when they are the same class.
+///
+/// ```
+/// use marigold_grammar::complexity::ComplexityClass;
+///
+/// assert!(ComplexityClass::OPolynomial(5) > ComplexityClass::OCombinatorial(2));
+/// assert!(ComplexityClass::OPolynomial(3) < ComplexityClass::OCombinatorial(3));
+/// assert!(ComplexityClass::OFactorial > ComplexityClass::OPolynomial(1000));
+/// assert_ne!(
+///     ComplexityClass::ONLogK(1).cmp(&ComplexityClass::ONLogK(2)),
+///     std::cmp::Ordering::Equal
+/// );
+/// ```
+impl Ord for ComplexityClass {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.growth_key().cmp(&other.growth_key())
+    }
+}
 
 impl fmt::Display for ComplexityClass {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -2905,6 +2941,7 @@ mod proptests {
                 Just(ComplexityClass::OLogN),
                 Just(ComplexityClass::ON),
                 Just(ComplexityClass::ONLogN),
+                (1..10u64).prop_map(ComplexityClass::ONLogK),
                 (2..10u64).prop_map(ComplexityClass::OPolynomial),
                 (1..10u64).prop_map(ComplexityClass::OPermutational),
                 (1..10u64).prop_map(ComplexityClass::OCombinatorial),
