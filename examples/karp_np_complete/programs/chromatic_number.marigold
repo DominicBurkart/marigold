@@ -1,0 +1,61 @@
+struct Edge {
+    u: u32,
+    v: u32,
+}
+
+struct Colouring {
+    code: u32,
+    first: u32,
+    second: u32,
+    third: u32,
+}
+
+fn link(u: u32, v: u32) -> Edge {
+    Edge { u, v }
+}
+
+fn edges() -> [Edge; 19] {
+    [
+        link(0, 4), link(0, 6), link(0, 8), link(1, 3), link(1, 4),
+        link(1, 5), link(1, 6), link(1, 8), link(2, 3), link(2, 4),
+        link(2, 5), link(2, 7), link(2, 9), link(3, 4), link(3, 5),
+        link(3, 6), link(3, 7), link(5, 8), link(7, 9),
+    ]
+}
+
+fn is_proper(colours: &[i32], edges: &[Edge]) -> bool {
+    edges
+        .iter()
+        .all(|edge| colours[edge.u as usize] != colours[edge.v as usize])
+}
+
+fn paint(labels: &[i32]) -> Colouring {
+    let members = |wanted: i32| {
+        labels
+            .iter()
+            .enumerate()
+            .filter(|(_, label)| **label == wanted)
+            .map(|(vertex, _)| 1u32 << vertex)
+            .sum()
+    };
+    Colouring {
+        code: labels.iter().fold(0, |code, label| code * 3 + *label as u32),
+        first: members(0),
+        second: members(1),
+        third: members(2),
+    }
+}
+
+fn is_proper_instance(labels: [i32; 10]) -> bool {
+    is_proper(&labels, &edges())
+}
+
+fn paint_instance(labels: [i32; 10]) -> Colouring {
+    paint(&labels)
+}
+
+fn lower_code(a: &Colouring, b: &Colouring) -> std::cmp::Ordering {
+    b.code.cmp(&a.code)
+}
+
+range(0, 3).permutations_with_replacement(10).filter(is_proper_instance).map(paint_instance).keep_first_n(1, lower_code).return
