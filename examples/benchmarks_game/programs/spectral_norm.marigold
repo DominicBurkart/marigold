@@ -1,0 +1,40 @@
+fn size() -> usize {
+    100
+}
+
+fn entry(row: usize, column: usize) -> f64 {
+    1.0 / ((row + column) * (row + column + 1) / 2 + row + 1) as f64
+}
+
+fn start() -> [[f64; 100]; 3] {
+    [[1.0; 100], [0.0; 100], [0.0; 100]]
+}
+
+fn accumulate(vectors: [[f64; 100]; 3], term: i32) -> [[f64; 100]; 3] {
+    let term = term as usize;
+    let product = term / (size() * size());
+    let row = term / size() % size();
+    let column = term % size();
+    let from = product % 3;
+    let into = (product + 1) % 3;
+    let coefficient = if product.is_multiple_of(2) {
+        entry(row, column)
+    } else {
+        entry(column, row)
+    };
+    let sum_so_far = if column == 0 { 0.0 } else { vectors[into][row] };
+    let mut next = vectors;
+    next[into][row] = sum_so_far + coefficient * vectors[from][column];
+    next
+}
+
+fn dot(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+fn norm(vectors: [[f64; 100]; 3]) -> f64 {
+    let [_, u, v] = vectors;
+    (dot(&u, &v) / dot(&v, &v)).sqrt()
+}
+
+range(0, 400000).fold(start, accumulate).map(norm).return

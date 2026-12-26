@@ -1,0 +1,64 @@
+struct Spigot {
+    q: i128,
+    r: i128,
+    t: i128,
+    digits: u64,
+    produced: u32,
+}
+
+fn start() -> Spigot {
+    Spigot {
+        q: 1,
+        r: 0,
+        t: 1,
+        digits: 0,
+        produced: 0,
+    }
+}
+
+fn times(a: i128, b: i128) -> i128 {
+    a.checked_mul(b)
+        .unwrap_or_else(|| panic!("a product does not fit in 128 bits"))
+}
+
+fn plus(a: i128, b: i128) -> i128 {
+    a.checked_add(b)
+        .unwrap_or_else(|| panic!("a sum does not fit in 128 bits"))
+}
+
+fn extract(spigot: &Spigot, at: i128) -> i128 {
+    plus(times(spigot.q, at), spigot.r).div_euclid(spigot.t)
+}
+
+fn consume(spigot: Spigot, term: i32) -> Spigot {
+    let k = i128::from(term);
+    Spigot {
+        q: times(spigot.q, k),
+        r: plus(times(spigot.q, 4 * k + 2), times(spigot.r, 2 * k + 1)),
+        t: times(spigot.t, 2 * k + 1),
+        digits: spigot.digits,
+        produced: spigot.produced,
+    }
+}
+
+fn produce(spigot: Spigot, digit: i128) -> Spigot {
+    Spigot {
+        q: times(spigot.q, 10),
+        r: times(plus(spigot.r, -times(digit, spigot.t)), 10),
+        t: spigot.t,
+        digits: spigot.digits * 10 + digit as u64,
+        produced: spigot.produced + 1,
+    }
+}
+
+fn consume_then_produce(spigot: Spigot, term: i32) -> Spigot {
+    let fed = consume(spigot, term);
+    let digit = extract(&fed, 3);
+    if digit == extract(&fed, 4) {
+        produce(fed, digit)
+    } else {
+        fed
+    }
+}
+
+range(1, 28).fold(start, consume_then_produce).return

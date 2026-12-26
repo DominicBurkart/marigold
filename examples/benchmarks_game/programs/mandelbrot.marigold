@@ -1,0 +1,41 @@
+struct Pixel {
+    row: i32,
+    column: i32,
+    inside: bool,
+}
+
+fn side() -> i32 {
+    200
+}
+
+fn iteration_limit() -> u32 {
+    50
+}
+
+fn stays_bounded(real: f64, imaginary: f64) -> bool {
+    let mut z_real = 0.0_f64;
+    let mut z_imaginary = 0.0_f64;
+    for _ in 0..iteration_limit() {
+        let next_real = z_real * z_real - z_imaginary * z_imaginary + real;
+        z_imaginary = 2.0 * z_real * z_imaginary + imaginary;
+        z_real = next_real;
+        if z_real * z_real + z_imaginary * z_imaginary > 4.0 {
+            return false;
+        }
+    }
+    true
+}
+
+fn classify(at: [i32; 2]) -> Pixel {
+    let row = at[0];
+    let column = at[1];
+    let real = 2.0 * f64::from(column) / f64::from(side()) - 1.5;
+    let imaginary = 2.0 * f64::from(row) / f64::from(side()) - 1.0;
+    Pixel {
+        row,
+        column,
+        inside: stays_bounded(real, imaginary),
+    }
+}
+
+range(0, 200).permutations_with_replacement(2).map(classify).return

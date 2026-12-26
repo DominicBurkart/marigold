@@ -1,0 +1,155 @@
+struct Base {
+    code: char,
+}
+
+struct Matches {
+    window: u32,
+    seen: u32,
+    exact: u32,
+    exact_ended: u32,
+    wildcard_1: u32,
+    wildcard_1_ended: u32,
+    wildcard_2: u32,
+    wildcard_2_ended: u32,
+    wildcard_3: u32,
+    wildcard_3_ended: u32,
+    wildcard_4: u32,
+    wildcard_4_ended: u32,
+    wildcard_5: u32,
+    wildcard_5_ended: u32,
+    wildcard_6: u32,
+    wildcard_6_ended: u32,
+    wildcard_7: u32,
+    wildcard_7_ended: u32,
+    wildcard_8: u32,
+    wildcard_8_ended: u32,
+}
+
+fn none() -> Matches {
+    Matches {
+        window: 0,
+        seen: 0,
+        exact: 0,
+        exact_ended: 0,
+        wildcard_1: 0,
+        wildcard_1_ended: 0,
+        wildcard_2: 0,
+        wildcard_2_ended: 0,
+        wildcard_3: 0,
+        wildcard_3_ended: 0,
+        wildcard_4: 0,
+        wildcard_4_ended: 0,
+        wildcard_5: 0,
+        wildcard_5_ended: 0,
+        wildcard_6: 0,
+        wildcard_6_ended: 0,
+        wildcard_7: 0,
+        wildcard_7_ended: 0,
+        wildcard_8: 0,
+        wildcard_8_ended: 0,
+    }
+}
+
+fn three_bits(code: char) -> u32 {
+    match code {
+        'a' => 0,
+        'c' => 1,
+        'g' => 2,
+        't' => 3,
+        _ => 4,
+    }
+}
+
+fn eight_mer() -> [char; 8] {
+    ['a', 'g', 'g', 'g', 't', 'a', 'a', 'a']
+}
+
+fn reverse_complement() -> [char; 8] {
+    ['t', 't', 't', 'a', 'c', 'c', 'c', 't']
+}
+
+fn letter(window: u32, position: usize) -> u32 {
+    window >> (3 * (7 - position)) & 7
+}
+
+fn differs_at(window: u32, pattern: [char; 8]) -> Option<usize> {
+    let mut wildcard = Some(0);
+    for (position, expected) in pattern.into_iter().enumerate() {
+        let found = letter(window, position);
+        if found != three_bits(expected) {
+            if wildcard != Some(0) || found > 3 {
+                return None;
+            }
+            wildcard = Some(position + 1);
+        }
+    }
+    wildcard
+}
+
+fn pattern_matched(window: u32) -> Option<usize> {
+    match differs_at(window, eight_mer()) {
+        Some(wildcard) => Some(wildcard),
+        None => match differs_at(window, reverse_complement()) {
+            Some(0) => Some(0),
+            Some(wildcard) => Some(9 - wildcard),
+            None => None,
+        },
+    }
+}
+
+fn after_match(count: u32, ended: u32, seen: u32) -> [u32; 2] {
+    if ended == 0 || seen - ended >= 8 {
+        [count + 1, seen]
+    } else {
+        [count, ended]
+    }
+}
+
+fn roll(matches: Matches, base: Base) -> Matches {
+    let mut next = matches;
+    next.window = (matches.window << 3 | three_bits(base.code)) & 0xFF_FFFF;
+    next.seen = matches.seen + 1;
+    if next.seen < 8 {
+        return next;
+    }
+    let seen = next.seen;
+    match pattern_matched(next.window) {
+        Some(0) => [next.exact, next.exact_ended] = after_match(next.exact, next.exact_ended, seen),
+        Some(1) => {
+            [next.wildcard_1, next.wildcard_1_ended] =
+                after_match(next.wildcard_1, next.wildcard_1_ended, seen)
+        }
+        Some(2) => {
+            [next.wildcard_2, next.wildcard_2_ended] =
+                after_match(next.wildcard_2, next.wildcard_2_ended, seen)
+        }
+        Some(3) => {
+            [next.wildcard_3, next.wildcard_3_ended] =
+                after_match(next.wildcard_3, next.wildcard_3_ended, seen)
+        }
+        Some(4) => {
+            [next.wildcard_4, next.wildcard_4_ended] =
+                after_match(next.wildcard_4, next.wildcard_4_ended, seen)
+        }
+        Some(5) => {
+            [next.wildcard_5, next.wildcard_5_ended] =
+                after_match(next.wildcard_5, next.wildcard_5_ended, seen)
+        }
+        Some(6) => {
+            [next.wildcard_6, next.wildcard_6_ended] =
+                after_match(next.wildcard_6, next.wildcard_6_ended, seen)
+        }
+        Some(7) => {
+            [next.wildcard_7, next.wildcard_7_ended] =
+                after_match(next.wildcard_7, next.wildcard_7_ended, seen)
+        }
+        Some(_) => {
+            [next.wildcard_8, next.wildcard_8_ended] =
+                after_match(next.wildcard_8, next.wildcard_8_ended, seen)
+        }
+        None => {}
+    }
+    next
+}
+
+read_file("bases.csv", csv, struct=Base).ok_or_panic().fold(none, roll).return

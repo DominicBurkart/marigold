@@ -1,0 +1,60 @@
+struct Flips {
+    index: i32,
+    count: i32,
+}
+
+struct Tally {
+    checksum: i64,
+    max_flips: i32,
+}
+
+fn permutation_at(index: i32) -> [u8; 8] {
+    let mut permutation = [1, 2, 3, 4, 5, 6, 7, 8];
+    let mut block = 40320;
+    for level in (1..8).rev() {
+        let smaller_block = block / (level + 1);
+        let rotations = (index % block) / smaller_block;
+        permutation[..=level as usize].rotate_left(rotations as usize);
+        block = smaller_block;
+    }
+    permutation
+}
+
+fn count_flips(permutation: [u8; 8]) -> i32 {
+    let mut pancakes = permutation;
+    let mut flips = 0;
+    while pancakes[0] != 1 {
+        let first = pancakes[0] as usize;
+        pancakes[..first].reverse();
+        flips += 1;
+    }
+    flips
+}
+
+fn flips_at(index: i32) -> Flips {
+    Flips {
+        index,
+        count: count_flips(permutation_at(index)),
+    }
+}
+
+fn empty() -> Tally {
+    Tally {
+        checksum: 0,
+        max_flips: 0,
+    }
+}
+
+fn add(tally: Tally, flips: Flips) -> Tally {
+    let signed = if flips.index % 2 == 0 {
+        flips.count
+    } else {
+        -flips.count
+    };
+    Tally {
+        checksum: tally.checksum + i64::from(signed),
+        max_flips: tally.max_flips.max(flips.count),
+    }
+}
+
+range(0, 40320).map(flips_at).fold(empty, add).return

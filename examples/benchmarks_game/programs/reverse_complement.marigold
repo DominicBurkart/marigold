@@ -1,0 +1,63 @@
+struct Base {
+    sequence: u8,
+    position: u32,
+    code: char,
+}
+
+fn most_sequences() -> u8 {
+    3
+}
+
+fn longest_sequence() -> u32 {
+    10000
+}
+
+fn complement(code: char) -> char {
+    match code.to_ascii_uppercase() {
+        'A' => 'T',
+        'C' => 'G',
+        'G' => 'C',
+        'T' | 'U' => 'A',
+        'M' => 'K',
+        'R' => 'Y',
+        'W' => 'W',
+        'S' => 'S',
+        'Y' => 'R',
+        'K' => 'M',
+        'V' => 'B',
+        'H' => 'D',
+        'D' => 'H',
+        'B' => 'V',
+        'N' => 'N',
+        _ => panic!("{code:?} is not a nucleotide code"),
+    }
+}
+
+fn complemented(alone: [Base; 1]) -> Base {
+    let [base] = alone;
+    assert!(
+        base.sequence >= 1 && base.sequence <= most_sequences(),
+        "sequence {} is outside 1 to {}",
+        base.sequence,
+        most_sequences()
+    );
+    assert!(
+        base.position < longest_sequence(),
+        "position {} is beyond the {} bases a sequence may have",
+        base.position,
+        longest_sequence()
+    );
+    Base {
+        sequence: base.sequence,
+        position: base.position,
+        code: complement(base.code),
+    }
+}
+
+fn last_base_first(a: &Base, b: &Base) -> std::cmp::Ordering {
+    b.sequence
+        .cmp(&a.sequence)
+        .then(a.position.cmp(&b.position))
+}
+
+read_file("bases.csv", csv, struct=Base).ok_or_panic().combinations(1).map(complemented).keep_first_n(30000, last_base_first).return
