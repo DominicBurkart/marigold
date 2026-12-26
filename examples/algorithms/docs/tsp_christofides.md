@@ -23,10 +23,16 @@ of them for m odd vertices. Edmonds' blossom algorithm would be polynomial.
 The spanning tree is the stream stage. It is Prim's algorithm over
 `read_file(..).permutations_with_replacement(2)`: the first city of a pair
 names the round, the second is one city outside the tree, and one item updates
-that city's cheapest edge and the round's pick. The state is two `Vec<Edge>`:
-the cheapest edge to each city, and the tree. Ties go to the lowest ids. The
+that city's cheapest edge and the round's pick. Ties go to the lowest ids. The
 `joined` mask is a `u128`, so an instance has at most 128 cities, with ids
 `0..N`.
+
+The fold's state is a `Vec<Slot>`. `cheapest` is indexed by city id and holds
+the cheapest edge from the tree to that city. `picked` is indexed by round and
+holds the edge of the tree chosen in it. `round` is indexed by city id and
+holds the round that city's row opened, so an item finds its round without a
+search. One `struct` cannot hold the whole state with a field for each list,
+because a Marigold `struct` is `Copy` and a `Vec` is not.
 
 ## What stays in functions
 
@@ -62,8 +68,8 @@ circuit, so tie-breaks are checked. On the shared cities the tour is within
 ## Bench
 
 `tsp_christofides/10000_pairs`: one run pushes 10,000 pairs through the stream in
-799 µs, 80 ns per pair
-(2026-12-24, 1-minute load below 20), from `examples/algorithms`:
+260 µs, 26 ns per pair
+(2026-12-25, 1-minute load below 20), from `examples/algorithms`:
 
 ```sh
 cargo bench --bench algorithms_bench --features tokio,io -- '^tsp_christofides/'
@@ -71,7 +77,7 @@ cargo bench --bench algorithms_bench --features tokio,io -- '^tsp_christofides/'
 
 The bench writes 100 cities on four straight arms to a temporary directory, so
 the tree has four odd vertices and three pairings. That keeps the exponential
-matching small: the same stream length takes 600 µs in nearest neighbour. On
+matching small: the same stream length takes 295 µs in nearest neighbour. On
 an instance with many odd vertices the run time would be in the matching.
 
 ## Mutants

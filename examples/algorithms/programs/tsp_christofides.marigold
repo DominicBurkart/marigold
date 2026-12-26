@@ -5,11 +5,16 @@ struct City {
 }
 
 struct Edge {
-    row: usize,
     from: City,
     to: City,
     length: u32,
     joined: u128,
+}
+
+struct Slot {
+    cheapest: Edge,
+    picked: Edge,
+    round: Option<usize>,
 }
 
 fn distance(a: City, b: City) -> u32 {
@@ -18,7 +23,6 @@ fn distance(a: City, b: City) -> u32 {
 
 fn edge(from: City, to: City) -> Edge {
     Edge {
-        row: 0,
         from,
         to,
         length: distance(from, to),
@@ -26,48 +30,70 @@ fn edge(from: City, to: City) -> Edge {
     }
 }
 
-fn no_edges() -> [Vec<Edge>;2] {
-    [Vec::new(), Vec::new()]
+fn no_slots() -> Vec<Slot> {
+    Vec::new()
 }
 
 fn precedes(a: Edge, b: Edge) -> bool {
     (a.length, a.from.id, a.to.id) < (b.length, b.from.id, b.to.id)
 }
 
-fn grow_tree(state: [Vec<Edge>;2], pair: [City;2]) -> [Vec<Edge>;2] {
-    let [mut keys, mut tree] = state;
-    let [row, candidate] = pair;
-    if tree.last().map(|e| e.row) != Some(row.id) {
-        let (added, joined) = tree.last().map_or((row, 0), |e| (e.to, e.joined));
-        tree.push(Edge {
-            row: row.id,
-            length: u32::MAX,
-            joined: joined | 1 << added.id,
-            ..edge(added, added)
-        });
+fn unreached(city: City) -> Edge {
+    Edge {
+        length: u32::MAX,
+        ..edge(city, city)
     }
-    let added = tree.iter().rev().nth(1).map_or(row, |e| e.to);
-    let pick = tree.last_mut().expect("an edge was just ensured");
-    if pick.joined & (1 << candidate.id) == 0 {
-        if keys.len() <= candidate.id {
-            keys.resize(candidate.id + 1, Edge { length: u32::MAX, ..edge(candidate, candidate) });
-        }
-        let key = &mut keys[candidate.id];
-        let offer = edge(added, candidate);
-        if precedes(offer, *key) {
-            *key = offer;
-        }
-        if precedes(*key, *pick) {
-            *pick = Edge { row: pick.row, joined: pick.joined, ..*key };
-        }
-    }
-    [keys, tree]
 }
 
-fn spanning_tree(state: [Vec<Edge>;2]) -> Vec<Edge> {
-    let [_, mut tree] = state;
-    tree.retain(|e| e.length != u32::MAX);
-    tree
+fn covering(slots: Vec<Slot>, index: usize, city: City) -> Vec<Slot> {
+    let mut slots = slots;
+    if slots.len() <= index {
+        slots.resize(index + 1, Slot { cheapest: unreached(city), picked: unreached(city), round: None });
+    }
+    slots
+}
+
+fn open_round(slots: Vec<Slot>, row: City) -> Vec<Slot> {
+    let rounds = slots.partition_point(|slot| slot.picked.joined != 0);
+    let (added, joined) = slots[..rounds].last().map_or((row, 0), |s| (s.picked.to, s.picked.joined));
+    let mut slots = covering(slots, rounds.max(row.id), row);
+    slots[rounds].picked = Edge {
+        joined: joined | 1 << added.id,
+        ..unreached(added)
+    };
+    slots[row.id].round = Some(rounds);
+    slots
+}
+
+fn grow_tree(slots: Vec<Slot>, pair: [City;2]) -> Vec<Slot> {
+    let mut slots = slots;
+    let [row, candidate] = pair;
+    if slots.get(row.id).and_then(|slot| slot.round).is_none() {
+        slots = open_round(slots, row);
+    }
+    let current = slots[row.id].round.expect("the round was just opened");
+    if slots[current].picked.joined & (1 << candidate.id) == 0 {
+        let added = slots[..current].last().map_or(row, |s| s.picked.to);
+        slots = covering(slots, candidate.id, candidate);
+        let offer = edge(added, candidate);
+        if precedes(offer, slots[candidate.id].cheapest) {
+            slots[candidate.id].cheapest = offer;
+        }
+        let key = slots[candidate.id].cheapest;
+        let pick = &mut slots[current].picked;
+        if precedes(key, *pick) {
+            *pick = Edge { joined: pick.joined, ..key };
+        }
+    }
+    slots
+}
+
+fn spanning_tree(slots: Vec<Slot>) -> Vec<Edge> {
+    slots
+        .into_iter()
+        .map(|slot| slot.picked)
+        .filter(|e| e.length != u32::MAX)
+        .collect()
 }
 
 fn cheapest_pairs(odd: &[City]) -> Vec<Edge> {
@@ -140,4 +166,4 @@ fn shortcut(parts: [Vec<Edge>;2]) -> Box<(Vec<usize>,Vec<(usize,usize)>,Vec<(usi
     Box::new((tour, ends(tree), ends(matching)))
 }
 
-read_file("data/tsp/cities.csv", csv, struct=City).ok_or_panic().permutations_with_replacement(2).fold(no_edges, grow_tree).map(spanning_tree).map(with_matching).map(shortcut).return
+read_file("data/tsp/cities.csv", csv, struct=City).ok_or_panic().permutations_with_replacement(2).fold(no_slots, grow_tree).map(spanning_tree).map(with_matching).map(shortcut).return
