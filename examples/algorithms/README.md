@@ -50,8 +50,8 @@ directories and writes the `mod` declarations into `OUT_DIR`:
 - every `programs/<name>.marigold` becomes the public module
   `algorithms::<name>`, read from `src/<name>.rs`;
 - every `tests/complexity/<name>.rs` becomes a module of the `complexity`
-  test binary, whose shared helpers (`analyze_example`, `analyze_prefix`)
-  are in `tests/complexity.rs`;
+  test binary, whose shared helpers (`analyze_example`, `analyze_prefix`,
+  `analyze_with_named_input`, `analyze_stages`) are in `tests/complexity.rs`;
 - every `benches/programs/<name>.rs` becomes a module of the
   `algorithms_bench` target, which calls its `bench` function. The modules
   run in alphabetical order.
@@ -121,10 +121,9 @@ and `_inputs.rs` test, and no change to a tracked file.
 ## Writing a program
 
 - `map`, `filter` and `fold` take function names, not closures. Functions are
-  emitted as plain `fn`, so bodies may allocate and use iterators. Some older
-  examples use fixed size arrays and `while` loops because they were written
-  when functions were emitted as `const fn`. Array literals need an explicit
-  element type when a method such as `.abs()` is called on their items.
+  emitted as plain `fn`, so bodies may allocate and use iterators. Array
+  literals need an explicit element type when a method such as `.abs()` is
+  called on their items.
 - A `struct` is `Copy`, so it cannot hold a `Vec`. A fold state that needs
   lists is a boxed tuple of vectors of structs.
 - A function parameter cannot be `&mut` or `mut`. Move a helper that needs

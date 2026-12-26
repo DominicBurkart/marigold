@@ -1,0 +1,32 @@
+struct Arc {
+    id: u32,
+    from: u32,
+    to: u32,
+    graph: u64,
+}
+
+fn breaks_every_cycle(removed: [Arc; 5]) -> bool {
+    let kept = removed.iter().fold(removed[0].graph, |graph, arc| {
+        graph & !(1 << (8 * arc.from + arc.to))
+    });
+    let mut left = 0xffu64;
+    loop {
+        let sinks = (0..8)
+            .filter(|vertex| (left >> vertex) & 1 == 1 && (kept >> (8 * vertex)) & left == 0)
+            .fold(0u64, |mask, vertex| mask | (1 << vertex));
+        if sinks == 0 {
+            return left == 0;
+        }
+        left &= !sinks;
+    }
+}
+
+fn ids(removed: [Arc; 5]) -> [u32; 5] {
+    removed.map(|arc| arc.id)
+}
+
+fn lowest_ids(a: &[u32; 5], b: &[u32; 5]) -> std::cmp::Ordering {
+    b.cmp(a)
+}
+
+read_file("arcs.csv", csv, struct=Arc).ok_or_panic().combinations(5).filter(breaks_every_cycle).map(ids).keep_first_n(1, lowest_ids).return

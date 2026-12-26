@@ -43,8 +43,9 @@ Numbers such as #499 E8 or #502 S11 name a feature proposed in
 [#499](https://github.com/DominicBurkart/marigold/issues/499) or
 [#502](https://github.com/DominicBurkart/marigold/issues/502). None exists yet.
 
-- There is no sort stage without a literal bound. No proposed extension covers
-  this ([#498](https://github.com/DominicBurkart/marigold/issues/498)).
+- There is no sort stage without a literal bound. The proposed
+  [#502](https://github.com/DominicBurkart/marigold/issues/502) S12,
+  `sort_by(cmp)`, would sort the whole stream.
 - `root`, which follows parents to the top of a tree, is a loop in a function.
   It walks the fold's state, which #502 S11 does not reach. With union by size
   it takes O(log V) steps. #499 E8 would let the forest be a struct with array

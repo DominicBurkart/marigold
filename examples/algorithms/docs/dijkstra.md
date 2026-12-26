@@ -62,7 +62,8 @@ name the classes are unknown.
 
 Bellman-Ford in Rust is the oracle, on the shared graph and on random graphs
 of 1 to 11 vertices with zero weights, repeated edges and unreachable
-vertices.
+vertices. `tests/dijkstra_source_inputs.rs` covers what those graphs do not: a
+vertex file that starts at vertex 2, and a path longer than `u64::MAX`.
 
 ## Bench
 
@@ -84,6 +85,9 @@ Killed by Bellman-Ford: relaxing a settled vertex; ignoring the weight;
 edges in one direction only; taking the farthest vertex next; the last of two
 repeated edges winning (random graphs only); source distance 1;
 `combinations(2)` for the pairs; a relaxation that overwrites the distance.
+
+Killed only by `tests/dijkstra_source_inputs.rs`: the source fixed at vertex 0;
+`wrapping_add` for `saturating_add`.
 
 Survived: breaking ties between next vertices by the later id, which changes
 the order of settlement and no distance.

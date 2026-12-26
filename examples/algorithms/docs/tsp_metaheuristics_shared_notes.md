@@ -26,8 +26,14 @@ gene or candidate from a number.
 
 A fold's initial state comes from a function, and no stage can pass a stream
 into it, so that function reads the file with `std::fs`. The analyzer does not
-see this input, and the benches include the read. No proposed extension covers
-this ([#498](https://github.com/DominicBurkart/marigold/issues/498)).
+see this input, and the benches include the read.
+
+The proposed
+[#499](https://github.com/DominicBurkart/marigold/issues/499) E4 would cover it:
+fold the file into one value and let `fold_each` hand it to every item, so that
+the fold builds its starting state from the first item it sees. The cost
+is one copy of the value in each item. It would also need the arrays of E8.
+Neither is implemented.
 
 ## What the analyzer reports
 

@@ -31,8 +31,11 @@ The state is a `Vec<Slot>`, one per tour position, holding the current and the
 best city there. The start tour is a shuffle of cities 1 to 9 by a linear
 congruential generator with seed 982; city 0 stays first. The function that
 builds it reads `data/tsp/cities.csv`, because no stage can hand a stream to a
-fold's initial state. No proposed extension covers this
-([#498](https://github.com/DominicBurkart/marigold/issues/498)).
+fold's initial state. The proposed
+[#499](https://github.com/DominicBurkart/marigold/issues/499) E4 would cover it:
+fold the file into one value and let `fold_each` hand it to every move, so that
+the fold builds the start tour from the first move it sees. It would also need
+the arrays of E8. Neither is implemented.
 
 The moves are a fixed neighbourhood. There is none of the variable-depth
 search of Lin-Kernighan and none of the candidate sets of LKH.
@@ -41,7 +44,7 @@ search of Lin-Kernighan and none of the candidate sets of LKH.
 
 - A stage that stops when a pass improves nothing. The program always runs 30
   passes ([#429](https://github.com/DominicBurkart/marigold/issues/429),
-  #499 E6).
+  [#499](https://github.com/DominicBurkart/marigold/issues/499) E6).
 - A product of streams, to build the move codes without decoding
   ([#502](https://github.com/DominicBurkart/marigold/issues/502) S9).
 - The sizes are constants, so the analyzer reports O(1)
