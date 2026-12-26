@@ -1,55 +1,69 @@
-fn dist(a: i32, b: i32) -> i32 {
-    let xs: [i32; 10] = [0, 4, 9, 13, 6, 15, 2, 11, 8, 17];
-    let ys: [i32; 10] = [0, 7, 2, 8, 12, 15, 14, 5, 9, 3];
-    (xs[a as usize] - xs[b as usize]).abs() + (ys[a as usize] - ys[b as usize]).abs()
+struct City {
+    id: usize,
+    x: i32,
+    y: i32,
 }
 
-fn empty_table() -> [i32; 4608] {
-    [i32::MAX; 4608]
+struct Path {
+    end: City,
+    length: u32,
 }
 
-fn fill_mask(table: [i32; 4608], mask: i32) -> [i32; 4608] {
-    let mut table = table;
-    let row = (mask as usize) * 9;
-    let mut last = 0;
-    while last < 9 {
-        if mask & (1 << last) != 0 {
-            let rest = mask ^ (1 << last);
-            if rest == 0 {
-                table[row + last] = dist(0, last as i32 + 1);
-            } else {
-                let mut best = i32::MAX;
-                let mut prev = 0;
-                while prev < 9 {
-                    if rest & (1 << prev) != 0 {
-                        let before = table[(rest as usize) * 9 + prev];
-                        let candidate = before + dist(prev as i32 + 1, last as i32 + 1);
-                        if candidate < best {
-                            best = candidate;
-                        }
-                    }
-                    prev += 1;
-                }
-                table[row + last] = best;
-            }
-        }
-        last += 1;
+struct Transition {
+    visited: usize,
+    from: usize,
+    to: usize,
+}
+
+fn unreached_paths() -> Vec<Path> {
+    let cities: Vec<City> = std::fs::read_to_string("data/tsp/cities.csv")
+        .expect("data/tsp/cities.csv")
+        .lines()
+        .skip(1)
+        .map(|line| {
+            let mut fields = line.split(',');
+            let mut field = || fields.next().and_then(|v| v.parse::<i32>().ok()).expect("a number");
+            City { id: field() as usize, x: field(), y: field() }
+        })
+        .collect();
+    let mut paths: Vec<Path> = (0..1 << 10)
+        .flat_map(|_| cities.iter().map(|&end| Path { end, length: u32::MAX }))
+        .collect();
+    paths.first_mut().expect("the depot").length = 0;
+    paths
+}
+
+fn transition(index: i32) -> Transition {
+    let index = index as usize;
+    Transition {
+        visited: index / 100,
+        from: index / 10 % 10,
+        to: index % 10,
     }
-    table
 }
 
-fn close_tour(table: [i32; 4608]) -> i32 {
-    let row = 511 * 9;
-    let mut best = i32::MAX;
-    let mut last = 0;
-    while last < 9 {
-        let candidate = table[row + last] + dist(last as i32 + 1, 0);
-        if candidate < best {
-            best = candidate;
-        }
-        last += 1;
-    }
-    best
+fn extends_a_path(step: Transition) -> bool {
+    let leaves_depot = step.visited == 0 && step.from == 0;
+    let leaves_path_end = step.visited >> step.from & 1 == 1;
+    (leaves_depot || leaves_path_end)
+        && step.visited & 1 == 0
+        && step.visited >> step.to & 1 == 0
 }
 
-range(1, 512).fold(empty_table, fill_mask).map(close_tour).return
+fn relax(paths: Vec<Path>, step: Transition) -> Vec<Path> {
+    let mut paths = paths;
+    let before = paths[step.visited * 10 + step.from];
+    let next = paths[step.to].end;
+    let length = before.length.saturating_add(before.end.x.abs_diff(next.x) + before.end.y.abs_diff(next.y));
+    let after = &mut paths[(step.visited | 1 << step.to) * 10 + step.to];
+    after.length = after.length.min(length);
+    paths
+}
+
+fn closed_length(paths: Vec<Path>) -> u32 {
+    let every_city = 1023;
+    let depot = 0;
+    paths[every_city * 10 + depot].length
+}
+
+range(0, 102400).map(transition).filter(extends_a_path).fold(unreached_paths, relax).map(closed_length).return

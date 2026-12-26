@@ -12,40 +12,64 @@
   Heuristics for the Traveling Salesman Problem", SIAM Journal on Computing,
   1977 ([doi:10.1137/0206041][nn-siam]). The TSP article gives issue 5 for
   that paper; Crossref gives volume 6, issue 3, pages 563-581, September 1977,
-  and this README follows Crossref. The nearest-neighbour article itself does
+  and this file follows Crossref. The nearest-neighbour article itself does
   not mention that bound.
 - Canonical complexity: Theta(N^2) time (the Wikipedia infobox)
-- Analyzer estimate: O(1), exact O(2), exact space O(2), cardinality 1, does
-  not collect input
 
-The program is `range(0, 9).fold(start, extend_tour).map(close_tour)`. The
-state travels through the fold in one `[i64; 13]` array (current city,
-visited bitmask, length so far, tour). Each fold step appends exactly one
-city: the nearest unvisited one. The scan over the 10 cities is a `while` loop
-inside `extend_tour`, because the example was written when generated functions
-were `const fn`. The nine
-steps are a constant, so the analyzer reports O(1) by construction, not the
-canonical N^2 ([#429](https://github.com/DominicBurkart/marigold/issues/429),
-[#416](https://github.com/DominicBurkart/marigold/issues/416),
-[#415](https://github.com/DominicBurkart/marigold/issues/415),
-[#435](https://github.com/DominicBurkart/marigold/issues/435)).
+## Program
 
-Determinism. The start city is city 0, fixed by the initial state
-`[0, 1, 0, ...]` (current city 0, visited mask 1). Ties are broken by the
-lowest city index, because the scan runs in index order and replaces the best
-candidate only on a strictly smaller distance (`if d < best_d`). The pinned
-instance has exactly one tie, at the first step: cities 1 and 2 are both at
-distance 11 from city 0, and the program picks city 1
-(`the_first_step_is_a_tie_that_the_lowest_index_rule_resolves`,
-`matches_reference_nearest_neighbour_with_lowest_index_tie_break`).
+The stream is every ordered pair of cities:
+`read_file(..).permutations_with_replacement(2)`, N^2 items in row order. The
+first city of a pair names the step and the second is one candidate for it.
+The fold keeps one `Leg` per step: the city the tour is at, the best candidate
+seen so far, and the cities already visited as a bit mask. Each item does one
+comparison, so no loop over cities is left in a function. When the first city
+of a pair changes, the previous step is final and a new `Leg` starts.
 
-Result: tour `0 1 8 4 6 5 3 7 2 9`, length 90, against the optimum 84 (ratio
-1.071). Both values come from an independent Python re-implementation
-(`matches_independent_python_reference`), and the Rust test also compares the
-tour with a second Rust implementation. The output array holds the tour in
-elements 0..10 and the closed length in element 10. No test asserts the
-Theta(log |V|) factor; the instance is a metric (`distances_are_a_metric` in
-`src/tsp.rs`), and the length is only asserted to be at least the optimum.
+The start is the first city of the file. Ties go to the lowest city id. The
+mask is a `u128`, so an instance has at most 128 cities, with ids `0..N`.
+The program relies on `permutations_with_replacement` emitting all pairs of
+one first city before the next one.
+
+The cities are in `data/tsp/cities.csv`.
+
+## Analyzer
+
+With the number of cities named, the stage counts are `$n`, `$n`, `$n^2`, and
+the time class is O(n^2), the canonical class. Space is reported as O(n),
+which is the input buffered by `permutations_with_replacement`. The vector the
+fold holds is not counted
+([#501](https://github.com/DominicBurkart/marigold/issues/501)). Without a
+name the classes are unknown.
+
+## Tests
+
+On the ten shared cities and on random instances of 2 to 13 cities, a checker
+asserts that every step goes to a nearest unvisited city, that ties go to the
+lowest id, and that the reported length is the length of the closed tour. On
+the shared cities the first step is a tie between cities 1 and 2.
+
+## Bench
+
+`tsp_nearest_neighbour/10000_pairs`: one run pushes 10,000 pairs through the
+stream in 600 µs, 60 ns per pair
+(2026-12-24, 1-minute load below 20), from `examples/algorithms`:
+
+```sh
+cargo bench --bench algorithms_bench --features tokio,io -- '^tsp_nearest_neighbour/'
+```
+
+The bench does not use the ten shared cities, which give only 100 pairs. It
+writes 100 cities to a temporary directory and runs the program there.
+
+## Mutants
+
+Each mutant was applied, run with `cargo test -p algorithms --features io`
+(the test targets of this program), and removed.
+
+Killed by the step checker: ties going to the last candidate; the farthest
+city; no visited test; no closing edge; y ignored in distances;
+`combinations(2)` for the pairs.
 
 [nn-wiki]: https://en.wikipedia.org/wiki/Nearest_neighbour_algorithm
 [tsp-wiki]: https://en.wikipedia.org/wiki/Travelling_salesman_problem

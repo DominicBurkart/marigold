@@ -12,6 +12,9 @@ on these files rather than `marigold run`.
 generates for every crate in the workspace, so the examples run on the
 requested runtime but do not exercise the parallel codegen paths.
 
+Programs that use `read_file` need the `io` feature: without it their module,
+tests and bench are compiled out, so add `--features io` to the commands below.
+
 Every example has three checks:
 
 - The program runs and returns the right answer, compared with an independent
@@ -67,9 +70,10 @@ rustfmt --check --edition 2021 examples/algorithms/src/*.rs \
 
 ## Changing a program
 
-Edit that program's files. Nothing else in the crate names the program. If
-the analyzer output changes, re-bless its golden file as in step 6 below
-and review the diff.
+Edit that program's files. Elsewhere, the tests in `src/tsp.rs` run the three
+metaheuristic TSP programs by name, and the grammar's `analyze_default_golden`
+test names `gcd` and `tsp_brute_force`. If the analyzer output changes,
+re-bless its golden file as in step 6 below and review the diff.
 
 Keep the criterion ID in `benches/programs/<name>.rs` unless the change is
 meant to drop the stored baseline: `.github/workflows/bench.yaml` compares
