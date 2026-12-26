@@ -2,63 +2,79 @@
 
 - Issue: [#413](https://github.com/DominicBurkart/marigold/issues/413)
 - Reference: Hoare, "Quicksort", The Computer Journal 5:1, 1962, pp. 10-16
-  (doi 10.1093/comjnl/5.1.10), [Quicksort][quicksort]
-- Canonical complexity: O(n log n) average, O(n^2) worst
-- Analyzer estimate: O(1), exact O(2), cardinality 1: a fold over the
-  constant `range(0, 15)` and a map.
+  (doi 10.1093/comjnl/5.1.10), [Wikipedia][quicksort]
+- Canonical complexity: O(k log k) average and O(k^2) worst per row of k values
+- Needs `--features io`.
 
-The spine is a fold with one partition per step. The state is a flat
-`[i64; 198]` holding six independent instances of 33 slots each: a stack
-pointer, 16 data slots and a 16-slot work-list of `(lo, hi)` pairs. A step
-pops one range per instance, performs one Lomuto partition (last element as
-pivot, not Hoare's two-pointer scheme) and pushes the sub-ranges of size 2 or
-more. Every step fixes a pivot, so at most n - 1 = 15 partitions occur and 15
-is the cap. This is a fixed-iteration fold sized for the O(n^2) worst case, so
-the analyzer reports O(1) by construction. Data-dependent termination is
-[#429](https://github.com/DominicBurkart/marigold/issues/429), the partition
-work in the fn body is
-[#416](https://github.com/DominicBurkart/marigold/issues/416) and constant
-sizes are [#415](https://github.com/DominicBurkart/marigold/issues/415).
-`tests/complexity.rs` pins the 15-step prefix from the program file, the
-single folded state and exact O(2), and asserts the class is not `ONLogN`.
+## Program
 
-The six instances are fixed arrays declared in the program (the program stays
-standalone): already sorted, reversed, with duplicates, all equal, a single
-element (length 1) and a pair (length 2, padding left untouched). Partitions
-needed, from an independent Python script: 15, 15, 14, 15, 0 and 1. Sorted and
-reversed distinct input are the worst case for a last-element pivot, so the
-cap is tight. Sorted and all-equal input never move data, so they check the
-step bookkeeping but not the cap; the reversed, duplicate and pair instances
-do move data and fail one step short. Tests compare each instance with
-`slice::sort` on its first `length` elements and compare the program text with
-the oracle's arrays and lengths.
+10,000 rows of eight values are read from `data/quicksort/rows.csv`, and a
+`map` quicksorts each row: a Lomuto partition with the last element as pivot,
+then a recursive call on each side of the pivot. Each value is its own field,
+because a `struct` field cannot be an array. The file holds sorted and reversed
+rows, a row of equal values, rows with duplicates and the `u32` extremes.
 
-Mutations run against the program, each with `cargo test -p algorithms
---no-fail-fast`:
+The rows were made up for this example. The first five are written by hand.
+The other 9,995 hold values from 0 to 99, drawn with Python's
+`random.Random(498)`. The generator is not kept in the repository.
 
-- Killed by the behavior tests: 14 steps; `>` instead of `<` (descending);
-  left or right bound `+ 3`; left or right sub-range including the pivot;
-  pivot taken from the first element; final pivot swap dropped; initial range
-  `n - 2`; pair not pushed (`>= 3`); the last instance never stepped; a
-  changed data value in the equal or duplicates arrays; a changed length on
-  the reversed, duplicates, single or pair instance.
-- Killed only by the drift test: a changed length on the sorted or all-equal
-  instance (16 to 15), because those instances never move data.
-- Survivors, equivalent: `<=` instead of `<` (still a valid partition, equal
-  keys go left); `while j <= hi` (the extra iteration compares the pivot with
-  itself, and `a[hi] < a[hi]` is false); the push order of the two
-  sub-ranges (the ranges are disjoint, so order does not change the result);
-  pushing size-1 sub-ranges on the left, on the right or initially. The last
-  one does need more pops than the cap: left singletons make the sorted
-  instance need 16 pops, and right singletons make the reversed, duplicates
-  and all-equal instances need 16 each, against a cap of 15. It is still
-  equivalent. Every pop fixes one distinct position as pivot, so there are at
-  most n = 16 pops; if there are 16, every position was a pivot, so the last
-  pop is a size-1 range that pushes nothing and moves nothing. Under a cap of
-  n - 1 = 15 the result equals the original's.
-- 16 steps is output-equivalent (a spare step). It fails two pins, not a
-  behavior test: the step-count drift test `program_data_equals_the_oracle_data`
-  and `quicksort_canonical_class_is_not_representable` (the 15-step prefix
-  cardinality).
+## What the analyzer reports
+
+With the row count named `n`, the time class is O(n). The comparisons and swaps
+inside the function are not counted
+([#416](https://github.com/DominicBurkart/marigold/issues/416)). Without a name
+the class is O(?);
+[#499](https://github.com/DominicBurkart/marigold/issues/499) E10 would let
+the program name its size.
+
+## What Marigold lacks
+
+Each row's partition loop and recursion run inside a function, for a number of
+steps that depends on the data
+([#429](https://github.com/DominicBurkart/marigold/issues/429)). The stream has
+one item per row, so every item sorts a row. A stream of partition steps would
+need its length fixed before the run, and would carry items with nothing to do.
+`fold_while` ([#499](https://github.com/DominicBurkart/marigold/issues/499) E6)
+stops a fold over a whole stream, so it cannot loop separately for each row.
+
+Two proposals would move the loop into the pipeline, and neither is
+implemented:
+
+- S11, `iterate(step, keep_going, max=k)`
+  ([comment on #502](https://github.com/DominicBurkart/marigold/issues/502#issuecomment-8042729237)),
+  would apply one step function to each row until no slice is left to sort. A
+  work list of those slices would replace the recursion.
+- [#499](https://github.com/DominicBurkart/marigold/issues/499) E8, array
+  fields, would let the step's state hold the row and a fixed-capacity work
+  list. As proposed, only `u8` array fields can be read from CSV, so the input
+  would keep one field per value.
+
+A test compares every row with `slice::sort`, and a property test does the same
+for random rows, including duplicates, sorted and reversed rows.
+
+## Bench
+
+`quicksort/10000_rows`: one run pushes 10,000 items through the stream in
+3.45 ms, 345 ns per item (2026-12-25, 1-minute load about 13), from
+`examples/algorithms`:
+
+```sh
+cargo bench --bench algorithms_bench --features tokio,io -- '^quicksort/'
+```
+
+The time includes reading and parsing the CSV file.
+
+## Mutants
+
+Each mutant was applied to the program, run with
+`cargo test -p algorithms --features io`, and removed.
+
+Killed by both the fixed-rows test and the property test: `>` for `<`; a store index
+that does not advance; a partition scan that starts at 1 or ends one element
+early; no final pivot swap, or a swap to the start; slices of two values left
+unsorted; no recursion below the pivot, or none above it. Keeping the pivot in
+the upper slice overflows the stack in both.
+
+`<=` for `<` survives: equal values may sit on either side of the pivot.
 
 [quicksort]: https://en.wikipedia.org/wiki/Quicksort

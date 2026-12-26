@@ -1,23 +1,50 @@
 use super::*;
+use marigold_grammar::sizes::InputSizes;
+
+fn with_a_named_size() -> (ProgramComplexity, Vec<String>) {
+    let source = include_str!("../../programs/gcd.marigold");
+    let sizes = InputSizes::new().bind(0, "n").unwrap();
+    let analysis = marigold_grammar::marigold_analyze_with_sizes(source, &sizes).unwrap();
+    let stages = analysis.streams[0]
+        .stages
+        .iter()
+        .map(|stage| stage.resolution.hi().unwrap().to_string())
+        .collect();
+    (analysis.program, stages)
+}
 
 #[test]
-fn gcd() {
-    let result = analyze_example("gcd");
-    assert_eq!(result.streams.len(), 1);
-    let stream = &result.streams[0];
-    assert_eq!(stream.time_class, ComplexityClass::O1);
+fn the_euclidean_steps_of_each_pair_are_not_counted_issue_416() {
+    let (program, stages) = with_a_named_size();
+    assert_eq!(stages, ["$n", "$n", "$n"]);
+    let stream = &program.streams[0];
+    assert_eq!(stream.cardinality, Cardinality::from_str("$n").unwrap());
+    assert_eq!(stream.time_class, ComplexityClass::ON);
     assert_eq!(
         stream.exact_time,
-        ExactComplexity::from_str("O(2)").unwrap()
+        ExactComplexity::from_str("O(2n)").unwrap()
     );
     assert_eq!(stream.space_class, ComplexityClass::O1);
-    assert_eq!(stream.cardinality, Cardinality::Exact(1u32.into()));
+    assert_eq!(
+        stream.exact_space,
+        ExactComplexity::from_str("O(2)").unwrap()
+    );
     assert!(!stream.collects_input);
 }
 
 #[test]
-fn gcd_diverges_from_canonical_class() {
-    let canonical = ComplexityClass::OLogN;
+fn an_unnamed_size_leaves_the_class_unknown() {
     let result = analyze_example("gcd");
-    assert_ne!(result.streams[0].time_class, canonical);
+    assert_eq!(result.streams.len(), 1);
+    let stream = &result.streams[0];
+    assert_eq!(stream.time_class, ComplexityClass::Unknown);
+    assert_eq!(
+        stream.exact_time,
+        ExactComplexity::from_str("O(2?)").unwrap()
+    );
+    assert_eq!(stream.space_class, ComplexityClass::O1);
+    assert_eq!(
+        stream.exact_space,
+        ExactComplexity::from_str("O(2)").unwrap()
+    );
 }
