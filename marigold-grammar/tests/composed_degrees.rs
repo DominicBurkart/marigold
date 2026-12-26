@@ -74,3 +74,14 @@ fn a_constant_cap_stops_the_degree_from_composing() {
 fn permutations_of_a_composed_count_multiply_the_degrees() {
     assert_eq!(time(".combinations(2).permutations(2)"), OPolynomial(4));
 }
+
+#[test]
+fn a_cap_still_holds_for_later_stages() {
+    for tail in [".map(f)", ".filter(f).combinations(2)"] {
+        let stream = sized(&format!(
+            ".combinations(3).keep_first_n(5, cmp).combinations(2){tail}"
+        ));
+        assert_eq!(stream.time_class, OCombinatorial(3), "{tail}");
+        assert!(!stream.exact_time.to_string().contains("n^6"), "{tail}");
+    }
+}
