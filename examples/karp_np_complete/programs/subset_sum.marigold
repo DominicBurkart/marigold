@@ -1,0 +1,45 @@
+struct Subset {
+    members: u32,
+    size: u32,
+    total: i64,
+}
+
+fn numbers() -> [i64; 16] {
+    [-11, 72, 64, 19, -47, 84, 63, 22, 79, 76, -25, -40, 83, 16, -1, -43]
+}
+
+fn target() -> i64 {
+    300
+}
+
+fn weigh(numbers: &[i64], picks: &[i32]) -> Subset {
+    let none = Subset { members: 0, size: 0, total: 0 };
+    numbers
+        .iter()
+        .zip(picks)
+        .enumerate()
+        .filter(|(_, (_, pick))| **pick == 1)
+        .fold(none, |subset, (index, (number, _))| Subset {
+            members: subset.members | (1 << index),
+            size: subset.size + 1,
+            total: subset.total + number,
+        })
+}
+
+fn weigh_instance(picks: [i32; 16]) -> Subset {
+    weigh(&numbers(), &picks)
+}
+
+fn hits(subset: Subset, target: i64) -> bool {
+    subset.total == target
+}
+
+fn hits_target(subset: Subset) -> bool {
+    hits(subset, target())
+}
+
+fn fewer_members(a: &Subset, b: &Subset) -> std::cmp::Ordering {
+    (b.size, b.members).cmp(&(a.size, a.members))
+}
+
+range(0, 2).permutations_with_replacement(16).map(weigh_instance).filter(hits_target).keep_first_n(1, fewer_members).return

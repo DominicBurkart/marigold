@@ -1,0 +1,25 @@
+struct Vertex {
+    id: u32,
+    neighbours: u64,
+}
+
+fn adjacent(a: &Vertex, b: &Vertex) -> bool {
+    (a.neighbours >> b.id) & 1 == 1
+}
+
+fn is_clique(candidate: [Vertex; 4]) -> bool {
+    candidate
+        .iter()
+        .enumerate()
+        .all(|(i, a)| candidate[i + 1..].iter().all(|b| adjacent(a, b)))
+}
+
+fn ids(clique: [Vertex; 4]) -> [u32; 4] {
+    clique.map(|vertex| vertex.id)
+}
+
+fn lowest_ids(a: &[u32; 4], b: &[u32; 4]) -> std::cmp::Ordering {
+    b.cmp(a)
+}
+
+read_file("vertices.csv", csv, struct=Vertex).ok_or_panic().combinations(4).filter(is_clique).map(ids).keep_first_n(1, lowest_ids).return
