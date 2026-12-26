@@ -1,0 +1,25 @@
+struct Set {
+    id: u32,
+    members: u64,
+}
+
+fn disjoint(a: &Set, b: &Set) -> bool {
+    a.members & b.members == 0
+}
+
+fn is_packing(candidate: [Set; 4]) -> bool {
+    candidate
+        .iter()
+        .enumerate()
+        .all(|(i, a)| candidate[i + 1..].iter().all(|b| disjoint(a, b)))
+}
+
+fn ids(packing: [Set; 4]) -> [u32; 4] {
+    packing.map(|set| set.id)
+}
+
+fn lowest_ids(a: &[u32; 4], b: &[u32; 4]) -> std::cmp::Ordering {
+    b.cmp(a)
+}
+
+read_file("sets.csv", csv, struct=Set).ok_or_panic().combinations(4).filter(is_packing).map(ids).keep_first_n(1, lowest_ids).return
