@@ -7,7 +7,7 @@ proptest! {
 
     #[test]
     fn finds_the_optimum_of_any_ten_city_instance_in_any_row_order(
-        cities in prop::collection::vec((0..20i32, 0..20i32), 10),
+        cities in prop::collection::vec((0..100_000_000i32, 0..100_000_000i32), 10),
         order in Just((0..10usize).collect::<Vec<_>>()).prop_shuffle()
     ) {
         let directory = tempfile::tempdir().unwrap();

@@ -23,7 +23,8 @@ The cities are in `data/tsp/cities.csv`. The function that builds the empty
 table reads that file, because no stage can hand a stream to a fold's initial
 state. No proposed extension covers this
 ([#498](https://github.com/DominicBurkart/marigold/issues/498)). The number of
-cities, ten, is written in the program.
+cities, ten, is written in the program, and that function panics on any other
+number of rows.
 
 ## What Marigold lacks
 
@@ -41,7 +42,8 @@ cities, ten, is written in the program.
 ## Tests
 
 Enumeration of every tour, in Rust, is the oracle: on the shared cities and on
-random ten-city instances.
+random ten-city instances. A separate test gives the program nine, ten and
+eleven rows and expects an answer for ten only.
 
 ## Bench
 
