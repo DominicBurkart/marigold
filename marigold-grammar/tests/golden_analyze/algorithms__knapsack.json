@@ -20,10 +20,10 @@
   "nodes": [
     {
       "name": null,
-      "expr_index": 3,
+      "expr_index": 6,
       "range": {
-        "start": 643,
-        "end": 690
+        "start": 820,
+        "end": 882
       },
       "complexity": {
         "description": "input.fold(...).map(...).return",

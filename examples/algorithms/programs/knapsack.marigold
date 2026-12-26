@@ -1,29 +1,36 @@
-fn start() -> [i64; 51] {
-    [0; 51]
+struct Item {
+    weight: usize,
+    value: u32,
 }
 
-fn step(row: [i64; 51], item: i32) -> [i64; 51] {
-    let weights: [usize; 14] = [12, 7, 11, 8, 9, 6, 14, 5, 10, 13, 4, 15, 3, 2];
-    let values: [i64; 14] = [24, 13, 23, 15, 16, 11, 28, 8, 19, 26, 7, 30, 5, 40];
-    let w = weights[item as usize];
-    let v = values[item as usize];
-    let mut next = row;
-    let mut c: usize = 50;
-    while c >= w {
-        let candidate = row[c - w] + v;
-        if candidate > next[c] {
-            next[c] = candidate;
-        }
-        if c == 0 {
-            break;
-        }
-        c -= 1;
+fn item(index: usize) -> Item {
+    const ITEMS: &[(usize, u32)] =
+        &include!(concat!(env!("CARGO_MANIFEST_DIR"), "/data/knapsack/items.rs"));
+    let (weight, value) = ITEMS[index];
+    Item { weight, value }
+}
+
+fn capacity() -> usize {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/data/knapsack/capacity.rs"))
+}
+
+fn empty_row() -> Vec<u32> {
+    vec![0; capacity() + 1]
+}
+
+fn take_or_skip(row: Vec<u32>, cell: i32) -> Vec<u32> {
+    let mut row = row;
+    let width = capacity() + 1;
+    let item = item(cell as usize / width);
+    let room = capacity() - cell as usize % width;
+    if room >= item.weight {
+        row[room] = row[room].max(row[room - item.weight] + item.value);
     }
-    next
+    row
 }
 
-fn best(row: [i64; 51]) -> i64 {
-    row[50]
+fn best(row: Vec<u32>) -> u32 {
+    row[capacity()]
 }
 
-range(0, 14).fold(start, step).map(best).return
+range(0, 10020).fold(empty_row, take_or_skip).map(best).return

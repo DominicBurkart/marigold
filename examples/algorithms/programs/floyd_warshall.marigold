@@ -1,37 +1,41 @@
-fn start() -> [i64; 64] {
-    let edges: [[i64; 3]; 9] = [
-        [0, 1, 4], [1, 2, 3], [2, 3, 5], [3, 0, 2], [3, 4, 6],
-        [4, 5, 2], [5, 6, 3], [6, 7, 4], [7, 4, 1],
-    ];
-    let mut dist = [1000000; 64];
-    let mut v = 0;
-    while v < 8 {
-        dist[v * 8 + v] = 0;
-        v += 1;
-    }
-    let mut e = 0;
-    while e < 9 {
-        dist[edges[e][0] as usize * 8 + edges[e][1] as usize] = edges[e][2];
-        e += 1;
-    }
-    dist
+struct Vertex {
+    id: usize,
 }
 
-fn relax(dist: [i64; 64], k: i32) -> [i64; 64] {
-    let mut next = dist;
-    let mut i: usize = 0;
-    while i < 8 {
-        let mut j: usize = 0;
-        while j < 8 {
-            let through = dist[i * 8 + k as usize] + dist[k as usize * 8 + j];
-            if through < next[i * 8 + j] {
-                next[i * 8 + j] = through;
-            }
-            j += 1;
-        }
-        i += 1;
-    }
-    next
+struct Edge {
+    from: usize,
+    to: usize,
+    weight: u32,
 }
 
-range(0, 8).fold(start, relax).return
+fn edge_distances() -> Vec<Vec<u32>> {
+    const EDGES: &[(usize, usize, u32)] = &include!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/data/floyd_warshall/edges.rs"
+    ));
+    let edges = EDGES
+        .iter()
+        .map(|&(from, to, weight)| Edge { from, to, weight });
+    let order = edges.clone().map(|e| e.from.max(e.to) + 1).max().unwrap_or(0);
+    let mut distances = vec![vec![u32::MAX; order]; order];
+    for (vertex, row) in distances.iter_mut().enumerate() {
+        row[vertex] = 0;
+    }
+    for edge in edges {
+        let cell = &mut distances[edge.from][edge.to];
+        *cell = (*cell).min(edge.weight);
+    }
+    distances
+}
+
+fn relax(distances: Vec<Vec<u32>>, triple: [Vertex;3]) -> Vec<Vec<u32>> {
+    let mut distances = distances;
+    let [via, from, to] = triple;
+    let through = distances[from.id][via.id].saturating_add(distances[via.id][to.id]);
+    if through < distances[from.id][to.id] {
+        distances[from.id][to.id] = through;
+    }
+    distances
+}
+
+read_file("data/floyd_warshall/vertices.csv", csv, struct=Vertex).ok_or_panic().permutations_with_replacement(3).fold(edge_distances, relax).return
