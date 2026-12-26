@@ -117,8 +117,8 @@ fn brute_force_estimate_is_pinned_and_ranks_above_geometric() {
     let brute = analyze_file(BRUTE_FORCE_EXAMPLE);
     let geometric = analyze_file(GEOMETRIC_PROGRAM);
 
-    assert_eq!(brute.time_class, ComplexityClass::OCombinatorial(3));
-    assert_eq!(brute.exact_time.to_string(), "O(C(n,3) + n^3)");
+    assert_eq!(brute.time_class, ComplexityClass::OPolynomial(9));
+    assert_eq!(brute.exact_time.to_string(), "O(n^9 + n^3)");
     assert_eq!(brute.space_class, ComplexityClass::OPolynomial(3));
     assert_eq!(brute.exact_space.to_string(), "O(n^3 + n)");
     assert!(brute.collects_input);

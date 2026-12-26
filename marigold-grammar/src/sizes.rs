@@ -221,7 +221,9 @@ fn monotone_only(expression: &Symbolic) -> bool {
         | Symbolic::PermutationsWithReplacement { n, .. }
         | Symbolic::Combinations { n, .. } => monotone_only(n),
         Symbolic::Min(a, b) => monotone_only(a) && monotone_only(b),
-        Symbolic::Filtered(_) | Symbolic::Unknown | Symbolic::Sum(_) => false,
+        Symbolic::Filtered(_) | Symbolic::Unknown | Symbolic::Sum(_) | Symbolic::Product(_) => {
+            false
+        }
     }
 }
 
@@ -239,7 +241,9 @@ fn floor(expression: &Symbolic) -> Option<BigUint> {
                 sizes(a, bindings);
                 sizes(b, bindings);
             }
-            Symbolic::Sum(parts) => parts.iter().for_each(|part| sizes(part, bindings)),
+            Symbolic::Sum(parts) | Symbolic::Product(parts) => {
+                parts.iter().for_each(|part| sizes(part, bindings))
+            }
             Symbolic::Constant(_) | Symbolic::Unknown => {}
         }
     }
@@ -257,7 +261,7 @@ fn names_a_size(expression: &Symbolic) -> bool {
         | Symbolic::PermutationsWithReplacement { n, .. }
         | Symbolic::Combinations { n, .. } => names_a_size(n),
         Symbolic::Min(a, b) => names_a_size(a) || names_a_size(b),
-        Symbolic::Sum(parts) => parts.iter().any(names_a_size),
+        Symbolic::Sum(parts) | Symbolic::Product(parts) => parts.iter().any(names_a_size),
     }
 }
 
@@ -301,7 +305,7 @@ fn provably_at_most(lo: &Symbolic, hi: &Symbolic) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum InvalidResolution {
-    /// A bound contains `?`, a filtered term or a sum.
+    /// A bound contains `?`, a filtered term, a sum or a product.
     NonMonotoneBound,
     /// `lo <= hi` could not be shown under every binding.
     LowerAboveUpper,
@@ -385,7 +389,7 @@ impl Resolution {
     /// Builds a resolution from its bounds and reasons, sorting and deduplicating the reasons
     /// and folding constant bounds to numbers. It is rejected unless:
     ///
-    /// - neither bound contains `?`, a filtered term or a sum
+    /// - neither bound contains `?`, a filtered term, a sum or a product
     ///   ([`InvalidResolution::NonMonotoneBound`]);
     /// - `lo <= hi` is shown under every binding by one of these rules, applied recursively
     ///   ([`InvalidResolution::LowerAboveUpper`]): the bounds are equal as written; `lo` is a

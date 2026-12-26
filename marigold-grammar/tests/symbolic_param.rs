@@ -293,7 +293,12 @@ fn canonical_symbolic() -> BoxedStrategy<Symbolic> {
             prop_oneof![
                 atoms.clone(),
                 atoms.clone().prop_map(filtered),
-                prop::collection::vec(atoms, 2..4).prop_map(Symbolic::Sum),
+                prop::collection::vec(atoms.clone(), 2..4).prop_map(Symbolic::Sum),
+                prop::collection::vec(atoms.clone(), 2..4).prop_map(Symbolic::Product),
+                prop::collection::vec(atoms.clone(), 2..4)
+                    .prop_map(|parts| filtered(Symbolic::Product(parts))),
+                (prop::collection::vec(atoms, 2..4), 0u64..5)
+                    .prop_map(|(parts, k)| with_replacement(Symbolic::Product(parts), k)),
             ]
         })
         .boxed()
@@ -315,6 +320,9 @@ fn substitute(expression: &Symbolic, bindings: &SizeBindings) -> Symbolic {
         Symbolic::Min(a, b) => min(substitute(a, bindings), substitute(b, bindings)),
         Symbolic::Sum(parts) => {
             Symbolic::Sum(parts.iter().map(|p| substitute(p, bindings)).collect())
+        }
+        Symbolic::Product(parts) => {
+            Symbolic::Product(parts.iter().map(|p| substitute(p, bindings)).collect())
         }
         _ => panic!("a new Symbolic variant needs a rule in substitute"),
     }

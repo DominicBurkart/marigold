@@ -48,18 +48,27 @@ pub enum ComplexityClass {
 }
 
 impl ComplexityClass {
-    fn ordinal(&self) -> u64 {
+    fn growth_key(&self) -> (u8, u64, u8, u8, u64) {
+        const CONSTANT: u8 = 0;
+        const LOGARITHMIC: u8 = 1;
+        const FIXED_DEGREE: u8 = 2;
+        const FACTORIAL: u8 = 3;
+        const UNKNOWN: u8 = 4;
+        let of_degree = |degree: u64, variant: u8| {
+            let tier = if degree == 0 { CONSTANT } else { FIXED_DEGREE };
+            (tier, degree, 0, variant, 0)
+        };
         match self {
-            ComplexityClass::O1 => 0,
-            ComplexityClass::OLogN => 1,
-            ComplexityClass::ON => 2,
-            ComplexityClass::ONLogK(_) => 3,
-            ComplexityClass::ONLogN => 4,
-            ComplexityClass::OPolynomial(k) => 5 + *k,
-            ComplexityClass::OCombinatorial(k) => 1_000_000 + *k,
-            ComplexityClass::OPermutational(k) => 2_000_000 + *k,
-            ComplexityClass::OFactorial => 3_000_000,
-            ComplexityClass::Unknown => u64::MAX,
+            ComplexityClass::O1 => (CONSTANT, 0, 0, 0, 0),
+            ComplexityClass::OLogN => (LOGARITHMIC, 0, 0, 0, 0),
+            ComplexityClass::ON => (FIXED_DEGREE, 1, 0, 0, 0),
+            ComplexityClass::ONLogK(k) => (FIXED_DEGREE, 1, 1, 0, *k),
+            ComplexityClass::ONLogN => (FIXED_DEGREE, 1, 2, 0, 0),
+            ComplexityClass::OPolynomial(k) => of_degree(*k, 1),
+            ComplexityClass::OCombinatorial(k) => of_degree(*k, 2),
+            ComplexityClass::OPermutational(k) => of_degree(*k, 3),
+            ComplexityClass::OFactorial => (FACTORIAL, 0, 0, 0, 0),
+            ComplexityClass::Unknown => (UNKNOWN, 0, 0, 0, 0),
         }
     }
 
@@ -72,7 +81,34 @@ impl ComplexityClass {
     }
 }
 
-impl_ord_via_ordinal!(ComplexityClass);
+impl PartialOrd for ComplexityClass {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// Classes are ordered by how fast they grow with the input size `n`, so the greater of two
+/// classes is never the slower-growing one. `C(n,k)`, `n!/(n-k)!` and `n^k` all have degree
+/// `k`, so a class of higher degree is greater whichever of the three forms it takes. At equal
+/// degree the three grow at the same rate and order as `n^k < C(n,k) < n!/(n-k)!`. Two classes
+/// compare equal only when they are the same class.
+///
+/// ```
+/// use marigold_grammar::complexity::ComplexityClass;
+///
+/// assert!(ComplexityClass::OPolynomial(5) > ComplexityClass::OCombinatorial(2));
+/// assert!(ComplexityClass::OPolynomial(3) < ComplexityClass::OCombinatorial(3));
+/// assert!(ComplexityClass::OFactorial > ComplexityClass::OPolynomial(1000));
+/// assert_ne!(
+///     ComplexityClass::ONLogK(1).cmp(&ComplexityClass::ONLogK(2)),
+///     std::cmp::Ordering::Equal
+/// );
+/// ```
+impl Ord for ComplexityClass {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.growth_key().cmp(&other.growth_key())
+    }
+}
 
 impl fmt::Display for ComplexityClass {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -514,31 +550,51 @@ pub enum Symbolic {
     },
     Min(Box<Symbolic>, Box<Symbolic>),
     Sum(Vec<Symbolic>),
+    /// The product of its parts, printed and parsed as `$n * $m`. No stream function produces
+    /// one yet. [`Symbolic::product`] builds one in its simplest form.
+    ///
+    /// ```
+    /// use marigold_grammar::complexity::{SizeBindings, SizeName, Symbolic};
+    /// use num_bigint::BigUint;
+    ///
+    /// let pairs: Symbolic = "$n * $m".parse().unwrap();
+    /// assert!(matches!(&pairs, Symbolic::Product(parts) if parts.len() == 2));
+    /// let bindings = SizeBindings::from([
+    ///     (SizeName::new("n").unwrap(), BigUint::from(4u32)),
+    ///     (SizeName::new("m").unwrap(), BigUint::from(6u32)),
+    /// ]);
+    /// assert_eq!(pairs.evaluate(&bindings), Some(BigUint::from(24u32)));
+    /// assert_eq!(pairs.to_string(), "$n * $m");
+    /// ```
+    Product(Vec<Symbolic>),
 }
 
 impl Symbolic {
     /// The deepest tree that [`Symbolic::from_str`](FromStr::from_str) builds, counted in
     /// edges from the root to the farthest leaf: a number, `$n` or `?` is 0 deep, and each
-    /// `min`, `P`, `C`, `≤`, `^k` and sum adds one level above what it contains. A `^k` after a
-    /// closing parenthesis sits on top of everything inside it, so `P(P(1, 2)^2, 2)^2` is 4
-    /// deep. A linear scan of the string computes this depth before anything is parsed, and a
-    /// deeper string is an error, so every recursive operation on a parsed value (`Display`,
+    /// `min`, `P`, `C`, `≤`, `^k`, sum and product adds one level above what it contains. A
+    /// grouping parenthesis adds none: `($a + $b) * $c` is 2 deep. A `^k` after a closing
+    /// parenthesis sits on top of everything inside it, so `P(P(1, 2)^2, 2)^2` is 4 deep. A
+    /// linear scan of the string computes this depth before anything is parsed, and a deeper
+    /// string is an error, so every recursive operation on a parsed value (`Display`,
     /// evaluation, `Clone`, `Drop`) stays shallow.
     ///
-    /// The parser itself recurses once per parenthesis and once per `≤` prefix, and a
-    /// parenthesis costs about three times the stack of a `≤`. The scan also rejects a string
-    /// whose open parentheses, counted as 3 each, plus the `≤` prefixes on the current path
-    /// exceed this limit, so parentheses nest at most 20 levels and `≤` prefixes at most 60. In
-    /// a 2 MiB thread of a debug build, before this limit, the parser overflowed at 40 nested
-    /// parentheses, 126 nested `≤` and 32 nested `C(≤ .. )^2` pairs, and `Display` of a power
-    /// chain overflowed at about 2,000 carets, so every shape keeps about half of the stack: 20
-    /// nested `P(` were measured to need about 1.07 MiB (a 1,060 KiB thread aborts, 1,088 KiB
-    /// passes), 52% of a 2 MiB debug thread, and far less in a release build.
+    /// The parser itself recurses once per parenthesis and once per `≤` prefix. The scan also
+    /// rejects a string whose open parentheses (of `min`, `P`, `C` or grouping), counted as 3
+    /// each, plus the `≤` prefixes on the current path exceed this limit, so parentheses nest
+    /// at most 20 levels and `≤` prefixes at most 60. In a 2 MiB thread of a debug build,
+    /// without this limit, parsing a string and then printing, evaluating and cloning the value
+    /// overflowed at 104 nested `min(1, 1 + 2 * .. )^2`, 104 nested `≤(1 + 2 * .. )^2`, 281
+    /// nested `P(` and 643 nested `≤`, and `Display` of a power chain overflowed at about 1,600
+    /// carets. The accepted strings that need the most stack were measured at about 340 KiB
+    /// for 20 nested `(1 + 2 * .. )^2`, 305 KiB for 15 nested `≤(1 + 2 * .. )^2` and 220 KiB for
+    /// 20 nested `P(`, so every shape keeps more than three quarters of a 2 MiB debug thread,
+    /// and more in a release build.
     ///
     /// The analyzer prints at most 3 levels for every program in the repository's corpus. Its
     /// output does not parse back exactly when the printed tree is more than 60 levels deep or
-    /// a path costs more than 60 (3 per `min`, `P` or `C`, 1 per `≤`): for example `5` followed by
-    /// 61 `^2`, or 15 nested `P(` around 16 `≤`.
+    /// a path costs more than 60 (3 per `min`, `P`, `C` or printed grouping parenthesis, 1 per
+    /// `≤`): for example `5` followed by 61 `^2`, or 15 nested `P(` around 16 `≤`.
     ///
     /// ```
     /// use marigold_grammar::complexity::Symbolic;
@@ -555,8 +611,56 @@ impl Symbolic {
     /// let nested = |d: usize| format!("{}$n{}", "P(".repeat(d), ", 2)".repeat(d));
     /// assert!(nested(20).parse::<Symbolic>().is_ok());
     /// assert!(nested(21).parse::<Symbolic>().is_err());
+    ///
+    /// let multiplied = |d: usize| format!("{} * $n", powers(d));
+    /// assert!(multiplied(59).parse::<Symbolic>().is_ok());
+    /// assert!(multiplied(60).parse::<Symbolic>().is_err());
+    ///
+    /// let grouped = |d: usize| format!("{}{}{}", "(".repeat(d), powers(60), ")".repeat(d));
+    /// assert!(grouped(20).parse::<Symbolic>().is_ok());
+    /// assert!(grouped(21).parse::<Symbolic>().is_err());
     /// ```
     pub const MAX_NOTATION_DEPTH: usize = 60;
+
+    /// The product of `parts` in its simplest form: nested products are flattened into one,
+    /// parts equal to the constant 1 are dropped, a single remaining part is returned as it is,
+    /// and no remaining part gives the constant 1. Nothing else is simplified, so a constant 0
+    /// and a sum are kept as parts.
+    ///
+    /// ```
+    /// use marigold_grammar::complexity::{SizeName, Symbolic};
+    /// use num_bigint::BigUint;
+    ///
+    /// let size = |name: &str| Symbolic::Param(SizeName::new(name).unwrap());
+    /// let number = |v: u32| Symbolic::Constant(BigUint::from(v));
+    ///
+    /// let nested = Symbolic::Product(vec![size("m"), number(1), size("k")]);
+    /// let flat = Symbolic::product(vec![size("n"), nested]);
+    /// assert_eq!(flat, Symbolic::Product(vec![size("n"), size("m"), size("k")]));
+    /// assert_eq!(flat.to_string(), "$n * $m * $k");
+    ///
+    /// assert_eq!(Symbolic::product(vec![number(1), size("n")]), size("n"));
+    /// assert_eq!(Symbolic::product(vec![]), number(1));
+    /// assert_eq!(Symbolic::product(vec![number(0), size("n")]).to_string(), "0 * $n");
+    /// ```
+    pub fn product(parts: Vec<Symbolic>) -> Symbolic {
+        fn flatten(parts: Vec<Symbolic>, flat: &mut Vec<Symbolic>) {
+            for part in parts {
+                match part {
+                    Symbolic::Product(inner) => flatten(inner, flat),
+                    Symbolic::Constant(v) if v.is_one() => {}
+                    other => flat.push(other),
+                }
+            }
+        }
+        let mut flat = Vec::new();
+        flatten(parts, &mut flat);
+        match flat.len() {
+            0 => Symbolic::Constant(BigUint::one()),
+            1 => flat.remove(0),
+            _ => Symbolic::Product(flat),
+        }
+    }
 
     pub fn try_evaluate(&self) -> Option<BigUint> {
         self.evaluate(&SizeBindings::new())
@@ -565,9 +669,11 @@ impl Symbolic {
     /// The exact item count under `bindings`, or `None` when an unbound size or an unknown or
     /// filtered part makes it unknowable. A count is also `None` when its size estimate exceeds
     /// 2^20 bits: `bits(n) × k` for `n^k` and `P(n, k)`, and `bits(n) × min(k, n - k)` for
-    /// `C(n, k)`. The estimate bounds every intermediate value, so memory stays bounded for any
-    /// input, but it can exceed the true size by up to a factor of two (`3^524289` is about
-    /// 831,000 bits and is not computed). Time is not bounded: it grows with the number of
+    /// `C(n, k)`, and the sum of the parts' bit lengths for a product, after a part equal to 0
+    /// has made the product 0. The estimate bounds every intermediate value, so memory stays
+    /// bounded for any input. For a power, permutation or combination it can exceed the true size
+    /// by up to a factor of two (`3^524289` is about 831,000 bits and is not computed). For a
+    /// product it can exceed it by one bit per part, so a product of very many ones is refused. Time is not bounded: it grows with the number of
     /// multiplications, about `k` per term, so a string of many large terms can take seconds.
     /// `k` above `u32::MAX` never reaches the arithmetic, so it is never truncated.
     ///
@@ -624,6 +730,12 @@ impl Symbolic {
                 }
                 Some(total)
             }
+            Symbolic::Product(parts) => multiply(
+                parts
+                    .iter()
+                    .map(|part| part.evaluate(bindings))
+                    .collect::<Option<Vec<BigUint>>>()?,
+            ),
         }
     }
 
@@ -646,6 +758,7 @@ impl Symbolic {
                 }
                 max_class
             }
+            Symbolic::Product(parts) => product_time_class(parts),
         }
     }
 
@@ -658,7 +771,9 @@ impl Symbolic {
             | Symbolic::PermutationsWithReplacement { n, .. }
             | Symbolic::Combinations { n, .. } => n.contains_unknown(),
             Symbolic::Min(a, b) => a.contains_unknown() || b.contains_unknown(),
-            Symbolic::Sum(parts) => parts.iter().any(|p| p.contains_unknown()),
+            Symbolic::Sum(parts) | Symbolic::Product(parts) => {
+                parts.iter().any(|p| p.contains_unknown())
+            }
         }
     }
 
@@ -711,6 +826,12 @@ impl Symbolic {
                 }
                 Some(total)
             }
+            Symbolic::Product(parts) => multiply(
+                parts
+                    .iter()
+                    .map(|part| part.upper_bound_with(bindings))
+                    .collect::<Option<Vec<BigUint>>>()?,
+            ),
         }
     }
 
@@ -731,14 +852,30 @@ impl fmt::Display for Symbolic {
             Symbolic::Constant(v) => write!(f, "{v}"),
             Symbolic::Param(name) => write!(f, "${name}"),
             Symbolic::Unknown => write!(f, "?"),
-            Symbolic::Filtered(inner) => write!(f, "\u{2264}{inner}"),
+            Symbolic::Filtered(inner) => match **inner {
+                Symbolic::Product(_) => write!(f, "\u{2264}({inner})"),
+                _ => write!(f, "\u{2264}{inner}"),
+            },
             Symbolic::Permutations { n, k } => write!(f, "P({n}, {k})"),
-            Symbolic::PermutationsWithReplacement { n, k } => write!(f, "{n}^{k}"),
+            Symbolic::PermutationsWithReplacement { n, k } => match **n {
+                Symbolic::Product(_) => write!(f, "({n})^{k}"),
+                _ => write!(f, "{n}^{k}"),
+            },
             Symbolic::Combinations { n, k } => write!(f, "C({n}, {k})"),
             Symbolic::Min(a, b) => write!(f, "min({a}, {b})"),
             Symbolic::Sum(parts) => {
                 let strs: Vec<String> = parts.iter().map(|p| p.to_string()).collect();
                 write!(f, "{}", strs.join(" + "))
+            }
+            Symbolic::Product(parts) => {
+                let strs: Vec<String> = parts
+                    .iter()
+                    .map(|p| match p {
+                        Symbolic::Sum(_) | Symbolic::Product(_) => format!("({p})"),
+                        _ => p.to_string(),
+                    })
+                    .collect();
+                write!(f, "{}", strs.join(" * "))
             }
         }
     }
@@ -748,8 +885,11 @@ const PARENTHESIS_STACK_COST: usize = 3;
 
 #[derive(Default)]
 struct NotationFrame {
+    levels: usize,
     deepest_part: usize,
     parts: usize,
+    deepest_factor: usize,
+    factors: usize,
     deepest_argument: usize,
     filters: usize,
     base: usize,
@@ -761,12 +901,21 @@ impl NotationFrame {
         self.filters + self.base + self.powers
     }
 
-    fn end_term(&mut self) {
-        self.deepest_part = self.deepest_part.max(self.term());
-        self.parts += 1;
+    fn end_factor(&mut self) {
+        self.deepest_factor = self.deepest_factor.max(self.term());
+        self.factors += 1;
         self.filters = 0;
         self.base = 0;
         self.powers = 0;
+    }
+
+    fn end_term(&mut self) {
+        self.end_factor();
+        let product = self.deepest_factor + usize::from(self.factors > 1);
+        self.deepest_part = self.deepest_part.max(product);
+        self.parts += 1;
+        self.deepest_factor = 0;
+        self.factors = 0;
     }
 
     fn end_expression(&mut self) -> usize {
@@ -789,10 +938,17 @@ fn notation_depth_error(s: &str) -> Option<String> {
     let mut costs: Vec<(usize, usize)> = Vec::new();
     let mut cost = 0usize;
     let mut cost_at_term_start = 0usize;
+    let mut enclosing = 0usize;
+    let mut previous = ' ';
     for ch in s.chars() {
         match ch {
             '(' => {
-                frames.push(NotationFrame::default());
+                let levels = usize::from(matches!(previous, 'n' | 'P' | 'C'));
+                enclosing += levels;
+                frames.push(NotationFrame {
+                    levels,
+                    ..NotationFrame::default()
+                });
                 costs.push((cost, cost_at_term_start));
                 cost += PARENTHESIS_STACK_COST;
                 cost_at_term_start = cost;
@@ -801,7 +957,8 @@ fn notation_depth_error(s: &str) -> Option<String> {
                 if frames.len() > 1 {
                     if let Some(mut inner) = frames.pop() {
                         let argument = inner.end_expression();
-                        let depth = 1 + inner.deepest_argument.max(argument);
+                        let depth = inner.levels + inner.deepest_argument.max(argument);
+                        enclosing -= inner.levels;
                         if let Some(outer) = frames.last_mut() {
                             outer.base = depth;
                         }
@@ -825,6 +982,12 @@ fn notation_depth_error(s: &str) -> Option<String> {
                 }
                 cost = cost_at_term_start;
             }
+            '*' => {
+                if let Some(frame) = frames.last_mut() {
+                    frame.end_factor();
+                }
+                cost = cost_at_term_start;
+            }
             '^' => {
                 if let Some(frame) = frames.last_mut() {
                     frame.powers += 1;
@@ -838,7 +1001,7 @@ fn notation_depth_error(s: &str) -> Option<String> {
             }
             _ => {}
         }
-        let enclosing = frames.len() - 1;
+        previous = ch;
         let current = frames.last().map_or(0, NotationFrame::term);
         if cost > limit || enclosing + current > limit {
             return too_deep();
@@ -854,12 +1017,26 @@ fn notation_depth_error(s: &str) -> Option<String> {
 impl FromStr for Symbolic {
     type Err = String;
 
-    /// Parses the notation that `Display` prints. A linear scan runs first and rejects a string
-    /// whose tree would be more than [`Symbolic::MAX_NOTATION_DEPTH`] levels deep or whose
-    /// nesting would exhaust the parser's stack, so untrusted input cannot overflow the stack
-    /// while parsing or while using the parsed value. `Display` output deeper than the limit
-    /// does not round-trip: a printed tree more than 60 levels deep or with a path costing more
-    /// than 60 (3 per `min`, `P` or `C`, 1 per `≤`) is rejected.
+    /// Parses the notation that `Display` prints: `*` binds tighter than `+` and looser than
+    /// `^` and `≤`, and parentheses group, so `(x)` parses to what `x` parses to. A linear scan
+    /// runs first and rejects a string whose tree would be more than
+    /// [`Symbolic::MAX_NOTATION_DEPTH`] levels deep or whose nesting would exhaust the parser's
+    /// stack, so untrusted input cannot overflow the stack while parsing or while using the
+    /// parsed value. `Display` output deeper than the limit does not round-trip: a printed tree
+    /// more than 60 levels deep or with a path costing more than 60 (3 per `min`, `P`, `C` or
+    /// printed grouping parenthesis, 1 per `≤`) is rejected.
+    ///
+    /// ```
+    /// use marigold_grammar::complexity::Symbolic;
+    ///
+    /// let parsed: Symbolic = "\u{2264}$a * $b^2 + $c".parse().unwrap();
+    /// assert!(matches!(&parsed, Symbolic::Sum(parts) if matches!(parts[0], Symbolic::Product(_))));
+    /// assert_eq!(parsed.to_string(), "\u{2264}$a * $b^2 + $c");
+    ///
+    /// let grouped: Symbolic = "(($a + $b)) * ($c)".parse().unwrap();
+    /// assert_eq!(grouped.to_string(), "($a + $b) * $c");
+    /// assert_eq!("($a)".parse::<Symbolic>(), "$a".parse::<Symbolic>());
+    /// ```
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         if let Some(error) = notation_depth_error(s) {
             return Err(error);
@@ -876,123 +1053,98 @@ impl FromStr for Symbolic {
     }
 }
 
-fn parse_symbolic_pair(pair: pest::iterators::Pair<Rule>) -> Result<Symbolic, String> {
-    match pair.as_rule() {
-        Rule::symbolic => {
-            let inner = pair
-                .into_inner()
-                .find(|p| p.as_rule() == Rule::symbolic_expr)
-                .ok_or_else(|| "Missing symbolic_expr".to_string())?;
-            parse_symbolic_pair(inner)
-        }
-        Rule::symbolic_expr => {
-            let inner = pair
-                .into_inner()
-                .next()
-                .ok_or_else(|| "Empty symbolic_expr".to_string())?;
-            parse_symbolic_pair(inner)
-        }
-        Rule::symbolic_sum => {
-            let mut parts = pair
-                .into_inner()
-                .map(parse_symbolic_pair)
-                .collect::<Result<Vec<Symbolic>, String>>()?;
-            if parts.len() == 1 {
-                Ok(parts.remove(0))
-            } else {
-                Ok(Symbolic::Sum(parts))
-            }
-        }
-        Rule::symbolic_atom => {
-            let inner = pair
-                .into_inner()
-                .next()
-                .ok_or_else(|| "Empty symbolic_atom".to_string())?;
-            parse_symbolic_pair(inner)
-        }
-        Rule::symbolic_filtered => {
-            let inner = pair
-                .into_inner()
-                .next()
-                .ok_or_else(|| "Missing filtered inner".to_string())?;
-            Ok(Symbolic::Filtered(Box::new(parse_symbolic_pair(inner)?)))
-        }
-        Rule::symbolic_min => {
-            let mut inner = pair.into_inner();
-            let a = inner
-                .next()
-                .ok_or_else(|| "Missing min first arg".to_string())?;
-            let b = inner
-                .next()
-                .ok_or_else(|| "Missing min second arg".to_string())?;
-            Ok(Symbolic::Min(
-                Box::new(parse_symbolic_pair(a)?),
-                Box::new(parse_symbolic_pair(b)?),
-            ))
-        }
-        Rule::symbolic_perm => {
-            let mut inner = pair.into_inner();
-            let n_pair = inner.next().ok_or_else(|| "Missing P n arg".to_string())?;
-            let k_pair = inner.next().ok_or_else(|| "Missing P k arg".to_string())?;
-            let k: u64 = k_pair
-                .as_str()
-                .parse()
-                .map_err(|_| "Invalid P k value".to_string())?;
-            Ok(Symbolic::Permutations {
-                n: Box::new(parse_symbolic_pair(n_pair)?),
-                k,
-            })
-        }
-        Rule::symbolic_perm_rep => {
-            let mut inner = pair.into_inner();
-            let base = inner
-                .next()
-                .ok_or_else(|| "Missing perm_rep n".to_string())?;
-            let mut result = parse_symbolic_pair(base)?;
-            for k_pair in inner {
-                let k: u64 = k_pair
+fn parse_symbolic_number(pair: &pest::iterators::Pair<Rule>, what: &str) -> Result<u64, String> {
+    pair.as_str()
+        .parse()
+        .map_err(|_| format!("Invalid {what} k value"))
+}
+
+fn parse_symbolic_parts(
+    first: pest::iterators::Pair<Rule>,
+    rest: pest::iterators::Pairs<Rule>,
+) -> Result<Vec<Symbolic>, String> {
+    std::iter::once(first)
+        .chain(rest)
+        .map(parse_symbolic_pair)
+        .collect()
+}
+
+fn parse_symbolic_powers(
+    base: pest::iterators::Pair<Rule>,
+    powers: pest::iterators::Pairs<Rule>,
+) -> Result<Symbolic, String> {
+    let mut result = parse_symbolic_pair(base)?;
+    for power in powers {
+        result = Symbolic::PermutationsWithReplacement {
+            n: Box::new(result),
+            k: parse_symbolic_number(&power, "perm_rep")?,
+        };
+    }
+    Ok(result)
+}
+
+fn parse_symbolic_pair(mut pair: pest::iterators::Pair<Rule>) -> Result<Symbolic, String> {
+    loop {
+        let rule = pair.as_rule();
+        let mut inner = pair.clone().into_inner();
+        let Some(first) = inner.next() else {
+            return match rule {
+                Rule::symbolic_constant => pair
                     .as_str()
                     .parse()
-                    .map_err(|_| "Invalid perm_rep k value".to_string())?;
-                result = Symbolic::PermutationsWithReplacement {
-                    n: Box::new(result),
-                    k,
-                };
+                    .map(Symbolic::Constant)
+                    .map_err(|_| "Invalid constant".to_string()),
+                Rule::symbolic_param => SizeName::new(&pair.as_str()[1..])
+                    .map(Symbolic::Param)
+                    .map_err(|e| e.to_string()),
+                Rule::symbolic_unknown => Ok(Symbolic::Unknown),
+                _ => Err(format!("Unexpected rule: {rule:?}")),
+            };
+        };
+        match rule {
+            Rule::symbolic
+            | Rule::symbolic_expr
+            | Rule::symbolic_atom
+            | Rule::symbolic_rep_base
+            | Rule::symbolic_group => pair = first,
+            Rule::symbolic_sum | Rule::symbolic_product | Rule::symbolic_perm_rep
+                if inner.peek().is_none() =>
+            {
+                pair = first
             }
-            Ok(result)
+            Rule::symbolic_sum => return parse_symbolic_parts(first, inner).map(Symbolic::Sum),
+            Rule::symbolic_product => {
+                return parse_symbolic_parts(first, inner).map(Symbolic::Product)
+            }
+            Rule::symbolic_perm_rep => return parse_symbolic_powers(first, inner),
+            Rule::symbolic_filtered => {
+                return Ok(Symbolic::Filtered(Box::new(parse_symbolic_pair(first)?)))
+            }
+            Rule::symbolic_min => {
+                let second = inner
+                    .next()
+                    .ok_or_else(|| "Missing min second arg".to_string())?;
+                return Ok(Symbolic::Min(
+                    Box::new(parse_symbolic_pair(first)?),
+                    Box::new(parse_symbolic_pair(second)?),
+                ));
+            }
+            Rule::symbolic_perm | Rule::symbolic_comb => {
+                let permutations = rule == Rule::symbolic_perm;
+                let what = if permutations { "P" } else { "C" };
+                let k_pair = inner
+                    .next()
+                    .ok_or_else(|| format!("Missing {what} k arg"))?;
+                let k = parse_symbolic_number(&k_pair, what)?;
+                let n = Box::new(parse_symbolic_pair(first)?);
+                return Ok(if permutations {
+                    Symbolic::Permutations { n, k }
+                } else {
+                    Symbolic::Combinations { n, k }
+                });
+            }
+            _ => return Err(format!("Unexpected rule: {rule:?}")),
         }
-        Rule::symbolic_rep_base => {
-            let inner = pair
-                .into_inner()
-                .next()
-                .ok_or_else(|| "Empty perm_rep base".to_string())?;
-            parse_symbolic_pair(inner)
-        }
-        Rule::symbolic_comb => {
-            let mut inner = pair.into_inner();
-            let n_pair = inner.next().ok_or_else(|| "Missing C n arg".to_string())?;
-            let k_pair = inner.next().ok_or_else(|| "Missing C k arg".to_string())?;
-            let k: u64 = k_pair
-                .as_str()
-                .parse()
-                .map_err(|_| "Invalid C k value".to_string())?;
-            Ok(Symbolic::Combinations {
-                n: Box::new(parse_symbolic_pair(n_pair)?),
-                k,
-            })
-        }
-        Rule::symbolic_constant => {
-            let v: BigUint = pair
-                .as_str()
-                .parse()
-                .map_err(|_| "Invalid constant".to_string())?;
-            Ok(Symbolic::Constant(v))
-        }
-        Rule::symbolic_param => SizeName::new(&pair.as_str()[1..])
-            .map(Symbolic::Param)
-            .map_err(|e| e.to_string()),
-        Rule::symbolic_unknown => Ok(Symbolic::Unknown),
-        _ => Err(format!("Unexpected rule: {:?}", pair.as_rule())),
     }
 }
 
@@ -1026,7 +1178,7 @@ fn depends_on_bindings(expression: &Symbolic) -> bool {
         | Symbolic::PermutationsWithReplacement { n, .. }
         | Symbolic::Combinations { n, .. } => depends_on_bindings(n),
         Symbolic::Min(a, b) => depends_on_bindings(a) || depends_on_bindings(b),
-        Symbolic::Sum(parts) => parts.iter().any(depends_on_bindings),
+        Symbolic::Sum(parts) | Symbolic::Product(parts) => parts.iter().any(depends_on_bindings),
     }
 }
 
@@ -1240,6 +1392,19 @@ fn within_bit_limit(n: &BigUint, k: u64) -> bool {
         .is_some_and(|bits| bits <= EVALUATION_BIT_LIMIT)
 }
 
+fn multiply(values: Vec<BigUint>) -> Option<BigUint> {
+    if values.iter().any(Zero::is_zero) {
+        return Some(BigUint::zero());
+    }
+    let bits = values
+        .iter()
+        .try_fold(0u64, |bits, value| bits.checked_add(value.bits()))?;
+    if bits > EVALUATION_BIT_LIMIT {
+        return None;
+    }
+    Some(values.into_iter().product())
+}
+
 /// `n^k`, or `None` past the bit limit. Past the shortcut for `n <= 1`, `bits(n) >= 2`, so the
 /// limit leaves `k <= 2^19` and the conversion to `u32` is exact.
 fn power(n: &BigUint, k: u64) -> Option<BigUint> {
@@ -1394,7 +1559,7 @@ fn is_constant_count(expression: &Symbolic) -> bool {
         | Symbolic::PermutationsWithReplacement { n, .. }
         | Symbolic::Combinations { n, .. } => is_constant_count(n),
         Symbolic::Min(a, b) => is_constant_count(a) && is_constant_count(b),
-        Symbolic::Sum(parts) => parts.iter().all(is_constant_count),
+        Symbolic::Sum(parts) | Symbolic::Product(parts) => parts.iter().all(is_constant_count),
     }
 }
 
@@ -1407,7 +1572,83 @@ fn is_constant_upper_bound(expression: &Symbolic) -> bool {
         | Symbolic::PermutationsWithReplacement { n, .. }
         | Symbolic::Combinations { n, .. } => is_constant_upper_bound(n),
         Symbolic::Min(a, b) => is_constant_upper_bound(a) && is_constant_upper_bound(b),
-        Symbolic::Sum(parts) => parts.iter().all(is_constant_upper_bound),
+        Symbolic::Sum(parts) | Symbolic::Product(parts) => {
+            parts.iter().all(is_constant_upper_bound)
+        }
+    }
+}
+
+fn class_degree(class: &ComplexityClass) -> Option<u64> {
+    match class {
+        ComplexityClass::O1 => Some(0),
+        ComplexityClass::ON => Some(1),
+        ComplexityClass::OPolynomial(k)
+        | ComplexityClass::OCombinatorial(k)
+        | ComplexityClass::OPermutational(k) => Some(*k),
+        _ => None,
+    }
+}
+
+fn is_capped(count: &Symbolic) -> bool {
+    match count {
+        Symbolic::Min(_, cap) => is_constant_count(cap),
+        Symbolic::Filtered(inner) => is_capped(inner),
+        _ => false,
+    }
+}
+
+fn count_degree(count: &Symbolic) -> Option<u64> {
+    if is_constant_count(count) {
+        return Some(0);
+    }
+    match count {
+        Symbolic::Constant(_) => Some(0),
+        Symbolic::Param(_) => Some(1),
+        Symbolic::Unknown => None,
+        Symbolic::Filtered(inner) => count_degree(inner).map(|degree| degree.max(1)),
+        Symbolic::Permutations { n, k }
+        | Symbolic::PermutationsWithReplacement { n, k }
+        | Symbolic::Combinations { n, k } => {
+            if is_capped(n) {
+                Some(0)
+            } else {
+                count_degree(n).map(|degree| degree.saturating_mul(*k))
+            }
+        }
+        Symbolic::Min(a, _) => count_degree(a),
+        Symbolic::Sum(parts) => parts
+            .iter()
+            .try_fold(0u64, |largest, part| Some(largest.max(count_degree(part)?))),
+        Symbolic::Product(parts) => parts.iter().try_fold(0u64, |total, part| {
+            Some(total.saturating_add(count_degree(part)?))
+        }),
+    }
+}
+
+fn product_time_class(parts: &[Symbolic]) -> ComplexityClass {
+    let mut total = 0u64;
+    let mut growing = Vec::new();
+    for part in parts {
+        match count_degree(part) {
+            None => return ComplexityClass::Unknown,
+            Some(0) => {}
+            Some(degree) => {
+                total = total.saturating_add(degree);
+                growing.push((part, degree));
+            }
+        }
+    }
+    match growing.as_slice() {
+        [] => ComplexityClass::O1,
+        [(part, degree)] => {
+            let class = cardinality_to_time_class(part);
+            if class_degree(&class) == Some(*degree) {
+                class
+            } else {
+                ComplexityClass::OPolynomial(*degree)
+            }
+        }
+        _ => ComplexityClass::OPolynomial(total),
     }
 }
 
@@ -1416,10 +1657,25 @@ fn cardinality_to_time_class(cardinality: &Symbolic) -> ComplexityClass {
         return ComplexityClass::O1;
     }
     let base = cardinality.classify_as_time();
-    if base == ComplexityClass::O1 {
+    let base = if base == ComplexityClass::O1 {
         ComplexityClass::ON
     } else {
         base
+    };
+    match (count_degree(cardinality), class_degree(&base)) {
+        (Some(degree), Some(outermost)) if degree > outermost => {
+            ComplexityClass::OPolynomial(degree)
+        }
+        _ => base,
+    }
+}
+
+fn combinatorial_work_class(input: &Symbolic, k: u64, single: ComplexityClass) -> ComplexityClass {
+    match count_degree(input) {
+        Some(degree) if degree > 1 && k > 0 && !is_capped(input) => {
+            ComplexityClass::OPolynomial(degree.saturating_mul(k))
+        }
+        _ => single,
     }
 }
 
@@ -1428,9 +1684,15 @@ fn step_work_class(cardinality: &Symbolic, kind: &StreamFunctionKind) -> Complex
         return ComplexityClass::O1;
     }
     match kind {
-        StreamFunctionKind::Permutations(k) => ComplexityClass::OPermutational(*k),
-        StreamFunctionKind::PermutationsWithReplacement(k) => ComplexityClass::OPolynomial(*k),
-        StreamFunctionKind::Combinations(k) => ComplexityClass::OCombinatorial(*k),
+        StreamFunctionKind::Permutations(k) => {
+            combinatorial_work_class(cardinality, *k, ComplexityClass::OPermutational(*k))
+        }
+        StreamFunctionKind::PermutationsWithReplacement(k) => {
+            combinatorial_work_class(cardinality, *k, ComplexityClass::OPolynomial(*k))
+        }
+        StreamFunctionKind::Combinations(k) => {
+            combinatorial_work_class(cardinality, *k, ComplexityClass::OCombinatorial(*k))
+        }
         _ if is_constant_upper_bound(cardinality) => ComplexityClass::O1,
         _ => cardinality_to_time_class(cardinality),
     }
@@ -2905,6 +3167,7 @@ mod proptests {
                 Just(ComplexityClass::OLogN),
                 Just(ComplexityClass::ON),
                 Just(ComplexityClass::ONLogN),
+                (1..10u64).prop_map(ComplexityClass::ONLogK),
                 (2..10u64).prop_map(ComplexityClass::OPolynomial),
                 (1..10u64).prop_map(ComplexityClass::OPermutational),
                 (1..10u64).prop_map(ComplexityClass::OCombinatorial),
@@ -2961,6 +3224,18 @@ mod proptests {
         (1u64..1000).prop_map(|n| Symbolic::Constant(BigUint::from(n)))
     }
 
+    fn arb_symbolic_product_part() -> impl Strategy<Value = Symbolic> {
+        prop_oneof![
+            arb_symbolic_constant(),
+            Just(Symbolic::Unknown),
+            arb_symbolic_constant().prop_map(|s| Symbolic::Filtered(Box::new(s))),
+            (arb_symbolic_constant(), 1u64..4)
+                .prop_map(|(s, k)| Symbolic::PermutationsWithReplacement { n: Box::new(s), k }),
+            proptest::collection::vec(arb_symbolic_constant(), 2..4).prop_map(Symbolic::Sum),
+            proptest::collection::vec(arb_symbolic_constant(), 2..4).prop_map(Symbolic::Product),
+        ]
+    }
+
     fn arb_symbolic() -> impl Strategy<Value = Symbolic> {
         prop_oneof![
             arb_symbolic_constant(),
@@ -2975,6 +3250,18 @@ mod proptests {
             (arb_symbolic_constant(), arb_symbolic_constant())
                 .prop_map(|(a, b)| Symbolic::Min(Box::new(a), Box::new(b))),
             proptest::collection::vec(arb_symbolic_constant(), 2..4).prop_map(Symbolic::Sum),
+            proptest::collection::vec(arb_symbolic_product_part(), 2..4)
+                .prop_map(Symbolic::Product),
+            proptest::collection::vec(arb_symbolic_constant(), 2..4)
+                .prop_map(|parts| Symbolic::Filtered(Box::new(Symbolic::Product(parts)))),
+            (
+                proptest::collection::vec(arb_symbolic_constant(), 2..4),
+                1u64..4
+            )
+                .prop_map(|(parts, k)| Symbolic::PermutationsWithReplacement {
+                    n: Box::new(Symbolic::Product(parts)),
+                    k
+                }),
         ]
     }
 
@@ -3116,7 +3403,8 @@ pub(crate) mod cardinality_join {
                     .prop_map(|(n, k)| Symbolic::Combinations { n: Box::new(n), k }),
                 (inner.clone(), inner.clone())
                     .prop_map(|(a, b)| Symbolic::Min(Box::new(a), Box::new(b))),
-                prop::collection::vec(inner, 2..4).prop_map(Symbolic::Sum),
+                prop::collection::vec(inner.clone(), 2..4).prop_map(Symbolic::Sum),
+                prop::collection::vec(inner, 0..4).prop_map(Symbolic::Product),
             ]
         })
         .boxed()
@@ -3426,7 +3714,8 @@ pub(crate) mod cardinality_join {
                     .prop_map(|(n, k)| Symbolic::Permutations { n: Box::new(n), k }),
                 (inner.clone(), inner.clone())
                     .prop_map(|(a, b)| Symbolic::Min(Box::new(a), Box::new(b))),
-                prop::collection::vec(inner, 2..4).prop_map(Symbolic::Sum),
+                prop::collection::vec(inner.clone(), 2..4).prop_map(Symbolic::Sum),
+                prop::collection::vec(inner, 0..4).prop_map(Symbolic::Product),
             ]
         })
         .prop_filter("contains ?", |s| {
@@ -3494,5 +3783,354 @@ pub(crate) mod cardinality_join {
             assert_eq!(fold_program_cardinality(order), first);
         }
         assert_eq!(first.to_string(), "1 + \u{2264}$n");
+    }
+}
+
+#[cfg(test)]
+mod product {
+    use super::*;
+
+    fn count(text: &str) -> Symbolic {
+        Symbolic::from_str(text).unwrap_or_else(|e| panic!("{text}: {e}"))
+    }
+
+    #[test]
+    fn the_class_of_a_product_adds_the_degrees_of_its_parts() {
+        for (text, class) in [
+            ("$n * $m", ComplexityClass::OPolynomial(2)),
+            ("$n * 5", ComplexityClass::ON),
+            ("C($n, 2) * $m", ComplexityClass::OPolynomial(3)),
+            ("$n^2 * P($m, 3)", ComplexityClass::OPolynomial(5)),
+            ("? * $n", ComplexityClass::Unknown),
+            ("3 * 5", ComplexityClass::O1),
+        ] {
+            assert_eq!(cardinality_to_time_class(&count(text)), class, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_product_with_one_growing_part_keeps_the_class_of_that_part() {
+        for (text, class) in [
+            ("5 * $n", ComplexityClass::ON),
+            ("5 * \u{2264}$n * 2", ComplexityClass::ON),
+            ("C($n, 2) * 5", ComplexityClass::OCombinatorial(2)),
+            ("3 * P($n, 4)", ComplexityClass::OPermutational(4)),
+            ("$n^3 * C(9, 2)", ComplexityClass::OPolynomial(3)),
+            ("($n * 5) * 7", ComplexityClass::ON),
+            ("(C($n, 2) * 5) * 7", ComplexityClass::OCombinatorial(2)),
+            ("$n^0 * $m", ComplexityClass::ON),
+        ] {
+            assert_eq!(cardinality_to_time_class(&count(text)), class, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_class_of_a_product_is_never_below_a_part_that_grows() {
+        for (text, class) in [
+            ("$n * $n", ComplexityClass::OPolynomial(2)),
+            ("$n * $m * $k", ComplexityClass::OPolynomial(3)),
+            ("($n * $m) * $k", ComplexityClass::OPolynomial(3)),
+            ("($n * $m) * 5", ComplexityClass::OPolynomial(2)),
+            ("($n + P($n, 2)) * $m", ComplexityClass::OPolynomial(3)),
+            ("\u{2264}$n * \u{2264}$m", ComplexityClass::OPolynomial(2)),
+            ("\u{2264}5 * \u{2264}7", ComplexityClass::OPolynomial(2)),
+            ("min($n, 5) * $m", ComplexityClass::OPolynomial(2)),
+            ("C($n, 2) * C($m, 2)", ComplexityClass::OPolynomial(4)),
+            ("($n * $m)^2 * $k", ComplexityClass::OPolynomial(5)),
+            ("C(C($n, 3), 2) * $m", ComplexityClass::OPolynomial(7)),
+            ("C(C($n, 3), 2) * 5", ComplexityClass::OPolynomial(6)),
+            ("P($n^2, 3) * $m", ComplexityClass::OPolynomial(7)),
+            ("(C(C($n, 3), 2) + $n) * 5", ComplexityClass::OPolynomial(6)),
+            ("min(C($n, 2)^2, $m) * $k", ComplexityClass::OPolynomial(5)),
+            ("min(5, ?) * $n", ComplexityClass::ON),
+            ("min(?, 5) * $n", ComplexityClass::Unknown),
+            ("($n + ?) * $m", ComplexityClass::Unknown),
+            ("\u{2264}C($n, 2) * $m", ComplexityClass::OPolynomial(3)),
+            ("$n * ?", ComplexityClass::Unknown),
+            ("0 * ?", ComplexityClass::Unknown),
+            ("5 * (? * 3)", ComplexityClass::Unknown),
+            ("$n * P(?, 2)", ComplexityClass::Unknown),
+        ] {
+            assert_eq!(cardinality_to_time_class(&count(text)), class, "{text}");
+        }
+        assert_eq!(
+            cardinality_to_time_class(&count("$n * $m + $k")),
+            ComplexityClass::OPolynomial(2)
+        );
+        assert_eq!(
+            cardinality_to_time_class(&count("$n^18446744073709551615 * $m * $k")),
+            ComplexityClass::OPolynomial(u64::MAX)
+        );
+    }
+
+    #[test]
+    fn a_product_with_one_part_or_none_has_the_class_of_what_it_holds() {
+        assert_eq!(
+            cardinality_to_time_class(&Symbolic::Product(vec![])),
+            ComplexityClass::O1
+        );
+        assert_eq!(
+            Symbolic::Product(vec![]).classify_as_time(),
+            ComplexityClass::O1
+        );
+        assert_eq!(
+            cardinality_to_time_class(&Symbolic::Product(vec![count("$n")])),
+            ComplexityClass::ON
+        );
+        assert_eq!(
+            Symbolic::Product(vec![count("$n")]).classify_as_time(),
+            ComplexityClass::ON
+        );
+        assert_eq!(
+            Symbolic::Product(vec![count("$n^0"), count("5")]).classify_as_time(),
+            ComplexityClass::O1
+        );
+        assert_eq!(
+            cardinality_to_time_class(&Symbolic::Product(vec![count("C($n, 3)")])),
+            ComplexityClass::OCombinatorial(3)
+        );
+    }
+
+    #[test]
+    fn a_count_without_a_product_takes_at_least_the_class_of_its_degree() {
+        for (text, class) in [
+            ("C(C($n, 3), 2)", ComplexityClass::OPolynomial(6)),
+            ("P($n^2, 3)", ComplexityClass::OPolynomial(6)),
+            ("$n + C($n, 2)", ComplexityClass::OCombinatorial(2)),
+            ("min($n, 5)", ComplexityClass::ON),
+            ("\u{2264}5", ComplexityClass::ON),
+        ] {
+            assert_eq!(cardinality_to_time_class(&count(text)), class, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_degree_of_a_count_multiplies_through_nested_constructors() {
+        for (text, degree) in [
+            ("5", Some(0)),
+            ("C(5, 2)", Some(0)),
+            ("$n", Some(1)),
+            ("\u{2264}$n", Some(1)),
+            ("\u{2264}5", Some(1)),
+            ("\u{2264}C($n, 2)", Some(2)),
+            ("C(C($n, 3), 2)", Some(6)),
+            ("C(min(C($n, 3), 5), 2)", Some(0)),
+            ("C(\u{2264}min(C($n, 3), 5), 2)", Some(0)),
+            ("P($n, 2)^3", Some(6)),
+            ("$n^0", Some(0)),
+            ("min($n^2, $m)", Some(2)),
+            ("$n + $m^3 + 2", Some(3)),
+            ("$n * $m^3 * 2", Some(4)),
+            ("$n^18446744073709551615^2", Some(u64::MAX)),
+            ("?", None),
+            ("C(?, 2)", None),
+            ("min(?, 2)", None),
+            ("$n + ?", None),
+            ("$n * ?", None),
+            ("\u{2264}?", None),
+        ] {
+            assert_eq!(count_degree(&count(text)), degree, "{text}");
+        }
+    }
+
+    #[test]
+    fn only_polynomial_classes_have_a_degree() {
+        assert_eq!(class_degree(&ComplexityClass::O1), Some(0));
+        assert_eq!(class_degree(&ComplexityClass::ON), Some(1));
+        assert_eq!(class_degree(&ComplexityClass::OPolynomial(4)), Some(4));
+        assert_eq!(class_degree(&ComplexityClass::OCombinatorial(5)), Some(5));
+        assert_eq!(class_degree(&ComplexityClass::OPermutational(6)), Some(6));
+        for class in [
+            ComplexityClass::OLogN,
+            ComplexityClass::ONLogK(2),
+            ComplexityClass::ONLogN,
+            ComplexityClass::OFactorial,
+            ComplexityClass::Unknown,
+        ] {
+            assert_eq!(class_degree(&class), None, "{class}");
+        }
+    }
+
+    #[test]
+    fn a_product_is_constant_only_when_every_part_is() {
+        for (text, constant_count, constant_bound, depends) in [
+            ("3 * 5", true, true, false),
+            ("3 * C(5, 2)", true, true, false),
+            ("3 * \u{2264}5", false, true, false),
+            ("3 * $n", false, false, true),
+            ("\u{2264}5 * $n", false, false, true),
+            ("3 * ?", false, false, true),
+            ("3 * (5 * $n)", false, false, true),
+            ("3 * (5 * \u{2264}7)", false, true, false),
+        ] {
+            let tree = count(text);
+            assert_eq!(is_constant_count(&tree), constant_count, "{text}");
+            assert_eq!(is_constant_upper_bound(&tree), constant_bound, "{text}");
+            assert_eq!(depends_on_bindings(&tree), depends, "{text}");
+        }
+        let empty = Symbolic::Product(vec![]);
+        assert!(is_constant_count(&empty));
+        assert!(is_constant_upper_bound(&empty));
+        assert!(!depends_on_bindings(&empty));
+    }
+
+    #[test]
+    fn the_work_of_a_step_over_a_product_follows_its_class() {
+        let map = StreamFunctionKind::Map;
+        assert_eq!(
+            step_work_class(&count("$n * $m"), &map),
+            ComplexityClass::OPolynomial(2)
+        );
+        assert_eq!(step_work_class(&count("3 * 5"), &map), ComplexityClass::O1);
+        assert_eq!(
+            step_work_class(&count("3 * \u{2264}5"), &map),
+            ComplexityClass::O1
+        );
+        assert_eq!(
+            step_work_class(&count("? * $n"), &map),
+            ComplexityClass::Unknown
+        );
+        assert_eq!(
+            step_space_class(&count("$n * $m"), &StreamFunctionKind::Combinations(2)),
+            ComplexityClass::OPolynomial(2)
+        );
+    }
+
+    #[test]
+    fn a_product_is_one_term_of_a_cardinality() {
+        let pairs: Cardinality = "$n * $m".parse().unwrap();
+        let linear: Cardinality = "$n".parse().unwrap();
+        let joined = pairs.clone().max(linear.clone());
+        assert_eq!(joined, linear.clone().max(pairs.clone()));
+        assert_eq!(joined.to_string(), "$n + $n * $m");
+        assert_eq!(pairs.clone().max(pairs.clone()), pairs);
+        let (open, closed) = pairs.clone().summands();
+        assert_eq!(open, vec![count("$n * $m")]);
+        assert_eq!(closed, None);
+
+        let fixed: Cardinality = "\u{2264}3 * 5".parse().unwrap();
+        let (open, closed) = fixed.clone().summands();
+        assert!(open.is_empty());
+        assert_eq!(closed, Some(count("\u{2264}3 * 5")));
+        assert_eq!(
+            fixed.clone().max(linear.clone()).to_string(),
+            "$n + \u{2264}3 * 5"
+        );
+        assert_eq!(
+            fixed.clone().max(Cardinality::Exact(BigUint::from(20u32))),
+            fixed
+        );
+        assert_eq!(
+            fold_program_cardinality([pairs.clone(), fixed, linear]).to_string(),
+            "$n + $n * $m + \u{2264}3 * 5"
+        );
+        let summed: Cardinality = "($n + 1) * $m".parse().unwrap();
+        assert_eq!(summed.summands().0, vec![count("($n + 1) * $m")]);
+    }
+
+    #[test]
+    fn a_constant_product_classifies_as_an_exact_cardinality() {
+        assert_eq!(
+            count("3 * 5").classify_as_cardinality(),
+            Cardinality::Exact(BigUint::from(15u32))
+        );
+        assert_eq!(
+            count("3 * $n").classify_as_cardinality(),
+            Cardinality::Bounded(count("3 * $n"))
+        );
+        assert_eq!(
+            count("3 * ?").classify_as_cardinality(),
+            Cardinality::Unknown
+        );
+        assert_eq!(
+            "3 * 5".parse::<Cardinality>().unwrap(),
+            Cardinality::Bounded(count("3 * 5"))
+        );
+    }
+
+    #[test]
+    fn a_cardinality_with_a_product_round_trips_through_json() {
+        let pairs: Cardinality = "($a + $b) * \u{2264}($c * $d)^2".parse().unwrap();
+        let json = serde_json::to_string(&pairs).unwrap();
+        assert_eq!(json, "\"($a + $b) * \u{2264}($c * $d)^2\"");
+        assert_eq!(serde_json::from_str::<Cardinality>(&json).unwrap(), pairs);
+    }
+
+    #[test]
+    fn the_scan_counts_a_product_as_one_level_and_a_grouping_parenthesis_as_none() {
+        let limit = Symbolic::MAX_NOTATION_DEPTH;
+        let powers = |count: usize| format!("1{}", "^2".repeat(count));
+        for (text, accepted) in [
+            (format!("{} * 2", powers(limit - 1)), true),
+            (format!("{} * 2", powers(limit)), false),
+            (format!("2 * {}", powers(limit - 1)), true),
+            (format!("2 * {}", powers(limit)), false),
+            (format!("{} * 2 + 3", powers(limit - 2)), true),
+            (format!("{} * 2 + 3", powers(limit - 1)), false),
+            (format!("3 + {} * 2", powers(limit - 2)), true),
+            (format!("3 + 2 * {}", powers(limit - 1)), false),
+            (format!("({})", powers(limit)), true),
+            (format!("(({}))", powers(limit)), true),
+            (format!("({}^2)", powers(limit)), false),
+            (format!("({}){}", powers(30), "^2".repeat(limit - 30)), true),
+            (
+                format!("({}){}", powers(30), "^2".repeat(limit - 29)),
+                false,
+            ),
+            (
+                format!("({} * 2){}", powers(29), "^2".repeat(limit - 30)),
+                true,
+            ),
+            (
+                format!("({} * 2){}", powers(30), "^2".repeat(limit - 30)),
+                false,
+            ),
+            (format!("min(({}), 1)", powers(limit - 1)), true),
+            (format!("min(({}), 1)", powers(limit)), false),
+            (format!("(min({}, 1))", powers(limit - 1)), true),
+            (format!("(min({}, 1))", powers(limit)), false),
+            (format!("({} + 1) * 2", powers(limit - 2)), true),
+            (format!("({} + 1) * 2", powers(limit - 1)), false),
+            (format!("({} * 1) * 2", powers(limit - 2)), true),
+            (format!("({} * 1) * 2", powers(limit - 1)), false),
+            (format!("\u{2264}({} * 2)", powers(limit - 2)), true),
+            (format!("\u{2264}({} * 2)", powers(limit - 1)), false),
+            (
+                format!(
+                    "{}1 * {}2",
+                    "\u{2264}".repeat(limit - 1),
+                    "\u{2264}".repeat(limit - 1)
+                ),
+                true,
+            ),
+            (
+                format!(
+                    "{}1 * {}2",
+                    "\u{2264}".repeat(limit - 1),
+                    "\u{2264}".repeat(limit)
+                ),
+                false,
+            ),
+        ] {
+            assert_eq!(notation_depth_error(&text).is_none(), accepted, "{text}");
+            assert_eq!(Symbolic::from_str(&text).is_ok(), accepted, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_scan_charges_a_grouping_parenthesis_like_any_other() {
+        let limit = Symbolic::MAX_NOTATION_DEPTH;
+        let most = limit / PARENTHESIS_STACK_COST;
+        let grouped = |count: usize| format!("{}$n{}", "(".repeat(count), ")".repeat(count));
+        assert_eq!(Symbolic::from_str(&grouped(most)), Ok(count("$n")));
+        assert!(notation_depth_error(&grouped(most + 1)).is_some());
+        let mixed = |count: usize| format!("{}$n{}", "(P(".repeat(count), ", 2))".repeat(count));
+        assert!(Symbolic::from_str(&mixed(most / 2)).is_ok());
+        assert!(notation_depth_error(&mixed(most / 2 + 1)).is_some());
+        let filtered =
+            |count: usize| format!("{}$n{}", "\u{2264}(".repeat(count), " * 2)".repeat(count));
+        let pairs = limit / (PARENTHESIS_STACK_COST + 1);
+        assert!(Symbolic::from_str(&filtered(pairs)).is_ok());
+        assert!(notation_depth_error(&filtered(pairs + 1)).is_some());
     }
 }
