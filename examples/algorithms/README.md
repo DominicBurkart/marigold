@@ -70,9 +70,10 @@ rustfmt --check --edition 2021 examples/algorithms/src/*.rs \
 
 ## Changing a program
 
-Edit that program's files. Nothing else in the crate names the program. If
-the analyzer output changes, re-bless its golden file as in step 6 below
-and review the diff.
+Edit that program's files. Elsewhere, the tests in `src/tsp.rs` run the three
+metaheuristic TSP programs by name, and the grammar's `analyze_default_golden`
+test names `gcd` and `tsp_brute_force`. If the analyzer output changes,
+re-bless its golden file as in step 6 below and review the diff.
 
 Keep the criterion ID in `benches/programs/<name>.rs` unless the change is
 meant to drop the stored baseline: `.github/workflows/bench.yaml` compares

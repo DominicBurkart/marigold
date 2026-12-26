@@ -61,6 +61,8 @@ jobs:
       working-directory: examples/color-palette-picker
     - run: cargo bench --bench algorithms_bench --features tokio,io -- --save-baseline main
       working-directory: examples/algorithms
+    - run: cargo bench --bench karp_np_complete_bench --features tokio,io -- --save-baseline main
+      working-directory: examples/karp_np_complete
 
     - name: Custom benches — compile and run
       run: cargo bench --bench cpu_utilization --features tokio
@@ -162,6 +164,10 @@ jobs:
       shell: bash -eo pipefail {0}
       run: cargo bench --bench algorithms_bench --features tokio,io -- --baseline-lenient main 2>&1 | tee /tmp/bench_algorithms_bench.txt
       working-directory: examples/algorithms
+    - if: steps.restore-baseline.outputs.found == 'true'
+      shell: bash -eo pipefail {0}
+      run: cargo bench --bench karp_np_complete_bench --features tokio,io -- --baseline-lenient main 2>&1 | tee /tmp/bench_karp_np_complete_bench.txt
+      working-directory: examples/karp_np_complete
 
     - name: Criterion benches — no baseline available
       if: steps.restore-baseline.outputs.found == 'false'
@@ -179,6 +185,9 @@ jobs:
     - if: steps.restore-baseline.outputs.found == 'false'
       run: cargo bench --bench algorithms_bench --features tokio,io
       working-directory: examples/algorithms
+    - if: steps.restore-baseline.outputs.found == 'false'
+      run: cargo bench --bench karp_np_complete_bench --features tokio,io
+      working-directory: examples/karp_np_complete
 
     - name: Custom benches — compile and run
       run: cargo bench --bench cpu_utilization --features tokio
@@ -256,6 +265,8 @@ jobs:
       working-directory: examples/color-palette-picker
     - run: cargo bench --bench algorithms_bench --features tokio,io
       working-directory: examples/algorithms
+    - run: cargo bench --bench karp_np_complete_bench --features tokio,io
+      working-directory: examples/karp_np_complete
 
     - name: Custom benches — compile and run
       run: cargo bench --bench cpu_utilization --features tokio
