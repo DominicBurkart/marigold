@@ -136,8 +136,8 @@ Extension numbers are from the design issue
   masks, so `is_packing` sees everything it judges. The price is a universe
   of at most 64 elements.
 - k is a literal, in `combinations(4)` and in `[Set; 4]`. Karp's form takes
-  the packing size from the instance. #499 gives that form as E1 `subsets()`
-  with the bound read through `all_of`, an E4 relation stage.
+  the packing size from the instance. #499 gives that form as E1 `subsets()`,
+  E4 `fold_each` over the sets to read a candidate back, and E7.
 - `read_file` takes a literal path, so a program cannot be pointed at another
   instance. `build.rs` resolves the path against a directory argument to make
   `run_in` possible.

@@ -144,7 +144,8 @@ Extension numbers are from the design issue
   so `is_matching` sees everything it judges.
 - The size of T is a literal, in `combinations(4)` and in `[Triple; 4]`. In
   Karp's form it comes from the instance. #499 gives that form as E1
-  `subsets()` with the bound read through `all_of`, an E4 relation stage.
+  `subsets()`, E4 `fold_each` over the triples to read a candidate back, and
+  E7.
 - Nothing in the program ties a coordinate to T. A stream of the elements of
   T, checked with `all_of`, would replace the range test on the file.
 - `read_file` takes a literal path, so a program cannot be pointed at another

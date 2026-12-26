@@ -160,9 +160,9 @@ Extension numbers are from the design issue
   the rest of the family. The `universe` column, repeated on every row,
   stands in for
   `combinations(4).fold_each(sets, ...)`, which would give each candidate
-  the union of all sets. The table in #499 lists set covering as needing no
-  extension; that holds only when the universe is supplied with the
-  instance, as this column does.
+  the union of all sets. The table in #499 gives set covering as
+  `all_of(universe, covered)`, which also needs E4; this column supplies the
+  universe with the instance instead.
 - Folding the sets per candidate would cost n each time for a value that is
   the same for every candidate. E4 allows a relation that ends in `fold`,
   which has one row, so the union could be folded once, at a cost of n, and
@@ -171,8 +171,8 @@ Extension numbers are from the design issue
   lowest_ids)` stands in for `take(1)`, and reads all C(n, 4) candidates
   where `take(1)` would stop at the first.
 - k is a literal, in `combinations(4)` and in `[Set; 4]`. Karp's form takes
-  the cover size from the instance. #499 gives that form as E1 `subsets()`
-  with the bound read through `all_of`, an E4 relation stage.
+  the cover size from the instance. #499 gives that form as E1 `subsets()`,
+  E4 `fold_each` over the sets to read a candidate back, and E7.
 - `read_file` takes a literal path, so a program cannot be pointed at another
   instance. `build.rs` resolves the path against a directory argument to make
   `run_in` possible.
