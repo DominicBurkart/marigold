@@ -256,6 +256,31 @@ fn the_largest_input_the_limits_allow_loses_no_base() {
 }
 
 #[test]
+fn a_repeated_row_pushes_out_the_first_base_of_the_last_sequence() {
+    let sequences = vec![vec![b'A'; LONGEST_SEQUENCE]; MOST_SEQUENCES];
+    let mut repeated = rows(&sequences);
+    repeated.push("1,0,A\n".to_string());
+    let emitted = run_on(&csv_of(&repeated));
+    assert_eq!(emitted.len(), MOST_SEQUENCES * LONGEST_SEQUENCE);
+    let first_of_first = emitted
+        .iter()
+        .filter(|base| base.sequence == 1 && base.position == 0)
+        .count();
+    assert_eq!(first_of_first, 2);
+    assert!(!emitted
+        .iter()
+        .any(|base| base.sequence == 3 && base.position == 0));
+}
+
+#[test]
+fn a_wrong_position_gives_a_wrong_order_without_an_error() {
+    let emitted = run_on("sequence,position,code\n1,0,A\n1,2,C\n1,1,G\n");
+    let codes: String = emitted.iter().map(|base| base.code).collect();
+    assert_eq!(codes, "GCT");
+    assert_ne!(codes.as_bytes(), by_reversing_in_place(b"ACG"));
+}
+
+#[test]
 #[should_panic(expected = "position 10000 is beyond the 10000 bases a sequence may have")]
 fn a_position_beyond_the_limit_panics() {
     complemented([base(1, 10_000, 'A')]);

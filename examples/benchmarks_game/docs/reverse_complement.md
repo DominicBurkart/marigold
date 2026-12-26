@@ -148,6 +148,12 @@ first sequence is the fixed sequence of 287 bases, repeated: see
   and `a_row_with_a_letter_outside_the_table_panics` cover input outside
   the limits. `limits_are_the_documented_ones` holds the limits to the
   test file's own copies.
+- `a_repeated_row_pushes_out_the_first_base_of_the_last_sequence` and
+  `a_wrong_position_gives_a_wrong_order_without_an_error` pin the two
+  faults the program does not catch: with one row repeated in the largest
+  input, 30,000 items leave and the base at position 0 of sequence 3 is
+  not among them; with wrong positions, the bases leave in the order the
+  column gives. Both were added after the mutants below were run.
 - `sort_that_reverses_is_reported_as_linear_time_gap_issue_500` pins the
   counts and the time class, and
   `held_rows_are_charged_to_the_stage_that_only_reshapes_them_gap_issue_504`
