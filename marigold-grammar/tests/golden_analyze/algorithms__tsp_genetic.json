@@ -2,36 +2,36 @@
   "analyze": {
     "streams": [
       {
-        "description": "input.fold(...).map(...).return",
+        "description": "input.map(...).filter(...).fold(...).map(...).return",
         "cardinality": "1",
         "time_class": "O(1)",
-        "exact_time": "O(2)",
+        "exact_time": "O(4)",
         "space_class": "O(1)",
-        "exact_space": "O(2)",
+        "exact_space": "O(4)",
         "collects_input": false
       }
     ],
     "program_time": "O(1)",
-    "program_exact_time": "O(2)",
+    "program_exact_time": "O(4)",
     "program_space": "O(1)",
-    "program_exact_space": "O(2)",
+    "program_exact_space": "O(4)",
     "program_cardinality": "1"
   },
   "nodes": [
     {
       "name": null,
-      "expr_index": 9,
+      "expr_index": 15,
       "range": {
-        "start": 3898,
-        "end": 3955
+        "start": 4964,
+        "end": 5057
       },
       "complexity": {
-        "description": "input.fold(...).map(...).return",
+        "description": "input.map(...).filter(...).fold(...).map(...).return",
         "cardinality": "1",
         "time_class": "O(1)",
-        "exact_time": "O(2)",
+        "exact_time": "O(4)",
         "space_class": "O(1)",
-        "exact_space": "O(2)",
+        "exact_space": "O(4)",
         "collects_input": false
       }
     }
