@@ -14,29 +14,29 @@ below are fixed, so adding a program does not edit this file. The pilot
 ([#498][i498]) implemented `clique` and `subset_sum`; list `programs/` for the
 current set.
 
-| No. | Karp's name                    | Program                        |
-| --: | ------------------------------ | ------------------------------ |
-|   1 | Satisfiability                 | `satisfiability`               |
-|   2 | 0-1 integer programming        | `zero_one_integer_programming` |
-|   3 | Clique                         | `clique`                       |
-|   4 | Set packing                    | `set_packing`                  |
-|   5 | Node cover                     | `vertex_cover`                 |
-|   6 | Set covering                   | `set_cover`                    |
-|   7 | Feedback node set              | `feedback_node_set`            |
-|   8 | Feedback arc set               | `feedback_arc_set`             |
-|   9 | Directed Hamilton circuit      | `directed_hamiltonian_cycle`   |
-|  10 | Undirected Hamilton circuit    | `undirected_hamiltonian_cycle` |
-|  11 | Satisfiability, 3 literals     | `three_sat`                    |
-|  12 | Chromatic number               | `chromatic_number`             |
-|  13 | Clique cover                   | `clique_cover`                 |
-|  14 | Exact cover                    | `exact_cover`                  |
-|  15 | Hitting set                    | `hitting_set`                  |
-|  16 | Steiner tree                   | `steiner_tree`                 |
-|  17 | 3-dimensional matching         | `three_dimensional_matching`   |
-|  18 | Knapsack                       | `subset_sum`                   |
-|  19 | Job sequencing                 | `job_sequencing`               |
-|  20 | Partition                      | `partition`                    |
-|  21 | Max cut                        | `max_cut`                      |
+| No. | Karp's name | Program |
+| --: | --- | --- |
+| 1 | Satisfiability | `satisfiability` |
+| 2 | 0-1 integer programming | `zero_one_integer_programming` |
+| 3 | Clique | `clique` |
+| 4 | Set packing | `set_packing` |
+| 5 | Node cover | `vertex_cover` |
+| 6 | Set covering | `set_cover` |
+| 7 | Feedback node set | `feedback_node_set` |
+| 8 | Feedback arc set | `feedback_arc_set` |
+| 9 | Directed Hamilton circuit | `directed_hamiltonian_cycle` |
+| 10 | Undirected Hamilton circuit | `undirected_hamiltonian_cycle` |
+| 11 | Satisfiability with at most 3 literals per clause | `three_sat` |
+| 12 | Chromatic number | `chromatic_number` |
+| 13 | Clique cover | `clique_cover` |
+| 14 | Exact cover | `exact_cover` |
+| 15 | Hitting set | `hitting_set` |
+| 16 | Steiner tree | `steiner_tree` |
+| 17 | 3-dimensional matching | `three_dimensional_matching` |
+| 18 | Knapsack | `subset_sum` |
+| 19 | Job sequencing | `job_sequencing` |
+| 20 | Partition | `partition` |
+| 21 | Max cut | `max_cut` |
 
 Karp's knapsack asks for a 0/1 vector `x` with `sum(a_j * x_j) = b`, which is
 subset sum. The program is named for that, so it is not confused with the 0/1
@@ -78,7 +78,10 @@ test or documentation file.
 The bench does not exercise the codegen of the runtime feature it is built
 with: `build.rs` always emits the default (single-future) codegen, as in
 `examples/algorithms`, so `--features tokio` changes the runtime the stream
-runs on but not the generated code.
+runs on but not the generated code. Under Cargo resolver 2, `m!` also emits the
+single-future code with `tokio` or `async-std` on
+([#523](https://github.com/DominicBurkart/marigold/pull/523)), so the benches
+measure the code that `m!` users get.
 
 ## Writing a program
 
@@ -123,6 +126,8 @@ Language notes:
 - `map`, `filter` and `fold` take function names, not closures. A `filter`
   function takes the item by value. Functions are emitted as plain `fn`, so
   bodies may allocate and use iterators.
+- Write `std::cmp::Ordering` in full in signatures. A bare `Ordering` passes
+  `marigold check` but does not compile in this crate.
 - `keep_first_n(n, compare)` keeps the `n` largest items by `compare`. Make
   `compare` a total order: the order of equal items depends on the build
   ([#452][i452]).
@@ -147,7 +152,7 @@ Without `io`, the programs that read files are not built or tested.
 
 Karp, R. M. (1972). Reducibility among combinatorial problems. In R. E.
 Miller & J. W. Thatcher (Eds.), *Complexity of computer computations*
-(pp. 85-103). Plenum Press. <https://doi.org/10.1007/978-1-4684-2001-2_9>
+(pp. 85–103). Plenum Press. <https://doi.org/10.1007/978-1-4684-2001-2_9>
 
 [karp-21]: https://en.wikipedia.org/wiki/Karp%27s_21_NP-complete_problems
 [karp-paper]: https://doi.org/10.1007/978-1-4684-2001-2_9

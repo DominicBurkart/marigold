@@ -42,6 +42,11 @@ tests call those two functions, so the oracle reads the same definition and
 no test parses the program text. The numbers are 16 integers between -47 and
 84 and the target is 300.
 
+The instance was made up for this example and is not taken from a benchmark
+library. A one-off Python script, not kept in the repository, called
+`random.seed(435)` and drew 16 values with `random.randint(-60, 90)`. The
+target 300 was picked by hand from the sums that several subsets reach.
+
 ## Tests
 
 `tests/subset_sum.rs`.

@@ -40,9 +40,13 @@ therefore carries its own adjacency, and `is_clique` needs no data from
 outside the stream. Ids are the row numbers from 0, and a mask holds at most
 64 vertices.
 
-The instance is a fixed graph with 32 vertices and 219 edges. The program and
-the oracle both read the file. `instance_is_a_simple_undirected_graph` checks
-that it is symmetric and has no loops.
+The instance is a fixed graph with 32 vertices and 219 edges. It was made up
+for this example and is not taken from a benchmark library: a one-off Python
+script, not kept in the repository, called `random.seed(498)` and then added
+each pair `i < j`, in order, as an edge when `random.random() < 0.42`. The
+program and the oracle both read the file.
+`instance_is_a_simple_undirected_graph` checks that it is symmetric and has
+no loops.
 
 ## Tests
 
