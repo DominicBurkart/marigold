@@ -67,7 +67,9 @@ Each mutant was applied to the program, run with
 
 Killed by the linear count: `<=` for `<`; `middle + 2`; `middle - 1`; a search
 that starts at 1 or ends one entry early; stopping one halving early. The
-property test killed all of these except the start at 1.
+property test also kills these, though not the start at 1 on every run: that
+mutant changes the result only for a target at or below the first table entry,
+12, which the test seldom draws. A reviewer saw it fail in 9 of 40 runs.
 
 `(low + high) / 2` survives. It is equivalent for a table of this size.
 
