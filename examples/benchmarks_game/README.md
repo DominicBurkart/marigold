@@ -4,8 +4,9 @@ Each program in `programs/` is named for one of the ten tasks listed by
 [The Computer Language Benchmarks Game][bg] ([Wikipedia][bg-wikipedia]). It
 computes what that task defines, or the nearest thing Marigold 0.3.0 can
 express, at a small size and with the differences listed under "Departures
-and workarounds", and is a standalone `.marigold` file. The purpose is the one stated in
-[#503][i503] and [#498][i498]: show what Marigold can express, check the
+and workarounds", and is a standalone `.marigold` file. The purpose is the
+one stated in [#503][i503] and [#498][i498]: show what Marigold can express,
+check the
 analyzer against canonical complexity, and give CI benches that react to
 regressions in Marigold internals.
 
@@ -27,24 +28,41 @@ terms of [#503][i503], applied strictly:
   does a job the language cannot, and its doc names the issue that would
   remove that;
 - gap report: the language cannot express the task as a stream, or not at
-  the task's cost, and no open proposal would change that. The member is a doc page, the nearest program that does
-  run, and a test that pins what the analyzer reports, named for the gap.
+  the task's cost, and no open proposal would change that. The member is
+  a doc page, the nearest program that does run, and a test that pins what
+  the analyzer reports, named for the gap.
 
-| Program              | Task               | Status     | What stands in, and what would remove it |
-| -------------------- | ------------------ | ---------- | ---------------------------------------- |
-| `fannkuch_redux`     | fannkuch-redux     | program    | nothing |
-| `n_body`             | n-body             | gap report | a step counter with the integrator in the step function; `repeat`, [#502][i502] "Not proposed" |
-| `spectral_norm`      | spectral-norm      | gap report | a fold that copies its three vectors for every term; no issue removes it, [#524][i524] records the cost |
-| `mandelbrot`         | mandelbrot         | workaround | the test packs the bits; [#502][i502] S3 |
-| `fasta`              | fasta              | workaround | the generator is jumped, not stepped; [#502][i502] S1 and S6 |
-| `k_nucleotide`       | k-nucleotide       | workaround | five named keys, no hash table; [#502][i502] S4 and S2 |
-| `reverse_complement` | reverse-complement | workaround | a sort for the reversal, behind `combinations(1)`, on a `position` column, for at most 30,000 bases; [#504][i504], [#499][i499] E7 and [#502][i502] S12 |
-| `binary_trees`       | binary-trees       | gap report | node records, no tree; heap values, [#502][i502] "Not proposed" |
-| `pidigits`           | pidigits           | gap report | 9 digits in 128 bits; growing integers, [#502][i502] "Not proposed" |
-| `regex_redux`        | regex-redux        | gap report | the nine counts by a window, no substitutions; text and a regex engine, [#502][i502] "Not proposed" |
+| Program              | Status     | Issue that would remove it      |
+| -------------------- | ---------- | ------------------------------- |
+| `fannkuch_redux`     | program    | none needed                     |
+| `n_body`             | gap report | none: #502 "Not proposed"       |
+| `spectral_norm`      | gap report | none; #524 records the cost     |
+| `mandelbrot`         | workaround | #502 S3                         |
+| `fasta`              | workaround | #502 S1 and S6                  |
+| `k_nucleotide`       | workaround | #502 S4 and S2                  |
+| `reverse_complement` | workaround | #504, #499 E7 and #502 S12      |
+| `binary_trees`       | gap report | none: #502 "Not proposed"       |
+| `pidigits`           | gap report | none: #502 "Not proposed"       |
+| `regex_redux`        | gap report | none: #502 "Not proposed"       |
+
+The issues are [#502][i502], [#499][i499], [#504][i504] and [#524][i524].
+What stands in, in each program that is not written as its task describes:
+
+- `n_body`: a step counter with the integrator in the step function.
+  `repeat` would remove it.
+- `spectral_norm`: a fold that copies its three vectors for every term.
+- `mandelbrot`: the test packs the bits.
+- `fasta`: the generator is jumped, not stepped.
+- `k_nucleotide`: five named keys, no hash table.
+- `reverse_complement`: a sort for the reversal, behind `combinations(1)`,
+  on a `position` column, for at most 30,000 bases.
+- `binary_trees`: node records, no tree. Heap values would remove it.
+- `pidigits`: 9 digits in 128 bits. Growing integers would remove it.
+- `regex_redux`: the nine counts by a window, no substitutions. Text and a
+  regex engine would remove it.
 
 The statuses are those of the list in [#503][i503]. One row names an
-issue that list does not: #503 gives #504 and #499 E7 for
+issue that list does not: the list gives #504 and #499 E7 for
 `reverse_complement`, and this table adds #502 S12 (`sort_by`), which
 would remove the limit of 30,000 bases. Where a member has both a part an
 issue would remove and a part that stays, the status follows what the
@@ -90,8 +108,8 @@ What each program does differently from its task. Each doc has the detail.
   prints it at the start. Its stream is a step counter, and the ten pair
   interactions of a step are a loop in the step function.
 - `spectral_norm` uses the task's method and gets the task's answer, but
-  it copies its three vectors for every term, so it costs O(k * N^3) where
-  the task costs O(k * N^2). It streams one item per term of each matrix
+  it copies its three vectors for every term, so it costs O(k \* N^3) where
+  the task costs O(k \* N^2). It streams one item per term of each matrix
   product and decodes the term's place from a flat index.
 - `fasta` jumps the random number generator to each base's position. The
   task says to step it once per base.
@@ -153,8 +171,9 @@ program page was opened to copy or to compare them. `docs/fasta.md` and
 `docs/n_body.md` each have a section "Constants" that says what the
 published outputs prove about them and what stays UNVERIFIED, and name
 the program pages and contributors as the unpublished research notes for
-#503 give them. `docs/mandelbrot.md` and `docs/spectral_norm.md` also name a program
-page, for two numbers and for the number of rounds. Those are treated as
+issue #503 give them. `docs/mandelbrot.md` and `docs/spectral_norm.md` also
+name a program page, for two numbers and for the number of rounds. Those are
+treated as
 facts about the task and not as copied material, so their files are not in
 the list above. Constants that are on the description pages (the generator
 constants, the five sequences that `k_nucleotide` counts, the complement
@@ -206,14 +225,14 @@ The bench runs locally with the command under "Running". CI does not run it
 yet: a separate pull request under [#503][i503] wires the bench of every
 collection into `.github/workflows/bench.yaml`.
 
-`k_nucleotide`, `reverse_complement` and `regex_redux` read a file, so
-their test files start with `#![cfg(feature = "io")]`. `tests/common/mod.rs` holds what the
-test files share: the test suite's own fasta generator, which steps the
-random number generator once per base, the check of an instance file, the
+`k_nucleotide`, `reverse_complement` and `regex_redux` read a file, so their
+test files start with `#![cfg(feature = "io")]`. `tests/common/mod.rs` holds
+what the test files share: the test suite's own fasta generator, which steps
+the random number generator once per base, the check of an instance file, the
 SHA-256 helper, the fixed-seed Proptest configuration and the analyzer call.
-`tests/layout.rs` calls the helper's `assert_layout`, which fails if a
-program is not in the member table or lacks its test or documentation file,
-or if that table does not list ten members.
+`tests/layout.rs` calls the helper's `assert_layout`, which fails if a program
+is not in the member table or lacks its test or documentation file, or if that
+table does not list ten members.
 
 ## Writing a program
 

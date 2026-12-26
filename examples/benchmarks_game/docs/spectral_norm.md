@@ -3,7 +3,7 @@
 - Issue: [#503](https://github.com/DominicBurkart/marigold/issues/503)
 - Status: gap report. The program gives the task's answer by the task's
   method, but every fold step copies the three vectors, so it costs
-  O(k * N^3) where the task costs O(k * N^2).
+  O(k \* N^3) where the task costs O(k \* N^2).
   [#524](https://github.com/DominicBurkart/marigold/issues/524) records the
   cost of the copy and has not decided how to remove it: see "Gap".
 - Source: the Benchmarks Game task
@@ -18,11 +18,11 @@
   along its anti-diagonals. It runs ten rounds of the power method on A
   transposed times A, two multiplications by that product in each round.
 - Output: one `f64`, the norm.
-- Canonical: 40 products of a matrix and a vector, N * N terms each, so
-  O(k * N^2) time for k products, and O(N) space for the vectors. Here
+- Canonical: 40 products of a matrix and a vector, N \* N terms each, so
+  O(k \* N^2) time for k products, and O(N) space for the vectors. Here
   k = 40 and N = 100.
-- This program: the same k * N^2 terms, each with a copy of 3N numbers, so
-  O(k * N^3) time. Measured: 87 ns per term at N = 100, 171 ns at N = 200
+- This program: the same k \* N^2 terms, each with a copy of 3N numbers, so
+  O(k \* N^3) time. Measured: 87 ns per term at N = 100, 171 ns at N = 200
   and 283 ns at N = 400. See "Gap".
 - Analyzer: 400,000 items into the fold and 1 out, as it should be. Time
   class `O(1)`, because the range is a literal
@@ -78,7 +78,7 @@ contributed by Jarkko Miettinen and modified by Isaac Gouy; the address
 and the credit are UNVERIFIED here.
 
 N is written in three places that must agree: `size()`, the array type
-`[[f64; 100]; 3]` and the term count 400,000, which is 40 * N * N. A type
+`[[f64; 100]; 3]` and the term count 400,000, which is 40 \* N \* N. A type
 and a `range` bound are literals, so the program cannot derive them from
 `size()`. `norm` reads slots 1 and 2, which is right only because 40
 leaves remainder 1 when divided by 3.
@@ -106,9 +106,9 @@ with these figures.
 
 The last column is the same program with `std::boxed::Box<[[f64; N]; 3]>`
 as the state. Marigold 0.3.0 accepts it, because it does not check the
-type of a fold state, and the fold then moves a pointer. It is not shipped:
-#499's invariant I5 says values are fixed-size and `Copy`, so a later
-version need not keep accepting a boxed state. The column shows what the
+type of a fold state, and the fold then moves a pointer. It is not
+shipped: invariant I5 of #499 says values are fixed-size and `Copy`, so a
+later version need not keep accepting a boxed state. The column shows what the
 stream costs without the copy.
 
 No accepted proposal removes the copy:
@@ -146,7 +146,7 @@ before produced. #499 rejects a loop at stream level (its section
 
 ## Departures from the task
 
-The cost, above: O(k * N^3) for O(k * N^2). The method and the answer are
+The cost, above: O(k \* N^3) for O(k \* N^2). The method and the answer are
 the task's. The task prints the norm; the program returns it.
 
 ## Instance

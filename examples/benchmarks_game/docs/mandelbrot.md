@@ -14,7 +14,7 @@
   -1.5 - i to 0.5 + i, whether the point c of that pixel is still within
   distance 2 of the origin after 50 rounds of z = z * z + c from z = 0.
 - Output: one `Pixel` per pixel, with its row, its column and `inside`.
-- Canonical: N * N pixels, each at most L rounds, so O(N^2 * L) time; O(1)
+- Canonical: N \* N pixels, each at most L rounds, so O(N^2 \* L) time; O(1)
   space beyond the output. Here N = 200 and L = 50.
 - Analyzer: 40,000 items after `permutations_with_replacement(2)`, as it
   should be. Time class `O(1)`, because the range is a literal

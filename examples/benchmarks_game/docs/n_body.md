@@ -15,8 +15,8 @@
   under gravity for 10,000 steps of 0.01 years, and the energy of the
   system after the last step.
 - Output: one `f64`, the energy.
-- Canonical: S steps, each with b * (b - 1) / 2 pairs of bodies, so
-  O(S * b^2) time and O(b) space. Here S = 10,000 and b = 5.
+- Canonical: S steps, each with b \* (b - 1) / 2 pairs of bodies, so
+  O(S \* b^2) time and O(b) space. Here S = 10,000 and b = 5.
 - Analyzer: 10,000 items into the fold and 1 out, as it should be. Time
   class `O(1)`, because the range is a literal
   ([#415](https://github.com/DominicBurkart/marigold/issues/415)). The
@@ -173,8 +173,9 @@ one was measured:
 
 - State against the oracle over 200 steps, 1e-13 (seen 3.6e-15), and after
   one step from a random state, 1e-9, where two bodies may be as close
-  as 1 unit of length and a mass as large as 40. The oracle sums accelerations per body where the program
-  updates both ends of a pair, so the two round differently.
+  as 1 unit of length and a mass as large as 40. The oracle sums
+  accelerations per body where the program updates both ends of a pair,
+  so the two round differently.
 - Stepping back 500 steps, 1e-12 (seen 3.2e-14).
 - Energy against the oracle, 1e-14 over 2,000 steps (seen 3.3e-16) and
   1e-13 after 10,000 (seen 1.9e-15).
