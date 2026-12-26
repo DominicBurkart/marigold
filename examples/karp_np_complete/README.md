@@ -72,8 +72,9 @@ test file starts with `#![cfg(feature = "io")]`. Its paths are relative to
 in another directory, which is how a test runs the program on random
 instances. `INSTANCE_DIR` is the path of `programs/<name>/`.
 
-`tests/layout.rs` fails if a program is not in the table above or lacks its
-test or documentation file.
+`tests/layout.rs` fails if a program is not in the table above, lacks its
+test or documentation file, or has a test file with no line that is exactly
+`#[test]`, indentation aside.
 
 The bench does not exercise the codegen of the runtime feature it is built
 with: `build.rs` always emits the default (single-future) codegen, as in
