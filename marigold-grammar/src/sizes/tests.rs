@@ -405,7 +405,7 @@ fn a_resolution_serializes_with_its_kind_bounds_and_reasons() {
 
 fn contains_forbidden(expression: &Symbolic) -> bool {
     match expression {
-        Symbolic::Filtered(_) | Symbolic::Unknown | Symbolic::Sum(_) => true,
+        Symbolic::Filtered(_) | Symbolic::Unknown | Symbolic::Sum(_) | Symbolic::Product(_) => true,
         Symbolic::Constant(_) | Symbolic::Param(_) => false,
         Symbolic::Permutations { n, .. }
         | Symbolic::PermutationsWithReplacement { n, .. }
@@ -664,7 +664,8 @@ fn the_checked_constructor_accepts_valid_intervals_and_normalizes_them() {
 fn the_checked_constructor_rejects_bounds_that_break_the_lattice() {
     let filtered = Symbolic::Filtered(Box::new(param("n")));
     let sum = Symbolic::Sum(vec![param("n"), constant(1)]);
-    for bad in [filtered.clone(), Symbolic::Unknown, sum.clone()] {
+    let product = Symbolic::Product(vec![param("n"), constant(2)]);
+    for bad in [filtered.clone(), Symbolic::Unknown, sum.clone(), product] {
         assert_eq!(
             Resolution::checked(bad.clone(), Some(param("n")), vec![]),
             Err(InvalidResolution::NonMonotoneBound),
@@ -993,4 +994,15 @@ fn resolutions_with_counts_too_large_to_compute_pass_the_checked_constructor() {
             })
             .unwrap();
     });
+}
+
+#[test]
+fn a_resolution_whose_bounds_are_one_product_names_its_sizes() {
+    let sized = Symbolic::Product(vec![param("n"), constant(2)]);
+    let point = Resolution::new(sized.clone(), Some(sized), Vec::new());
+    assert_eq!(point.kind(), ResolutionKind::Symbolic);
+    let fixed = Symbolic::Product(vec![constant(3), constant(2)]);
+    let point = Resolution::new(fixed.clone(), Some(fixed), Vec::new());
+    assert_eq!(point.kind(), ResolutionKind::Exact);
+    assert_eq!(point.lo(), &constant(6));
 }
