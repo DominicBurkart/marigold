@@ -1,0 +1,113 @@
+struct Assignment {
+    values: u32,
+}
+
+struct Clause {
+    first: i32,
+    second: i32,
+    third: i32,
+}
+
+fn clauses() -> [Clause; 70] {
+    [
+        Clause { first: -6, second: -14, third: -2 },
+        Clause { first: -5, second: -10, third: 0 },
+        Clause { first: 9, second: 2, third: 0 },
+        Clause { first: 13, second: 16, third: 0 },
+        Clause { first: -13, second: -7, third: 0 },
+        Clause { first: -15, second: 5, third: 0 },
+        Clause { first: 4, second: 15, third: 0 },
+        Clause { first: 1, second: 15, third: 0 },
+        Clause { first: 14, second: 12, third: 0 },
+        Clause { first: 15, second: 8, third: 9 },
+        Clause { first: 15, second: -5, third: -1 },
+        Clause { first: -4, second: -3, third: 11 },
+        Clause { first: -11, second: -15, third: -12 },
+        Clause { first: -7, second: -5, third: -15 },
+        Clause { first: 13, second: 10, third: -14 },
+        Clause { first: 14, second: -11, third: -3 },
+        Clause { first: -12, second: 2, third: 8 },
+        Clause { first: -13, second: 6, third: 8 },
+        Clause { first: 13, second: 11, third: 3 },
+        Clause { first: -7, second: 9, third: 14 },
+        Clause { first: -12, second: -8, third: -5 },
+        Clause { first: -13, second: -16, third: -14 },
+        Clause { first: -5, second: 9, third: 13 },
+        Clause { first: 12, second: -10, third: 9 },
+        Clause { first: 12, second: -7, third: -6 },
+        Clause { first: 11, second: 8, third: 10 },
+        Clause { first: -9, second: 1, third: -14 },
+        Clause { first: -15, second: 1, third: 13 },
+        Clause { first: 6, second: 16, third: -5 },
+        Clause { first: -6, second: 11, third: -5 },
+        Clause { first: 16, second: 8, third: 2 },
+        Clause { first: 7, second: -5, third: -2 },
+        Clause { first: 14, second: 16, third: 1 },
+        Clause { first: -6, second: 8, third: -12 },
+        Clause { first: -15, second: 4, third: -9 },
+        Clause { first: 11, second: -16, third: 15 },
+        Clause { first: 7, second: -15, third: 1 },
+        Clause { first: 10, second: 12, third: 3 },
+        Clause { first: 2, second: -10, third: 14 },
+        Clause { first: 2, second: 7, third: -4 },
+        Clause { first: 14, second: -10, third: 4 },
+        Clause { first: -16, second: 1, third: 6 },
+        Clause { first: 6, second: -4, third: -14 },
+        Clause { first: 11, second: 7, third: 4 },
+        Clause { first: -12, second: 15, third: -14 },
+        Clause { first: 8, second: 2, third: 12 },
+        Clause { first: 7, second: -5, third: 13 },
+        Clause { first: 11, second: -6, third: -2 },
+        Clause { first: -16, second: 3, third: 10 },
+        Clause { first: -3, second: 7, third: 14 },
+        Clause { first: -4, second: 10, third: -15 },
+        Clause { first: -8, second: 10, third: 2 },
+        Clause { first: 4, second: 8, third: 5 },
+        Clause { first: 1, second: -2, third: 7 },
+        Clause { first: 8, second: 13, third: 10 },
+        Clause { first: -8, second: 3, third: -12 },
+        Clause { first: -10, second: 9, third: 5 },
+        Clause { first: 11, second: -1, third: 15 },
+        Clause { first: 11, second: 8, third: -7 },
+        Clause { first: 15, second: -2, third: -5 },
+        Clause { first: 16, second: -11, third: 6 },
+        Clause { first: -8, second: 6, third: -2 },
+        Clause { first: -3, second: -11, third: 10 },
+        Clause { first: 10, second: -1, third: -6 },
+        Clause { first: 10, second: -4, third: -6 },
+        Clause { first: 3, second: 4, third: 15 },
+        Clause { first: 3, second: 12, third: -2 },
+        Clause { first: -12, second: 8, third: -15 },
+        Clause { first: -11, second: 2, third: -9 },
+        Clause { first: 5, second: 14, third: -15 },
+    ]
+}
+
+fn assign(picks: [i32; 16]) -> Assignment {
+    let values = picks
+        .iter()
+        .enumerate()
+        .filter(|(_, pick)| **pick == 1)
+        .fold(0, |values, (variable, _)| values | (1 << variable));
+    Assignment { values }
+}
+
+fn holds(literal: i32, values: u32) -> bool {
+    literal != 0 && ((values >> (literal.unsigned_abs() - 1)) & 1 == 1) == (literal > 0)
+}
+
+fn satisfies(values: u32, clauses: &[Clause]) -> bool {
+    clauses.iter().all(|clause| {
+        holds(clause.first, values) || holds(clause.second, values) || holds(clause.third, values)
+    })
+}
+
+fn satisfies_instance(assignment: Assignment) -> bool {
+    satisfies(assignment.values, &clauses())
+}
+
+fn lowest_values(a: &Assignment, b: &Assignment) -> std::cmp::Ordering {
+    b.values.cmp(&a.values)
+}
+
+range(0, 2).permutations_with_replacement(16).map(assign).filter(satisfies_instance).keep_first_n(1, lowest_values).return

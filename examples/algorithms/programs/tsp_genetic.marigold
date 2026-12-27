@@ -1,161 +1,167 @@
-fn dist(a: i64, b: i64) -> i64 {
-    let xs: [i32; 10] = [0, 4, 9, 13, 6, 15, 2, 11, 8, 17];
-    let ys: [i32; 10] = [0, 7, 2, 8, 12, 15, 14, 5, 9, 3];
-    ((xs[a as usize] - xs[b as usize]).abs() + (ys[a as usize] - ys[b as usize]).abs()) as i64
+struct City {
+    id: usize,
+    x: i32,
+    y: i32,
 }
 
-fn tour_len(t: [i64; 10]) -> i64 {
-    let mut i = 0;
-    let mut total = 0;
-    while i < 10 {
-        total += dist(t[i], t[(i + 1) % 10]);
-        i += 1;
+struct Slot {
+    parent: City,
+    child: City,
+}
+
+struct Score {
+    parent: u32,
+    child: u32,
+}
+
+struct Cursor {
+    filled: usize,
+    used: u32,
+}
+
+struct Gene {
+    child: usize,
+    offset: usize,
+    first_a: usize,
+    first_b: usize,
+    second_a: usize,
+    second_b: usize,
+    low: usize,
+    high: usize,
+    mutates: bool,
+    swap_a: usize,
+    swap_b: usize,
+}
+
+fn read_cities() -> Vec<City> {
+    std::fs::read_to_string("data/tsp/cities.csv")
+        .expect("data/tsp/cities.csv")
+        .lines()
+        .skip(1)
+        .map(|line| {
+            let mut fields = line.split(',');
+            let mut field = || fields.next().and_then(|v| v.parse::<i32>().ok()).expect("a number");
+            City { id: field() as usize, x: field(), y: field() }
+        })
+        .collect()
+}
+
+fn distance(a: City, b: City) -> u32 {
+    a.x.abs_diff(b.x) + a.y.abs_diff(b.y)
+}
+
+fn draw(counter: u64) -> u64 {
+    let mut z = (counter + 987654322).wrapping_mul(0x9E3779B97F4A7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
+    z ^ (z >> 31)
+}
+
+fn decode(index: i32) -> Gene {
+    let index = index as u64;
+    let child = index / 10 % 16;
+    let at = |k| draw((index / 160 * 16 + child) * 16 + k);
+    let (x, y) = ((at(4) % 10) as usize, (at(5) % 10) as usize);
+    Gene {
+        child: child as usize,
+        offset: (index % 10) as usize,
+        first_a: (at(0) % 16) as usize,
+        first_b: (at(1) % 16) as usize,
+        second_a: (at(2) % 16) as usize,
+        second_b: (at(3) % 16) as usize,
+        low: x.min(y),
+        high: x.max(y),
+        mutates: at(6) % 100 < 20,
+        swap_a: (at(7) % 10) as usize,
+        swap_b: (at(8) % 10) as usize,
     }
-    total
 }
 
-fn next_rng(r: i64) -> i64 {
-    (r * 1103515245 + 12345) % 2147483648
+fn is_bred(gene: Gene) -> bool {
+    gene.child > 0
 }
 
-fn individual(state: [i64; 161], k: usize) -> [i64; 10] {
-    let mut t = [0; 10];
-    let mut i = 0;
-    while i < 10 {
-        t[i] = state[k * 10 + i];
-        i += 1;
+fn length(tour: &[City]) -> u32 {
+    (0..tour.len()).map(|i| distance(tour[i], tour[(i + 1) % tour.len()])).sum()
+}
+
+fn first_population() -> Box<(Vec<Slot>,Vec<Score>,Cursor)> {
+    let cities = read_cities();
+    let mut slots = Vec::new();
+    let mut scores = Vec::new();
+    for member in 0..16u64 {
+        let mut tour = cities.clone();
+        for i in (1..tour.len()).rev() {
+            let counter = (1 << 40) + member * 10 + i as u64;
+            tour.swap(i, (draw(counter) % (i as u64 + 1)) as usize);
+        }
+        scores.push(Score { parent: length(&tour), child: 0 });
+        slots.extend(tour.into_iter().map(|city| Slot { parent: city, child: city }));
     }
-    t
+    Box::new((slots, scores, Cursor { filled: 0, used: 0 }))
 }
 
-fn tournament(state: [i64; 161], r1: i64, r2: i64) -> usize {
-    let a = ((r1 >> 16) % 16) as usize;
-    let b = ((r2 >> 16) % 16) as usize;
-    if tour_len(individual(state, a)) <= tour_len(individual(state, b)) {
+fn tournament(scores: &[Score], a: usize, b: usize) -> usize {
+    if scores[a].parent <= scores[b].parent {
         a
     } else {
         b
     }
 }
 
-fn order_crossover(p: [i64; 10], q: [i64; 10], cut_a: usize, cut_b: usize) -> [i64; 10] {
-    let mut lo = cut_a;
-    let mut hi = cut_b;
-    if cut_a > cut_b {
-        lo = cut_b;
-        hi = cut_a;
-    }
-    let mut child = [-1; 10];
-    let mut used = [false; 10];
-    let mut i = lo;
-    while i <= hi {
-        child[i] = p[i];
-        used[p[i] as usize] = true;
-        i += 1;
-    }
-    let mut pos = (hi + 1) % 10;
-    let mut n = 0;
-    while n < 10 {
-        let city = q[(hi + 1 + n) % 10];
-        if !used[city as usize] {
-            child[pos] = city;
-            used[city as usize] = true;
-            pos = (pos + 1) % 10;
+fn breed(state: Box<(Vec<Slot>,Vec<Score>,Cursor)>, gene: Gene) -> Box<(Vec<Slot>,Vec<Score>,Cursor)> {
+    fn promote(slots: &mut [Slot], scores: &mut [Score]) {
+        let elite = (0..scores.len()).min_by_key(|&m| scores[m].parent).expect("a population");
+        for i in 0..10 {
+            slots[i].child = slots[elite * 10 + i].parent;
         }
-        n += 1;
+        scores[0].child = scores[elite].parent;
+        for slot in slots.iter_mut() {
+            slot.parent = slot.child;
+        }
+        for score in scores.iter_mut() {
+            score.parent = score.child;
+        }
     }
-    child
+    let mut state = state;
+    let (slots, scores, cursor) = &mut *state;
+    let child = gene.child * 10;
+    if gene.offset == 0 {
+        let p = tournament(scores, gene.first_a, gene.first_b) * 10;
+        cursor.used = 0;
+        for i in gene.low..=gene.high {
+            slots[child + i].child = slots[p + i].parent;
+            cursor.used |= 1 << slots[p + i].parent.id;
+        }
+        cursor.filled = gene.high - gene.low + 1;
+    }
+    let q = tournament(scores, gene.second_a, gene.second_b) * 10;
+    let city = slots[q + (gene.high + 1 + gene.offset) % 10].parent;
+    if cursor.used & (1 << city.id) == 0 {
+        slots[child + (gene.low + cursor.filled) % 10].child = city;
+        cursor.used |= 1 << city.id;
+        cursor.filled += 1;
+    }
+    if gene.offset == 9 {
+        if gene.mutates {
+            let held = slots[child + gene.swap_a].child;
+            slots[child + gene.swap_a].child = slots[child + gene.swap_b].child;
+            slots[child + gene.swap_b].child = held;
+        }
+        let tour: Vec<City> = slots[child..child + 10].iter().map(|slot| slot.child).collect();
+        scores[gene.child].child = length(&tour);
+        if gene.child == 15 {
+            promote(slots, scores);
+        }
+    }
+    state
 }
 
-fn start() -> [i64; 161] {
-    let mut s = [0; 161];
-    let mut r = 987654321;
-    let mut k = 0;
-    while k < 16 {
-        let mut i = 0;
-        while i < 10 {
-            s[k * 10 + i] = i as i64;
-            i += 1;
-        }
-        let mut j = 9;
-        while j > 0 {
-            r = next_rng(r);
-            let m = ((r >> 16) % (j as i64 + 1)) as usize;
-            let tmp = s[k * 10 + j];
-            s[k * 10 + j] = s[k * 10 + m];
-            s[k * 10 + m] = tmp;
-            j -= 1;
-        }
-        k += 1;
-    }
-    s[160] = r;
-    s
+fn fittest(state: Box<(Vec<Slot>,Vec<Score>,Cursor)>) -> Box<(Vec<usize>,u32)> {
+    let (slots, scores, _) = *state;
+    let best = (0..scores.len()).min_by_key(|&m| scores[m].parent).expect("a population");
+    let tour = slots[best * 10..best * 10 + 10].iter().map(|slot| slot.parent.id).collect();
+    Box::new((tour, scores[best].parent))
 }
 
-fn generation(state: [i64; 161], _round: i32) -> [i64; 161] {
-    let mut next = [0; 161];
-    let mut r = state[160];
-    let mut elite = 0;
-    let mut k = 1;
-    while k < 16 {
-        if tour_len(individual(state, k)) < tour_len(individual(state, elite)) {
-            elite = k;
-        }
-        k += 1;
-    }
-    let mut i = 0;
-    while i < 10 {
-        next[i] = state[elite * 10 + i];
-        i += 1;
-    }
-    k = 1;
-    while k < 16 {
-        r = next_rng(r);
-        let r1 = r;
-        r = next_rng(r);
-        let r2 = r;
-        let p = individual(state, tournament(state, r1, r2));
-        r = next_rng(r);
-        let r3 = r;
-        r = next_rng(r);
-        let r4 = r;
-        let q = individual(state, tournament(state, r3, r4));
-        r = next_rng(r);
-        let cut_a = ((r >> 16) % 10) as usize;
-        r = next_rng(r);
-        let cut_b = ((r >> 16) % 10) as usize;
-        let mut child = order_crossover(p, q, cut_a, cut_b);
-        r = next_rng(r);
-        if (r >> 16) % 100 < 20 {
-            r = next_rng(r);
-            let x = ((r >> 16) % 10) as usize;
-            r = next_rng(r);
-            let y = ((r >> 16) % 10) as usize;
-            let tmp = child[x];
-            child[x] = child[y];
-            child[y] = tmp;
-        }
-        let mut c = 0;
-        while c < 10 {
-            next[k * 10 + c] = child[c];
-            c += 1;
-        }
-        k += 1;
-    }
-    next[160] = r;
-    next
-}
-
-fn fittest(state: [i64; 161]) -> [i64; 10] {
-    let mut best = 0;
-    let mut k = 1;
-    while k < 16 {
-        if tour_len(individual(state, k)) < tour_len(individual(state, best)) {
-            best = k;
-        }
-        k += 1;
-    }
-    individual(state, best)
-}
-
-range(0, 150).fold(start, generation).map(fittest).return
+range(0, 24000).map(decode).filter(is_bred).fold(first_population, breed).map(fittest).return
