@@ -9,48 +9,79 @@
   Archive copy of 21 July 2019 was fetched and is an 11-page PDF with this
   title, dated February 1976, numbered 388)
 - Canonical complexity: O(n^3) with a polynomial-time minimum-weight perfect
-  matching; the tour is within a factor of 3/2 of optimal on metric instances
-  (the Wikipedia article)
-- Analyzer estimate: O(1), exact O(5), exact space O(5), cardinality 1, does
-  not collect input
+  matching, which this program does not have (see below); the tour is within a
+  factor of 3/2 of optimal on metric instances (the Wikipedia article)
 
-What is canonical. The program does the steps the Wikipedia article lists, in
-order: a minimum spanning tree (Prim, one vertex per fold step), the set of
-odd-degree vertices, a minimum-weight perfect matching on those vertices,
-the union of tree and matching as an Eulerian multigraph, an Eulerian circuit
-(Hierholzer's algorithm, lowest-index neighbour first), and shortcutting the
-repeated vertices. The program is
-`range(0, 9).fold(mst_start, prim_step)` followed by
-`.map(add_matching).map(euler_circuit).map(shortcut).map(finish)`. The fold
-state is one `[i64; 146]` array (the 10 x 10 multigraph, the visited mask,
-weights and the circuit). The fold steps are algorithmic steps; each of the
-four maps is a whole phase of the algorithm, not a step.
+## Program
 
-What is simplified. The matching is brute force: `match_cost` recurses over
-bitmasks of odd vertices, pairing the lowest vertex with every other one. It
-is exponential in the number of odd vertices. That is acceptable only at
-N = 10 (at most 945 matchings for 10 odd vertices, here 105 for 8), and a
-polynomial implementation would use Edmonds' blossom algorithm. Among
-equal-weight matchings it keeps the pair with the lowest partner index.
+The program performs the steps of Christofides: a minimum spanning tree, a
+minimum-weight perfect matching of its odd-degree vertices, an Euler circuit
+of the two together, and a shortcut past repeated cities. **The matching is
+exponential, so the program is not O(n^3).** It tries every pairing, (m-1)!!
+of them for m odd vertices. Edmonds' blossom algorithm would be polynomial.
 
-Results on the pinned instance, from an independent Python re-implementation
-that follows the same tie-breaks (`matches_independent_python_reference`):
+The spanning tree is the stream stage. It is Prim's algorithm over
+`read_file(..).permutations_with_replacement(2)`: the first city of a pair
+names the round, the second is one city outside the tree, and one item updates
+that city's cheapest edge and the round's pick. The state is two `Vec<Edge>`:
+the cheapest edge to each city, and the tree. Ties go to the lowest ids. The
+`joined` mask is a `u128`, so an instance has at most 128 cities, with ids
+`0..N`.
 
-- MST weight 61. Kruskal's algorithm gives 61 too
-  (`mst_weight_matches_kruskal`, a Rust Kruskal) and so does the Python Prim.
-- Odd-degree vertices `{0, 2, 3, 5, 6, 7, 8, 9}`, reported as the bitmask 1005
-  in output element 12.
-- Matching weight 39. The test enumerates all 105 perfect matchings of those
-  eight vertices and checks that 39 is their minimum and that some matching is
-  heavier (`matching_weight_is_the_minimum_over_every_perfect_matching_of_the_odd_vertices`);
-  the Python enumeration also gives 39.
-- Tour `0 2 7 9 3 5 8 6 4 1`, length 90. The 3/2 guarantee on this instance is
-  90 <= 126 = 1.5 * 84, with ratio 1.071
-  (`tour_is_within_three_halves_of_the_optimum_and_not_below_it`). The tour is
-  also no longer than MST + matching = 100.
+## What stays in functions
 
-The output array holds the tour (elements 0..10), the MST weight, the
-matching weight and the odd mask.
+- `cheapest_pairs` searches the pairings by recursion. Which vertices are odd
+  is known only after the tree, and no stage can turn one folded value into a
+  new stream whose length depends on the data. No proposed extension covers
+  that ([#498](https://github.com/DominicBurkart/marigold/issues/498)). With
+  such a stage, [#499](https://github.com/DominicBurkart/marigold/issues/499)
+  E2 `orderings` would enumerate the pairings.
+- `euler_circuit` loops until every edge is used
+  ([#429](https://github.com/DominicBurkart/marigold/issues/429), #499 E6).
+
+## Analyzer
+
+With the number of cities named, the time class is O(n^2). That covers the
+tree stream only: the matching and the circuit are inside functions, whose
+cost is not counted
+([#416](https://github.com/DominicBurkart/marigold/issues/416)), and there is
+no exponential class
+([#435](https://github.com/DominicBurkart/marigold/issues/435)). Space is
+reported as O(n) and omits the edges held by the fold
+([#501](https://github.com/DominicBurkart/marigold/issues/501)).
+
+## Tests
+
+A checker in Rust, on the shared cities and on random instances of 2 to 11
+cities, compares the tree's weight with Kruskal's algorithm and the matching's
+with a dynamic program over subsets. It also rebuilds the tree by scanning
+every crossing edge each round, and the tour by a recursive lowest-neighbour
+circuit, so tie-breaks are checked. On the shared cities the tour is within
+3/2 of the optimum.
+
+## Bench
+
+`tsp_christofides/10000_pairs`: one run pushes 10,000 pairs through the stream in
+799 µs, 80 ns per pair
+(2026-12-24, 1-minute load below 20), from `examples/algorithms`:
+
+```sh
+cargo bench --bench algorithms_bench --features tokio,io -- '^tsp_christofides/'
+```
+
+The bench writes 100 cities on four straight arms to a temporary directory, so
+the tree has four odd vertices and three pairings. That keeps the exponential
+matching small: the same stream length takes 600 µs in nearest neighbour. On
+an instance with many odd vertices the run time would be in the matching.
+
+## Mutants
+
+Each mutant was applied, run with `cargo test -p algorithms --features io`
+(the test targets of this program), and removed.
+
+Killed: the maximum matching; even vertices matched; the farthest edge per
+city; y ignored; no shortcut; the matching left out of the circuit; ties that
+ignore ids; the highest neighbour first in the circuit.
 
 [chr-wiki]: https://en.wikipedia.org/wiki/Christofides_algorithm
 [chr-report]: https://apps.dtic.mil/dtic/tr/fulltext/u2/a025602.pdf

@@ -12,19 +12,23 @@ on these files rather than `marigold run`.
 generates for every crate in the workspace, so the examples run on the
 requested runtime but do not exercise the parallel codegen paths.
 
+Programs that use `read_file` need the `io` feature: without it their module,
+tests and bench are compiled out, so add `--features io` to the commands below.
+
 Every example has three checks:
 
 - The program runs and returns the right answer, compared with an independent
-  oracle: `src/<name>.rs` tests (`cargo test -p algorithms`).
+  oracle: `src/<name>.rs` tests (`cargo test -p algorithms`). For a
+  metaheuristic the oracle is a loop-based version of the same search.
 - The analyzer estimate is pinned in `tests/complexity/<name>.rs`. Where it
-  differs from the canonical class, a test asserts the difference, so an
-  analyzer fix shows up as a failing test.
+  differs from the canonical class, the test is named for the gap and links it,
+  so an analyzer fix shows up as a failing test.
 - A benchmark in `benches/programs/<name>.rs`, run by
   `.github/workflows/bench.yaml` through the `algorithms_bench` target.
 
 ## Layout
 
-A program named `<name>` owns five files in this crate:
+A program named `<name>` owns these files in this crate:
 
 | File                          | Content                                |
 | ----------------------------- | -------------------------------------- |
@@ -33,6 +37,8 @@ A program named `<name>` owns five files in this crate:
 | `tests/complexity/<name>.rs`  | the analyzer pins                      |
 | `benches/programs/<name>.rs`  | the benchmark                          |
 | `docs/<name>.md`              | references, complexity and notes       |
+| `data/<name>/`                | instance files, if it has its own      |
+| `tests/<name>*_inputs.rs`     | tests on other inputs, if it has any   |
 
 It also owns one golden file outside the crate,
 `marigold-grammar/tests/golden_analyze/algorithms__<name>.json`, because
@@ -54,6 +60,11 @@ The per-program notes are in [`docs/`](docs). Notes that cover several
 programs get a file of their own there, such as
 `docs/tsp_constructive_shared_notes.md`. Code shared by several programs,
 such as the test fixture `src/tsp.rs`, is declared by hand in `src/lib.rs`.
+The TSP programs share `data/tsp/cities.csv`.
+
+A file in `tests/` whose name ends in `_inputs.rs` is its own test binary with
+one test, because it changes the working directory to a temporary one to run
+the program on files it writes.
 
 `cargo fmt` follows `mod` declarations in the sources, so it does not reach
 the discovered files. The pre-commit hook and the style workflow check them
@@ -65,11 +76,15 @@ rustfmt --check --edition 2021 examples/algorithms/src/*.rs \
   examples/algorithms/tests/complexity/*.rs
 ```
 
+That command does not cover `tests/<name>_inputs.rs`, which `cargo fmt`
+reaches.
+
 ## Changing a program
 
-Edit that program's files. Nothing else in the crate names the program. If
-the analyzer output changes, re-bless its golden file as in step 6 below
-and review the diff.
+Edit that program's files. Elsewhere, the tests in `src/tsp.rs` run the three
+metaheuristic TSP programs by name, and the grammar's `analyze_default_golden`
+test names `gcd` and `tsp_brute_force`. If the analyzer output changes,
+re-bless its golden file as in step 6 below and review the diff.
 
 Keep the criterion ID in `benches/programs/<name>.rs` unless the change is
 meant to drop the stored baseline: `.github/workflows/bench.yaml` compares
@@ -94,28 +109,32 @@ results by ID.
    analyze_default_golden` and check that the only change under
    `marigold-grammar/tests/golden_analyze` is the new file.
 7. Run `cargo test -p algorithms --all-features`,
-   `cargo bench --bench algorithms_bench --features tokio -- --list` from
+   `cargo bench --bench algorithms_bench --features tokio,io -- --list` from
    this directory, the `rustfmt` command above and
    `npx --yes markdownlint-cli2 "examples/algorithms/**/*.md"` from the
    repository root.
 
 A program without `src/<name>.rs` fails the build with the missing path.
-After these steps `git status` shows six new files and no change to a
-tracked file.
+After these steps `git status` shows six new files, plus any instance files
+and `_inputs.rs` test, and no change to a tracked file.
 
 ## Writing a program
 
 - `map`, `filter` and `fold` take function names, not closures. Functions are
-  emitted as plain `fn`, so bodies may allocate and use iterators. The examples
-  here use fixed size arrays and `while` loops because they were written when
-  functions were emitted as `const fn`. Array literals need an explicit element
-  type when a method such as `.abs()` is called on their items.
+  emitted as plain `fn`, so bodies may allocate and use iterators. Some older
+  examples use fixed size arrays and `while` loops because they were written
+  when functions were emitted as `const fn`. Array literals need an explicit
+  element type when a method such as `.abs()` is called on their items.
+- A `struct` is `Copy`, so it cannot hold a `Vec`. A fold state that needs
+  lists is a boxed tuple of vectors of structs.
+- A function parameter cannot be `&mut` or `mut`. Move a helper that needs
+  one inside its caller.
 - There are no comments at top level of a `.marigold` file. References live
   in the program's file in `docs/`.
-- Fixed-size inputs are declared inside functions. The analyzer sees only the
-  stream shape, so loops that live inside a function body are invisible to it.
+- Put the iteration or search space in the stream, and read an instance as a
+  stream input where the program can. The analyzer sees only the stream shape,
+  so loops and inputs inside a function body are invisible to it.
 - Keep this file and the files in `docs/` within 80 columns (markdownlint
   enforces it, tables included).
 - The `program!` macro allows `clippy::clone_on_copy` because the default
-  `filter` codegen calls `.clone()` on the item, which is a `Copy` array for
-  programs such as `kruskal`.
+  `filter` codegen calls `.clone()` on the item, which may be `Copy`.

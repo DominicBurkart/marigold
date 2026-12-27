@@ -1,84 +1,86 @@
-program!("tsp_nearest_neighbour" => [i64; 11]);
+#![cfg(feature = "io")]
+
+program!("tsp_nearest_neighbour" => Box<(Vec<usize>, u32)>);
+
+pub mod oracle {
+    fn dist(a: (i32, i32), b: (i32, i32)) -> u32 {
+        a.0.abs_diff(b.0) + a.1.abs_diff(b.1)
+    }
+
+    pub fn check(cities: &[(i32, i32)], tour: &[usize], length: u32) -> Result<(), String> {
+        let mut sorted = tour.to_vec();
+        sorted.sort_unstable();
+        if sorted != (0..cities.len()).collect::<Vec<_>>() {
+            return Err(format!("not a permutation: {tour:?}"));
+        }
+        if tour.first() != Some(&0) {
+            return Err(format!("does not start at city 0: {tour:?}"));
+        }
+        for step in 1..tour.len() {
+            let from = cities[tour[step - 1]];
+            let chosen = (dist(from, cities[tour[step]]), tour[step]);
+            if let Some(&better) = tour[step..]
+                .iter()
+                .find(|&&c| (dist(from, cities[c]), c) < chosen)
+            {
+                return Err(format!("step {step} skips the nearer city {better}"));
+            }
+        }
+        let closed: u32 = (0..tour.len())
+            .map(|i| dist(cities[tour[i]], cities[tour[(i + 1) % tour.len()]]))
+            .sum();
+        if closed != length {
+            return Err(format!("reported {length}, the tour measures {closed}"));
+        }
+        Ok(())
+    }
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::block_on;
-    use crate::tsp::{dist, optimum, tour_length, N};
+    use crate::tsp::{cities, dist, optimum, N};
 
-    const PROGRAM: &str = include_str!("../programs/tsp_nearest_neighbour.marigold");
-    const PINNED_TOUR: [i64; N] = [0, 1, 8, 4, 6, 5, 3, 7, 2, 9];
-    const PINNED_LENGTH: i32 = 90;
-
-    fn solve() -> ([i64; N], i64) {
-        let out = block_on(run());
+    fn solve() -> (Vec<usize>, u32) {
+        let mut out = crate::runtime().block_on(run());
         assert_eq!(out.len(), 1);
-        let mut tour = [0i64; N];
-        tour.copy_from_slice(&out[0][..N]);
-        (tour, out[0][N])
-    }
-
-    fn reference_nearest_neighbour_from_city_zero() -> Vec<usize> {
-        let mut tour = vec![0usize];
-        while tour.len() < N {
-            let last = *tour.last().unwrap();
-            let next = (0..N)
-                .filter(|c| !tour.contains(c))
-                .min_by_key(|&c| (dist(last, c), c))
-                .unwrap();
-            tour.push(next);
-        }
-        tour
+        *out.remove(0)
     }
 
     #[test]
-    fn starts_at_city_zero_and_visits_every_city_once() {
-        let (tour, _) = solve();
-        assert_eq!(tour[0], 0);
-        let mut sorted: Vec<usize> = tour.iter().map(|&c| c as usize).collect();
-        sorted.sort();
-        assert_eq!(sorted, (0..N).collect::<Vec<_>>());
-    }
-
-    #[test]
-    fn matches_independent_python_reference() {
-        let (tour, reported) = solve();
-        assert_eq!(tour, PINNED_TOUR);
-        let as_usize: Vec<usize> = tour.iter().map(|&c| c as usize).collect();
-        assert_eq!(tour_length(&as_usize), PINNED_LENGTH);
-        assert_eq!(reported, i64::from(PINNED_LENGTH));
-    }
-
-    #[test]
-    fn matches_reference_nearest_neighbour_with_lowest_index_tie_break() {
-        let (tour, _) = solve();
-        let as_usize: Vec<usize> = tour.iter().map(|&c| c as usize).collect();
-        assert_eq!(as_usize, reference_nearest_neighbour_from_city_zero());
+    fn every_step_takes_the_nearest_unvisited_city_of_the_shared_instance() {
+        let (tour, length) = solve();
+        assert_eq!(tour.len(), N);
+        assert_eq!(oracle::check(cities(), &tour, length), Ok(()));
     }
 
     #[test]
     fn the_first_step_is_a_tie_that_the_lowest_index_rule_resolves() {
         assert_eq!(dist(0, 1), dist(0, 2));
         assert!((3..N).all(|c| dist(0, c) > dist(0, 1)));
-        let (tour, _) = solve();
-        assert_eq!(tour[1], 1);
+        assert_eq!(solve().0[1], 1);
     }
 
     #[test]
     fn length_is_at_least_the_optimum() {
-        let (_, reported) = solve();
-        assert!(reported >= i64::from(optimum()));
-    }
-
-    #[test]
-    fn program_embeds_the_start_city_step_count_and_tie_break() {
-        assert!(PROGRAM.contains("[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]"));
-        assert!(PROGRAM.contains("range(0, 9).fold(start, extend_tour)"));
-        assert!(PROGRAM.contains("if d < best_d {"));
+        assert!(solve().1 >= optimum() as u32);
     }
 
     #[test]
     fn is_deterministic() {
-        assert_eq!(block_on(run()), block_on(run()));
+        assert_eq!(
+            crate::runtime().block_on(run()),
+            crate::runtime().block_on(run())
+        );
+    }
+
+    #[test]
+    fn oracle_rejects_wrong_tours() {
+        let line = [(0, 0), (1, 0), (3, 0)];
+        assert_eq!(oracle::check(&line, &[0, 1, 2], 6), Ok(()));
+        assert!(oracle::check(&line, &[0, 2, 1], 6).is_err());
+        assert!(oracle::check(&line, &[1, 0, 2], 6).is_err());
+        assert!(oracle::check(&line, &[0, 1, 1], 6).is_err());
+        assert!(oracle::check(&line, &[0, 1, 2], 5).is_err());
     }
 }

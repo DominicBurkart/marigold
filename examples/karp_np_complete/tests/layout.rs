@@ -45,9 +45,8 @@ fn every_program_is_listed_tested_and_documented() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let listed = listed_programs(root);
     let programs = programs(root);
-    assert!(!programs.is_empty());
+    assert_eq!(listed, programs);
     for name in programs {
-        assert!(listed.contains(&name), "{name} is not in the README table");
         for file in [format!("tests/{name}.rs"), format!("docs/{name}.md")] {
             assert!(root.join(&file).is_file(), "{file} is missing");
         }

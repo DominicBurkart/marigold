@@ -2,58 +2,75 @@
 
 - Issue: [#412](https://github.com/DominicBurkart/marigold/issues/412)
 - Reference: [Binary search algorithm][binary-search]
-- Canonical complexity: O(log n) per query
-- Analyzer estimate: O(1), exact O(2), cardinality 1: a fold over the
-  constant `range(0, 5)` and a map.
+- Canonical complexity: O(log t) per query over a table of t entries
+- Needs `--features io`.
 
-The spine is a fold with one halving round per step, over the sorted
-16-element array declared in `sorted()`. Each round halves the `[lo, hi)`
-interval of all 8 queries in `targets()` at once and the final map returns the
-8 lower-bound indices (the first index whose element is not less than the
-target). The program is a fixed-iteration fold sized for the worst case: the
-interval starts with 17 candidates (0 through 16), so 5 rounds are needed and
-5 is the cap. It is O(1) by construction, not a demonstration of O(log n). The
-analyzer cannot see data-dependent early exit
-([#429](https://github.com/DominicBurkart/marigold/issues/429)), the per-round
-work lives in the fn body
-([#416](https://github.com/DominicBurkart/marigold/issues/416)) and sizes are
-constants ([#415](https://github.com/DominicBurkart/marigold/issues/415)).
-`tests/complexity.rs` pins the 5-round prefix (derived from the program file),
-the single folded state and exact O(2), and asserts the class is not `OLogN`.
+## Program
 
-The queries are `0` (below the minimum), `1` (first element), `3` (duplicate
-run, returns its first index 1), `7` (unique hit), `8` (miss between
-elements), `12` (duplicate run of three, index 5), `99` (last element) and
-`100` (above the maximum, index 16 = length). Tests compare the result with
-`partition_point`, with `binary_search().is_ok()` for found versus absent, and
-with the pinned vector `[0, 0, 1, 3, 4, 5, 15, 16]`. The pinned numbers were
-checked with an independent Python script. A test reads `sorted`, `targets`
-and the round count out of the program text and compares them with the
-oracle's constants. The cap tests simulate the same loop: 5 rounds are
-correct for every target from -5 to 105 and 4 rounds are wrong for the query
-`3`.
+10,000 queries are read from `data/binary_search/queries.csv` and a `map` finds
+the lower bound of each in a sorted table of 1,024 entries: the index of the
+first entry that is not less than the target. The table is in
+`data/binary_search/table.rs`, which the program and the tests both include.
+The `include!` is inside a function, so the analyzer does not see the table. The
+proposed
+[#499](https://github.com/DominicBurkart/marigold/issues/499) E4 could replace
+it: read the table from a file, fold it into one array, and let `fold_each` hand
+that array to every query. It would need fixed-length array fields (E8 there,
+also proposed) and would copy all 1,024 entries into each query. E4 and E8 are
+not implemented.
 
-Mutations run against the program, each with `cargo test -p algorithms
---no-fail-fast`:
+The table and the queries were made up for this example by a one-off Python
+script that is not kept in the repository, using `random.Random(412)`. The
+table is 1,020 random values from 10 to 60,000, sorted, plus second copies of
+four of them. Six queries are chosen boundary cases. Each of the others is a
+table entry, with probability 0.3, or a value from 0 to 61,000.
 
-- Killed by the behavior tests: 4 rounds (also by the round-count pin and
-  the complexity pin); mid rounded up; `lo = mid`; `hi = mid - 1`;
-  `hi = mid + 1`; `<=` in the comparison (upper bound instead of lower
-  bound); guard `lo <= hi`; guard removed; initial `hi` 15; changing the
-  sorted element `7` to `6` or `99` to `98` (both move a query's lower bound,
-  and the drift test also fails).
-- Killed only by the drift test: changes that leave every lower bound
-  unchanged, namely `40, 40` to `40, 41`, `70` to `71`, target `8` to `9`
-  (still a miss at index 4) and target `100` to `101` (still index 16). No
-  behavior test can see these; a sorted element or target change is caught by
-  a behavior test only when it moves some query's lower bound or hit flag.
-- Survivors, equivalent: `lo + (hi - lo) / 2` for the midpoint (same value);
-  returning `hi` instead of `lo` (after 5 rounds every interval has
-  `lo == hi`, so the mutation is equivalent under the cap).
-- 6 rounds is output-equivalent (a spare round does nothing once `lo == hi`).
-  It fails two pins, not a behavior test: the round-count drift test
-  `program_data_equals_the_oracle_data` and
-  `binary_search_canonical_class_is_not_representable` (the 5-round prefix
-  cardinality).
+## What the analyzer reports
+
+With the query count named `n`, the time class is O(n). The halvings inside the
+function are not counted
+([#416](https://github.com/DominicBurkart/marigold/issues/416)). Without a name
+the class is O(?);
+[#499](https://github.com/DominicBurkart/marigold/issues/499) E10 would let
+the program name its size.
+
+## What Marigold lacks
+
+The loop in `lower_bound` stops on a data-dependent condition
+([#429](https://github.com/DominicBurkart/marigold/issues/429)) and runs once
+per stream item. `fold_while`
+([#499](https://github.com/DominicBurkart/marigold/issues/499) E6) stops a fold
+over a whole stream, so it could express one query but not a loop for each of
+10,000 queries. The proposed S11, `iterate(step, keep_going, max=k)`
+([comment on #502](https://github.com/DominicBurkart/marigold/issues/502#issuecomment-8042729237)),
+would express such a loop. It is not implemented.
+
+A test compares every result with a linear count of the smaller entries, and a
+property test does the same for random queries.
+
+## Bench
+
+`binary_search/10000_queries`: one run pushes 10,000 items through the stream in
+1.95 ms, 195 ns per item (2026-12-24, 1-minute load below 20), from
+`examples/algorithms`:
+
+```sh
+cargo bench --bench algorithms_bench --features tokio,io -- '^binary_search/'
+```
+
+The time includes reading and parsing the CSV file.
+
+## Mutants
+
+Each mutant was applied to the program, run with
+`cargo test -p algorithms --features io`, and removed.
+
+Killed by the linear count: `<=` for `<`; `middle + 2`; `middle - 1`; a search
+that starts at 1 or ends one entry early; stopping one halving early. The
+property test also kills these, though not the start at 1 on every run: that
+mutant changes the result only for a target at or below the first table entry,
+12, which the test seldom draws. A reviewer saw it fail in 9 of 40 runs.
+
+`(low + high) / 2` survives. It is equivalent for a table of this size.
 
 [binary-search]: https://en.wikipedia.org/wiki/Binary_search_algorithm
