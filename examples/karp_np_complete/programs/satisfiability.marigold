@@ -1,0 +1,122 @@
+struct Assignment {
+    values: u32,
+}
+
+struct Clause {
+    positive: u32,
+    negative: u32,
+}
+
+fn clauses() -> [Clause; 84] {
+    [
+        Clause { positive: 8194, negative: 0 },
+        Clause { positive: 2, negative: 32768 },
+        Clause { positive: 0, negative: 528 },
+        Clause { positive: 0, negative: 96 },
+        Clause { positive: 0, negative: 2304 },
+        Clause { positive: 1024, negative: 16384 },
+        Clause { positive: 292, negative: 0 },
+        Clause { positive: 16, negative: 16640 },
+        Clause { positive: 0, negative: 20544 },
+        Clause { positive: 32, negative: 10240 },
+        Clause { positive: 17664, negative: 0 },
+        Clause { positive: 1024, negative: 2176 },
+        Clause { positive: 16512, negative: 1024 },
+        Clause { positive: 544, negative: 16384 },
+        Clause { positive: 8192, negative: 2064 },
+        Clause { positive: 4100, negative: 8192 },
+        Clause { positive: 513, negative: 8 },
+        Clause { positive: 4104, negative: 256 },
+        Clause { positive: 2112, negative: 2 },
+        Clause { positive: 129, negative: 1024 },
+        Clause { positive: 1, negative: 48 },
+        Clause { positive: 513, negative: 64 },
+        Clause { positive: 0, negative: 35 },
+        Clause { positive: 544, negative: 128 },
+        Clause { positive: 0, negative: 16402 },
+        Clause { positive: 10, negative: 32768 },
+        Clause { positive: 0, negative: 28672 },
+        Clause { positive: 32800, negative: 256 },
+        Clause { positive: 0, negative: 9217 },
+        Clause { positive: 257, negative: 4 },
+        Clause { positive: 16392, negative: 2 },
+        Clause { positive: 4096, negative: 640 },
+        Clause { positive: 272, negative: 8192 },
+        Clause { positive: 258, negative: 32 },
+        Clause { positive: 4128, negative: 8 },
+        Clause { positive: 16, negative: 16640 },
+        Clause { positive: 2112, negative: 36864 },
+        Clause { positive: 16384, negative: 1058 },
+        Clause { positive: 34848, negative: 16 },
+        Clause { positive: 4096, negative: 9280 },
+        Clause { positive: 16904, negative: 8192 },
+        Clause { positive: 4228, negative: 8 },
+        Clause { positive: 2112, negative: 18 },
+        Clause { positive: 2050, negative: 65 },
+        Clause { positive: 36, negative: 640 },
+        Clause { positive: 25728, negative: 0 },
+        Clause { positive: 16384, negative: 11264 },
+        Clause { positive: 0, negative: 18692 },
+        Clause { positive: 66, negative: 20 },
+        Clause { positive: 260, negative: 514 },
+        Clause { positive: 2192, negative: 256 },
+        Clause { positive: 4096, negative: 18944 },
+        Clause { positive: 22532, negative: 0 },
+        Clause { positive: 8192, negative: 3200 },
+        Clause { positive: 8196, negative: 6144 },
+        Clause { positive: 0, negative: 417 },
+        Clause { positive: 72, negative: 2049 },
+        Clause { positive: 8192, negative: 37120 },
+        Clause { positive: 33280, negative: 4100 },
+        Clause { positive: 2048, negative: 168 },
+        Clause { positive: 4224, negative: 1540 },
+        Clause { positive: 2112, negative: 12292 },
+        Clause { positive: 34000, negative: 0 },
+        Clause { positive: 4224, negative: 1544 },
+        Clause { positive: 8196, negative: 16432 },
+        Clause { positive: 1088, negative: 268 },
+        Clause { positive: 136, negative: 16642 },
+        Clause { positive: 2090, negative: 8192 },
+        Clause { positive: 19472, negative: 128 },
+        Clause { positive: 18432, negative: 4132 },
+        Clause { positive: 2560, negative: 1296 },
+        Clause { positive: 34560, negative: 4096 },
+        Clause { positive: 166, negative: 16384 },
+        Clause { positive: 32, negative: 8457 },
+        Clause { positive: 138, negative: 2080 },
+        Clause { positive: 8204, negative: 2080 },
+        Clause { positive: 40966, negative: 16448 },
+        Clause { positive: 8, negative: 6337 },
+        Clause { positive: 43012, negative: 192 },
+        Clause { positive: 240, negative: 3 },
+        Clause { positive: 13440, negative: 32769 },
+        Clause { positive: 17665, negative: 96 },
+        Clause { positive: 9, negative: 53760 },
+        Clause { positive: 1326, negative: 0 },
+    ]
+}
+
+fn assign(picks: [i32; 16]) -> Assignment {
+    let values = picks
+        .iter()
+        .enumerate()
+        .filter(|(_, pick)| **pick == 1)
+        .fold(0, |values, (variable, _)| values | (1 << variable));
+    Assignment { values }
+}
+
+fn satisfies(values: u32, clauses: &[Clause]) -> bool {
+    clauses
+        .iter()
+        .all(|clause| (values & clause.positive) | (!values & clause.negative) != 0)
+}
+
+fn satisfies_instance(assignment: Assignment) -> bool {
+    satisfies(assignment.values, &clauses())
+}
+
+fn lowest_values(a: &Assignment, b: &Assignment) -> std::cmp::Ordering {
+    b.values.cmp(&a.values)
+}
+
+range(0, 2).permutations_with_replacement(16).map(assign).filter(satisfies_instance).keep_first_n(1, lowest_values).return
