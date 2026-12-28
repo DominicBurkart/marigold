@@ -27,6 +27,7 @@ fn seeded_tour() -> Vec<Slot> {
             City { id: field() as usize, x: field(), y: field() }
         })
         .collect();
+    assert_eq!(tour.len(), 10, "tsp_two_opt_or_opt takes exactly ten cities");
     let mut seed = 982u64;
     for i in (1..tour.len()).rev() {
         seed = (seed * 1103515245 + 12345) % 2147483648;

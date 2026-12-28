@@ -29,7 +29,8 @@ row hands the value to every transition. The fold would take the city table from
 the first transition it sees, so the empty table would no longer need the file.
 The cost is one copy of the value in each item. The value has a fixed size, so
 it would also need the arrays of E8. Neither is implemented. The number of
-cities, ten, is written in the program.
+cities, ten, is written in the program, and that function panics on any other
+number of rows.
 
 ## What Marigold lacks
 
@@ -49,7 +50,8 @@ cities, ten, is written in the program.
 ## Tests
 
 Enumeration of every tour, in Rust, is the oracle: on the shared cities and on
-random ten-city instances.
+random ten-city instances. A separate test gives the program nine, ten and
+eleven rows and expects an answer for ten only.
 
 ## Bench
 
