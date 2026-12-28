@@ -9,10 +9,8 @@ that react to regressions in Marigold internals.
 
 ## The 21 problems
 
-A problem is implemented when `programs/<program>.marigold` exists. The names
-below are fixed, so adding a program does not edit this file. The pilot
-([#498][i498]) implemented `clique` and `subset_sum`; list `programs/` for the
-current set.
+All 21 problems are implemented, each as `programs/<program>.marigold` under
+the name below.
 
 | No. | Karp's name | Program |
 | --: | --- | --- |
