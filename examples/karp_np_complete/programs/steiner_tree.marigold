@@ -1,0 +1,83 @@
+struct Link {
+    u: u32,
+    v: u32,
+    weight: i64,
+}
+
+struct Tree {
+    edges: u32,
+    weight: i64,
+}
+
+fn link(u: u32, v: u32, weight: i64) -> Link {
+    Link { u, v, weight }
+}
+
+fn links() -> [Link; 16] {
+    [
+        link(0, 1, 4), link(0, 3, 7), link(0, 4, 5), link(0, 7, 1),
+        link(1, 4, 2), link(2, 4, 6), link(2, 6, 8), link(3, 6, 5),
+        link(3, 7, 6), link(3, 8, 3), link(4, 6, 8), link(4, 8, 2),
+        link(5, 6, 4), link(6, 7, 6), link(6, 8, 9), link(7, 8, 3),
+    ]
+}
+
+fn terminals() -> u32 {
+    0b1111
+}
+
+fn bound() -> i64 {
+    17
+}
+
+fn grow(picks: &[i32], links: &[Link]) -> Tree {
+    picks
+        .iter()
+        .zip(links)
+        .enumerate()
+        .filter(|(_, (pick, _))| **pick == 1)
+        .fold(Tree { edges: 0, weight: 0 }, |tree, (index, (_, link))| Tree {
+            edges: tree.edges | (1 << index),
+            weight: tree.weight + link.weight,
+        })
+}
+
+fn is_tree_spanning(edges: u32, links: &[Link], terminals: u32) -> bool {
+    let mut component: Vec<u32> = (0..32).collect();
+    let mut covered = terminals;
+    let mut used = 0;
+    for (index, link) in links.iter().enumerate() {
+        if (edges >> index) & 1 == 1 {
+            let kept = component[link.u as usize];
+            let merged = component[link.v as usize];
+            if kept == merged {
+                return false;
+            }
+            component
+                .iter_mut()
+                .filter(|part| **part == merged)
+                .for_each(|part| *part = kept);
+            covered |= (1 << link.u) | (1 << link.v);
+            used += 1;
+        }
+    }
+    covered.count_ones() == used + 1
+}
+
+fn grow_instance(picks: [i32; 16]) -> Tree {
+    grow(&picks, &links())
+}
+
+fn within(tree: Tree, bound: i64) -> bool {
+    tree.weight <= bound
+}
+
+fn solves_instance(tree: Tree) -> bool {
+    within(tree, bound()) && is_tree_spanning(tree.edges, &links(), terminals())
+}
+
+fn lighter(a: &Tree, b: &Tree) -> std::cmp::Ordering {
+    (b.weight, b.edges).cmp(&(a.weight, a.edges))
+}
+
+range(0, 2).permutations_with_replacement(16).map(grow_instance).filter(solves_instance).keep_first_n(1, lighter).return
