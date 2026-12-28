@@ -26,6 +26,7 @@ fn unreached_paths() -> Vec<Path> {
             City { id: field() as usize, x: field(), y: field() }
         })
         .collect();
+    assert_eq!(cities.len(), 10, "tsp_held_karp takes exactly ten cities");
     let mut paths: Vec<Path> = (0..1 << 10)
         .flat_map(|_| cities.iter().map(|&end| Path { end, length: u32::MAX }))
         .collect();

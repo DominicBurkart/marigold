@@ -35,7 +35,8 @@ fold's initial state. The proposed
 [#499](https://github.com/DominicBurkart/marigold/issues/499) E4 would cover it:
 fold the file into one value and let `fold_each` hand it to every move, so that
 the fold builds the start tour from the first move it sees. It would also need
-the arrays of E8. Neither is implemented.
+the arrays of E8. Neither is implemented. The move codes are written for ten
+cities, and that function panics on any other number of rows.
 
 The moves are a fixed neighbourhood. There is none of the variable-depth
 search of Lin-Kernighan and none of the candidate sets of LKH.
@@ -59,8 +60,16 @@ search of Lin-Kernighan and none of the candidate sets of LKH.
 A second best-improvement search in Rust is the oracle: on the shared cities
 and on random ten-city instances. On the shared cities it also checks that the
 search has converged before the last pass and that no move shortens the
-result. The result is a tour of length 84, the optimum; the seed was chosen to
-make mutants visible, so this says nothing about typical quality.
+result.
+
+On the random instances a second check does not repeat the search. The result
+must visit every city once from city 0, have the reported length, be no shorter
+than the best of all tours, and have no shorter neighbour among its reversals
+and relocations, which the test enumerates itself. Another test gives the
+program nine, ten and eleven rows and expects an answer for ten only.
+
+The result on the shared cities is a tour of length 84, the optimum; the seed
+was chosen to make mutants visible, so this says nothing about typical quality.
 
 ## Bench
 

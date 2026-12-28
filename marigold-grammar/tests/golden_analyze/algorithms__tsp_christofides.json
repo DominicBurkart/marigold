@@ -20,10 +20,10 @@
   "nodes": [
     {
       "name": null,
-      "expr_index": 12,
+      "expr_index": 16,
       "range": {
-        "start": 4122,
-        "end": 4304
+        "start": 4811,
+        "end": 4993
       },
       "complexity": {
         "description": "input.ok_or_panic().permutations_with_replacement(2).fold(...).map(...).map(...).map(...).return",

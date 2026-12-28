@@ -22,8 +22,8 @@
       "name": null,
       "expr_index": 12,
       "range": {
-        "start": 2810,
-        "end": 2910
+        "start": 2889,
+        "end": 2989
       },
       "complexity": {
         "description": "input.map(...).filter(...).fold(...).map(...).return",

@@ -7,14 +7,19 @@ pub mod oracle {
         a.0.abs_diff(b.0) + a.1.abs_diff(b.1)
     }
 
-    pub fn check(cities: &[(i32, i32)], tour: &[usize], length: u32) -> Result<(), String> {
+    pub fn check(
+        cities: &[(i32, i32)],
+        start: usize,
+        tour: &[usize],
+        length: u32,
+    ) -> Result<(), String> {
         let mut sorted = tour.to_vec();
         sorted.sort_unstable();
         if sorted != (0..cities.len()).collect::<Vec<_>>() {
             return Err(format!("not a permutation: {tour:?}"));
         }
-        if tour.first() != Some(&0) {
-            return Err(format!("does not start at city 0: {tour:?}"));
+        if tour.first() != Some(&start) {
+            return Err(format!("does not start at city {start}: {tour:?}"));
         }
         for step in 1..tour.len() {
             let from = cities[tour[step - 1]];
@@ -51,7 +56,7 @@ mod tests {
     fn every_step_takes_the_nearest_unvisited_city_of_the_shared_instance() {
         let (tour, length) = solve();
         assert_eq!(tour.len(), N);
-        assert_eq!(oracle::check(cities(), &tour, length), Ok(()));
+        assert_eq!(oracle::check(cities(), 0, &tour, length), Ok(()));
     }
 
     #[test]
@@ -77,10 +82,10 @@ mod tests {
     #[test]
     fn oracle_rejects_wrong_tours() {
         let line = [(0, 0), (1, 0), (3, 0)];
-        assert_eq!(oracle::check(&line, &[0, 1, 2], 6), Ok(()));
-        assert!(oracle::check(&line, &[0, 2, 1], 6).is_err());
-        assert!(oracle::check(&line, &[1, 0, 2], 6).is_err());
-        assert!(oracle::check(&line, &[0, 1, 1], 6).is_err());
-        assert!(oracle::check(&line, &[0, 1, 2], 5).is_err());
+        assert_eq!(oracle::check(&line, 0, &[0, 1, 2], 6), Ok(()));
+        assert!(oracle::check(&line, 0, &[0, 2, 1], 6).is_err());
+        assert!(oracle::check(&line, 0, &[1, 0, 2], 6).is_err());
+        assert!(oracle::check(&line, 0, &[0, 1, 1], 6).is_err());
+        assert!(oracle::check(&line, 0, &[0, 1, 2], 5).is_err());
     }
 }
