@@ -1,146 +1,143 @@
-fn dist(a: i64, b: i64) -> i64 {
-    let xs: [i32; 10] = [0, 4, 9, 13, 6, 15, 2, 11, 8, 17];
-    let ys: [i32; 10] = [0, 7, 2, 8, 12, 15, 14, 5, 9, 3];
-    ((xs[a as usize] - xs[b as usize]).abs() + (ys[a as usize] - ys[b as usize]).abs()) as i64
+struct City {
+    id: usize,
+    x: i32,
+    y: i32,
 }
 
-fn tour_len(t: [i64; 10]) -> i64 {
-    let mut i = 0;
-    let mut total = 0;
-    while i < 10 {
-        total += dist(t[i], t[(i + 1) % 10]);
-        i += 1;
+struct Trail {
+    pheromone: u64,
+}
+
+struct Place {
+    here: City,
+    best: City,
+}
+
+struct Walk {
+    seen: u32,
+    total: u64,
+    chosen: City,
+    shortest: u32,
+}
+
+struct Candidate {
+    ant: usize,
+    step: usize,
+    slot: usize,
+    city: usize,
+    draw: u32,
+}
+
+fn read_cities() -> Vec<City> {
+    std::fs::read_to_string("data/tsp/cities.csv")
+        .expect("data/tsp/cities.csv")
+        .lines()
+        .skip(1)
+        .map(|line| {
+            let mut fields = line.split(',');
+            let mut field = || fields.next().and_then(|v| v.parse::<i32>().ok()).expect("a number");
+            City { id: field() as usize, x: field(), y: field() }
+        })
+        .collect()
+}
+
+fn distance(a: City, b: City) -> u32 {
+    a.x.abs_diff(b.x) + a.y.abs_diff(b.y)
+}
+
+fn draw(counter: u64) -> u64 {
+    let mut z = (counter + 24680).wrapping_mul(0x9E3779B97F4A7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
+    z ^ (z >> 31)
+}
+
+fn decode(index: i32) -> Candidate {
+    let index = index as u64;
+    let step = index / 10 % 10;
+    let uniform = draw(index);
+    let city = if step == 0 { draw(index - index % 100) % 10 } else { index % 10 };
+    Candidate {
+        ant: (index / 100 % 8) as usize,
+        step: step as usize,
+        slot: (index % 10) as usize,
+        city: city as usize,
+        draw: (uniform >> 32) as u32,
     }
-    total
 }
 
-fn next_rng(r: i64) -> i64 {
-    (r * 1103515245 + 12345) % 2147483648
+fn is_choice(c: Candidate) -> bool {
+    c.step > 0 || c.slot == 0
 }
 
-fn start() -> [i64; 112] {
-    let mut s = [0; 112];
-    let mut i = 0;
-    while i < 100 {
-        s[i] = 1000;
-        i += 1;
-    }
-    i = 0;
-    while i < 10 {
-        s[100 + i] = i as i64;
-        i += 1;
-    }
-    s[110] = tour_len([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    s[111] = 24680;
-    s
+fn untouched_colony() -> Box<(Vec<Place>,Vec<Trail>,Vec<City>,Walk)> {
+    let cities = read_cities();
+    let trails = vec![Trail { pheromone: 1000 }; cities.len() * cities.len()];
+    let tours = cities.iter().cycle().take(8 * cities.len()).copied().collect();
+    let walk = Walk { seen: 0, total: 0, chosen: cities[0], shortest: length(&cities) };
+    let places = cities.into_iter().map(|city| Place { here: city, best: city }).collect();
+    Box::new((places, trails, tours, walk))
 }
 
-fn next_city(state: [i64; 112], current: usize, visited: [bool; 10], draw: i64) -> usize {
-    let mut weights = [0; 10];
-    let mut total = 0;
-    let mut j = 0;
-    while j < 10 {
-        if !visited[j] {
-            let d = dist(current as i64, j as i64);
-            weights[j] = state[current * 10 + j] * (10000 / (d * d));
-            total += weights[j];
+fn length(tour: &[City]) -> u32 {
+    (0..tour.len()).map(|i| distance(tour[i], tour[(i + 1) % tour.len()])).sum()
+}
+
+fn consider(state: Box<(Vec<Place>,Vec<Trail>,Vec<City>,Walk)>, c: Candidate) -> Box<(Vec<Place>,Vec<Trail>,Vec<City>,Walk)> {
+    fn evaporate_and_deposit(places: &mut [Place], trails: &mut [Trail], tours: &[City], walk: &mut Walk) {
+        for trail in trails.iter_mut() {
+            trail.pheromone = (trail.pheromone * 90 / 100).max(10);
         }
-        j += 1;
-    }
-    let pick = draw >> 8;
-    let mut cum = 0;
-    let mut chosen = 10;
-    j = 0;
-    while j < 10 {
-        if !visited[j] {
-            cum += weights[j];
-            if chosen == 10 && cum * 8388608 > pick * total {
-                chosen = j;
+        for tour in tours.chunks(10) {
+            let measured = length(tour);
+            let deposit = 100000 / u64::from(measured).max(1);
+            for (i, city) in tour.iter().enumerate() {
+                let next = tour[(i + 1) % tour.len()];
+                trails[city.id * 10 + next.id].pheromone += deposit;
+                trails[next.id * 10 + city.id].pheromone += deposit;
+            }
+            if measured < walk.shortest {
+                walk.shortest = measured;
+                for (place, &city) in places.iter_mut().zip(tour) {
+                    place.best = city;
+                }
             }
         }
-        j += 1;
     }
-    if chosen == 10 {
-        j = 0;
-        while j < 10 {
-            if !visited[j] {
-                chosen = j;
-            }
-            j += 1;
+    let mut state = state;
+    let (places, trails, tours, walk) = &mut *state;
+    let here = c.ant * 10 + c.step;
+    let city = places[c.city].here;
+    if c.step == 0 {
+        tours[here] = city;
+        walk.seen = 1 << city.id;
+        return state;
+    }
+    let from = tours[here - 1];
+    if c.slot == 0 {
+        walk.total = 0;
+        walk.chosen = from;
+    }
+    if walk.seen & (1 << city.id) == 0 {
+        let d = u64::from(distance(from, city)).max(1);
+        let weight = trails[from.id * 10 + city.id].pheromone * (1_000_000 / (d * d)).max(1);
+        walk.total += weight;
+        if u128::from(c.draw) * u128::from(walk.total) < u128::from(weight) << 32 {
+            walk.chosen = city;
         }
     }
-    chosen
+    if c.slot == 9 {
+        tours[here] = walk.chosen;
+        walk.seen |= 1 << walk.chosen.id;
+        if c.ant == 7 && c.step == 9 {
+            evaporate_and_deposit(places, trails, tours, walk);
+        }
+    }
+    state
 }
 
-fn iterate(state: [i64; 112], _round: i32) -> [i64; 112] {
-    let mut s = state;
-    let mut r = s[111];
-    let mut ants = [0; 80];
-    let mut a = 0;
-    while a < 8 {
-        r = next_rng(r);
-        let mut current = ((r >> 16) % 10) as usize;
-        let mut visited = [false; 10];
-        visited[current] = true;
-        ants[a * 10] = current as i64;
-        let mut n = 1;
-        while n < 10 {
-            r = next_rng(r);
-            current = next_city(state, current, visited, r);
-            visited[current] = true;
-            ants[a * 10 + n] = current as i64;
-            n += 1;
-        }
-        a += 1;
-    }
-    let mut e = 0;
-    while e < 100 {
-        s[e] = s[e] * 90 / 100;
-        if s[e] < 10 {
-            s[e] = 10;
-        }
-        e += 1;
-    }
-    a = 0;
-    while a < 8 {
-        let mut t = [0; 10];
-        let mut i = 0;
-        while i < 10 {
-            t[i] = ants[a * 10 + i];
-            i += 1;
-        }
-        let l = tour_len(t);
-        let deposit = 100000 / l;
-        i = 0;
-        while i < 10 {
-            let u = t[i] as usize;
-            let v = t[(i + 1) % 10] as usize;
-            s[u * 10 + v] += deposit;
-            s[v * 10 + u] += deposit;
-            i += 1;
-        }
-        if l < s[110] {
-            s[110] = l;
-            i = 0;
-            while i < 10 {
-                s[100 + i] = t[i];
-                i += 1;
-            }
-        }
-        a += 1;
-    }
-    s[111] = r;
-    s
+fn best_tour(state: Box<(Vec<Place>,Vec<Trail>,Vec<City>,Walk)>) -> Box<(Vec<usize>,u32)> {
+    Box::new((state.0.iter().map(|place| place.best.id).collect(), state.3.shortest))
 }
 
-fn best_tour(state: [i64; 112]) -> [i64; 10] {
-    let mut t = [0; 10];
-    let mut i = 0;
-    while i < 10 {
-        t[i] = state[100 + i];
-        i += 1;
-    }
-    t
-}
-
-range(0, 200).fold(start, iterate).map(best_tour).return
+range(0, 160000).map(decode).filter(is_choice).fold(untouched_colony, consider).map(best_tour).return

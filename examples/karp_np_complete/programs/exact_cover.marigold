@@ -1,0 +1,48 @@
+struct Family {
+    chosen: u32,
+    size: u32,
+    covered: u64,
+    overlaps: bool,
+}
+
+fn sets() -> [u64; 14] {
+    [
+        8193, 1632, 16528, 24777, 20, 2308, 36872, 16530, 5131, 2320, 34848, 41124, 5890, 16960,
+    ]
+}
+
+fn universe(sets: &[u64]) -> u64 {
+    sets.iter().fold(0, |all, set| all | set)
+}
+
+fn gather(sets: &[u64], picks: &[i32]) -> Family {
+    let none = Family { chosen: 0, size: 0, covered: 0, overlaps: false };
+    sets.iter()
+        .zip(picks)
+        .enumerate()
+        .filter(|(_, (_, pick))| **pick == 1)
+        .fold(none, |family, (index, (set, _))| Family {
+            chosen: family.chosen | (1 << index),
+            size: family.size + 1,
+            covered: family.covered | set,
+            overlaps: family.overlaps || family.covered & set != 0,
+        })
+}
+
+fn gather_instance(picks: [i32; 14]) -> Family {
+    gather(&sets(), &picks)
+}
+
+fn covers_exactly(family: Family, universe: u64) -> bool {
+    !family.overlaps && family.covered == universe
+}
+
+fn is_exact_cover(family: Family) -> bool {
+    covers_exactly(family, universe(&sets()))
+}
+
+fn fewer_sets(a: &Family, b: &Family) -> std::cmp::Ordering {
+    (b.size, b.chosen).cmp(&(a.size, a.chosen))
+}
+
+range(0, 2).permutations_with_replacement(14).map(gather_instance).filter(is_exact_cover).keep_first_n(1, fewer_sets).return

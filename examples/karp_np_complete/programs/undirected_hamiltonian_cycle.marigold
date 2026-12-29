@@ -1,0 +1,25 @@
+struct Vertex {
+    id: u32,
+    neighbours: u64,
+}
+
+fn has_edge(from: &Vertex, to: &Vertex) -> bool {
+    (from.neighbours >> to.id) & 1 == 1
+}
+
+fn is_hamiltonian_cycle(order: [Vertex; 8]) -> bool {
+    order
+        .iter()
+        .zip(order.iter().cycle().skip(1))
+        .all(|(from, to)| has_edge(from, to))
+}
+
+fn ids(cycle: [Vertex; 8]) -> [u32; 8] {
+    cycle.map(|vertex| vertex.id)
+}
+
+fn lowest_ids(a: &[u32; 8], b: &[u32; 8]) -> std::cmp::Ordering {
+    b.cmp(a)
+}
+
+read_file("vertices.csv", csv, struct=Vertex).ok_or_panic().permutations(8).filter(is_hamiltonian_cycle).map(ids).keep_first_n(1, lowest_ids).return
