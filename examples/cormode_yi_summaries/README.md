@@ -151,8 +151,10 @@ and the bench file have the same text as the ones in
 
 The bench measures the default codegen whatever feature it is built with:
 the helper always emits the single-future code, so `--features tokio` changes
-the runtime the stream runs on and not the generated code. [#498][i498]
-tracks this for every example crate.
+the runtime the stream runs on and not the generated code. Under Cargo
+resolver 2, `m!` also emits the single-future code with `tokio` or
+`async-std` on ([#523][p523]), so the bench measures the code that `m!` users
+get.
 
 `tests/layout.rs` fails if a program is not in the table above or lacks its
 test or documentation file. It also fails if `finalise` or `splitmix64` in a
@@ -368,3 +370,4 @@ in the records and are left out. The year of Metwally et al. is the record's,
 [i501]: https://github.com/DominicBurkart/marigold/issues/501
 [i502]: https://github.com/DominicBurkart/marigold/issues/502
 [i503]: https://github.com/DominicBurkart/marigold/issues/503
+[p523]: https://github.com/DominicBurkart/marigold/pull/523
