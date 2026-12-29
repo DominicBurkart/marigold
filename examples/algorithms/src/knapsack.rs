@@ -1,63 +1,35 @@
-program!("knapsack" => i64);
+program!("knapsack" => u32);
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::block_on;
 
-    const WEIGHTS: [usize; 14] = [12, 7, 11, 8, 9, 6, 14, 5, 10, 13, 4, 15, 3, 2];
-    const VALUES: [i64; 14] = [24, 13, 23, 15, 16, 11, 28, 8, 19, 26, 7, 30, 5, 40];
-    const CAPACITY: usize = 50;
+    const ITEMS: &[(usize, u32)] = &include!("../data/knapsack/items.rs");
+    const CAPACITY: usize = include!("../data/knapsack/capacity.rs");
 
-    fn brute_force(weights: &[usize], values: &[i64], capacity: usize) -> i64 {
-        (0u32..1 << weights.len())
+    fn best_subset(items: &[(usize, u32)], capacity: usize) -> u32 {
+        (0u32..1 << items.len())
             .filter_map(|mask| {
-                let (mut w, mut v) = (0, 0);
-                for i in 0..weights.len() {
-                    if mask >> i & 1 == 1 {
-                        w += weights[i];
-                        v += values[i];
-                    }
-                }
-                (w <= capacity).then_some(v)
+                let chosen = items.iter().enumerate().filter(|(i, _)| mask >> i & 1 == 1);
+                let (weight, value) =
+                    chosen.fold((0, 0), |(w, v), (_, item)| (w + item.0, v + item.1));
+                (weight <= capacity).then_some(value)
             })
             .max()
             .unwrap()
     }
 
-    fn program_array(name: &str) -> Vec<i64> {
-        let source = include_str!("../programs/knapsack.marigold");
-        let start = source.find(&format!("let {name}:")).unwrap();
-        let line = source[start..].lines().next().unwrap();
-        line[line.find("= [").unwrap()..]
-            .split(|c: char| !c.is_ascii_digit())
-            .filter(|t| !t.is_empty())
-            .map(|t| t.parse().unwrap())
-            .collect()
+    #[test]
+    fn matches_the_best_of_every_subset() {
+        assert_eq!(block_on(run()), vec![best_subset(ITEMS, CAPACITY)]);
     }
 
     #[test]
-    fn program_items_equal_the_oracle_items() {
-        let weights: Vec<i64> = WEIGHTS.iter().map(|&w| w as i64).collect();
-        assert_eq!(program_array("weights"), weights);
-        assert_eq!(program_array("values"), VALUES.to_vec());
-    }
-
-    #[test]
-    fn knapsack_matches_subset_enumeration() {
-        let expected = brute_force(&WEIGHTS, &VALUES, CAPACITY);
-        assert_eq!(block_on(run()), vec![expected]);
-    }
-
-    #[test]
-    fn pinned_optimum_binds_item_count_capacity_and_take_branch() {
-        assert_eq!(brute_force(&WEIGHTS, &VALUES, CAPACITY), 136);
-        assert_eq!(block_on(run()), vec![136]);
-    }
-
-    #[test]
-    fn nearby_instances_have_other_optima() {
-        assert_eq!(brute_force(&WEIGHTS[..13], &VALUES[..13], CAPACITY), 101);
-        assert_eq!(brute_force(&WEIGHTS, &VALUES, CAPACITY - 1), 134);
+    fn instance_depends_on_the_first_item_the_last_item_and_the_whole_capacity() {
+        let best = best_subset(ITEMS, CAPACITY);
+        assert!(best > best_subset(&ITEMS[1..], CAPACITY));
+        assert!(best > best_subset(&ITEMS[..ITEMS.len() - 1], CAPACITY));
+        assert!(best > best_subset(ITEMS, CAPACITY - 1));
     }
 }
