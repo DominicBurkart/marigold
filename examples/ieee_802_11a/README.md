@@ -149,15 +149,17 @@ generates a module `ieee_802_11a::<name>` with the program's structs, enums
 and functions as public items, `run()`, `run_in(dir)`, `SOURCE` and
 `INSTANCE_DIR`, and a Criterion benchmark named `<name>` in
 `ieee_802_11a_bench`. The item type of `run()` is the return type of the
-last `map`, `fold` or `filter_map` function of the stream; only `filter`
-and `keep_first_n` may follow that stage. Every program here reads a file,
-so every `tests/<name>.rs` starts with `#![cfg(feature = "io")]`.
+last `map` or `fold` function of the stream, a stage every program here
+has; the docs of `Collection::generate` in the helper give the rule for
+other streams. Every program here reads a file, so every `tests/<name>.rs`
+starts with `#![cfg(feature = "io")]`.
 
-The bench measures the default codegen whatever feature it is built with:
-the helper always emits the single-future code, so `--features tokio`
-changes the runtime the stream runs on and not the generated code, so the
-code Marigold generates for `tokio` is not benched here.
-[#498][i498] tracks this for every example crate.
+The bench does not exercise the codegen of the runtime feature it is built
+with: the helper always emits the single-future code, so `--features tokio`
+changes the runtime the stream runs on and not the generated code. Under
+Cargo resolver 2, `m!` also emits the single-future code with `tokio` or
+`async-std` on ([#523][i523]), so the bench measures the code that `m!`
+users get.
 
 `tests/layout.rs` fails if a program is not in the table above or lacks its
 test or documentation file. `tests/common/mod.rs` holds the seeded
@@ -214,3 +216,4 @@ Editor. <https://doi.org/10.17487/RFC1662>
 [i503]: https://github.com/DominicBurkart/marigold/issues/503
 [i517]: https://github.com/DominicBurkart/marigold/issues/517
 [i519]: https://github.com/DominicBurkart/marigold/issues/519
+[i523]: https://github.com/DominicBurkart/marigold/pull/523
