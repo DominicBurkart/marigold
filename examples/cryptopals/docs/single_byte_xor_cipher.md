@@ -137,9 +137,9 @@ Searching a batch of ciphertexts would reach 10,000 rows, but that
 program is `detect_single_character_xor`, which exists. #503 lists this
 program under "Bench exceptions"; the build helper makes a bench for
 every program and has no way to leave one out, so this one exists. It
-mostly times the start of a stream and the opening of a file,
-and should not gate a regression check. Nothing excludes it today. Local Criterion median on
-2026-12-25: 162 µs per run, 634 ns per candidate (`cargo bench -p cryptopals
+mostly times the start of a stream and the opening of a file, and should
+not gate a regression check. Nothing excludes it today. Local Criterion
+median on 2026-12-25: 162 µs per run, 634 ns per candidate (`cargo bench -p cryptopals
 --bench cryptopals_bench --features tokio,io`, AMD Ryzen AI 7 350). The
 machine was running other jobs at a load average of about 14, so read this
 as an upper bound.

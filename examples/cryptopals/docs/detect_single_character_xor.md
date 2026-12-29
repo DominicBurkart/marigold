@@ -12,8 +12,8 @@
   decrypts to the most plausible text under a one-byte key, and that key.
 - Output: one `Guess`: whether anything was found, the line, the key and
   the score.
-- Canonical: L lines of w bytes and 256 keys: L * 256 candidates,
-  O(L * 256 * w) time, O(1) space.
+- Canonical: L lines of w bytes and 256 keys: `L * 256` candidates,
+  `O(L * 256 * w)` time, `O(1)` space.
 - Analyzer, with the input bound to `n`: `$n` candidates through the
   `map`, one item after the `fold`, time class `O(n)`, space class
   `O(1)`. That matches with n = L * 256. The w bytes scored per candidate

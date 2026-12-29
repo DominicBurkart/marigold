@@ -20,8 +20,8 @@
 - Output: one `KeySize`: whether anything was found, the size, and the
   bits and bytes its distances add up to.
 - Canonical, for the whole exercise on m ciphertext bytes with S
-  candidate sizes: O(S * m) to choose the size and O(256 * m) to search
-  each key position, O(S) space; the output is the key.
+  candidate sizes: `O(S * m)` to choose the size and `O(256 * m)` to
+  search each key position, `O(S)` space; the output is the key.
 - Analyzer, with the input bound to `n`: `$n` block pairs through the
   first `map`, one item after the `fold`; time class `O(n)`, space class
   `O(1)`. Here n is the number of block pairs, 10,440 in the instance,

@@ -39,9 +39,9 @@ The table has eleven program rows for ten members, because `cbc_mode` is
 two programs: decryption and encryption. Eight programs are workarounds
 and three are gap reports. A gap report, in [#503][i503], is the program
 for a member the language cannot express today: it ships as a doc page,
-the nearest program that does run and a test that pins what the analyzer reports. A
-workaround is a program that does the whole job, with its data file or a
-constant doing part of it that the language cannot. Each
+the nearest program that does run and a test that pins what the analyzer
+reports. A workaround is a program that does the whole job, with its data
+file or a constant doing part of it that the language cannot. Each
 `docs/<name>.md` says in its first paragraph what the generator of the
 data file does for the program. A further program would add a table row,
 a reference and the count in `tests/layout.rs`.
@@ -88,9 +88,9 @@ The collection itself has no Wikipedia article.
   ([Vigenère cipher][w-vigenere]). Gap report: the program does not find
   the key. The key length found by one stream has to reach a second
   stream, and each key position needs its own best guess
-  ([#499][i499], E4 and E7; [#502][i502], S2). Cutting the ciphertext at each candidate width is declined:
-  [#502][i502] lists a stage width taken from a value under "Not
-  proposed".
+  ([#499][i499], E4 and E7; [#502][i502], S2). Cutting the ciphertext at
+  each candidate width is declined: [#502][i502] lists a stage width taken
+  from a value under "Not proposed".
 - `aes_in_ecb_mode`: the plaintext of an AES-128 ciphertext, one block at a
   time ([Advanced Encryption Standard][w-aes]). Workaround: the file is
   cut into blocks ([#502][i502], S3; [#499][i499], E8).
@@ -283,9 +283,9 @@ Found while writing these programs, beyond the notes in the README of
   function.
 - `keep_first_n` does not compile on a stream that comes from `read_file`,
   with or without a `map` between them. `marigold check` accepts the
-  program all the same. `detect_single_character_xor` and `single_byte_xor_cipher` use `fold` for
-  that reason. After `combinations` it does compile, as in
-  `detect_aes_in_ecb_mode`. [#504][i504] tracks it.
+  program all the same. `detect_single_character_xor` and
+  `single_byte_xor_cipher` use `fold` for that reason. After `combinations`
+  it does compile, as in `detect_aes_in_ecb_mode`. [#504][i504] tracks it.
 - A `u8` column refuses a value above 255 when the file is read. None of
   these programs uses a bounded type such as `uint[0, 63]`, which is not
   checked on read ([#517][i517]). Every table lookup is indexed by a `u8`
