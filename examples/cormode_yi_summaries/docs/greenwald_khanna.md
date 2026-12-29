@@ -379,8 +379,8 @@ list was last run on 2026-12-25. The current tests kill all of them.
   `summary_brackets_every_stored_rank_on_random_streams`.
 - `own <= band(next[at + 1].delta, limit) &&` removed: killed by
   `compress_leaves_a_tuple_whose_band_is_above_its_successors`.
-- `own <= band(next[at + 1].delta, limit) &&` changed to `own >= band(next[at
-  + 1].delta, limit) &&`: killed by
+- `own <= band(next[at + 1].delta, limit) &&` changed to
+  `own >= band(next[at + 1].delta, limit) &&`: killed by
   `compress_leaves_a_tuple_whose_band_is_above_its_successors`,
   `compress_merges_a_pair_whose_sum_is_one_below_two_epsilon_n`,
   `compress_merges_a_tuple_together_with_its_descendants`,

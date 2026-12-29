@@ -94,7 +94,7 @@ the row number from 0, and the helper that reads the file asserts it.
   `each_pair_of_64_positions_is_sampled_together_at_the_uniform_rate_over_2000_seeds`
   fold the program's `offer_with` over 64 arrivals under 2,000 seeds. Each
   position must be sampled 16/64 of the time and each of the 2,016 pairs
-  (16 * 15) / (64 * 63) of the time, within five binomial standard
+  (16 \* 15) / (64 \* 63) of the time, within five binomial standard
   deviations. Single positions alone would not show that the sample is
   uniform over subsets. Both tests vary the seed. Neither tests that the
   draws of different positions are independent under one seed: a draw

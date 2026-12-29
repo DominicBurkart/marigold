@@ -34,18 +34,18 @@ page][toc] gives, and is blank where that page does not show it. "Paper" is
 the primary paper [#503][i503] lists for the member; the full references are
 at the end.
 
-| Program                 | Status     | Removed by                                 | Section | Paper |
-| ----------------------- | ---------- | ------------------------------------------ | ------- | ----- |
-| `morris_counter`        | workaround | [#499][i499] E8 or [#502][i502] S2         | 2.1     | [Morris (1978)][morris] |
-| `random_sample`         | workaround | [#499][i499] E7 or E8                      | 2.2     | [Vitter (1985)][vitter] |
-| `k_minimum_values`      | program    |                                            | 2.5     | [Bar-Yossef et al. (2002)][baryossef], [Beyer et al. (2007)][beyer] |
-| `hyperloglog`           | program    |                                            | 2.6     | [Flajolet et al. (2007)][flajolet] |
-| `bloom_filter`          | workaround | [#499][i499] E4, see below                 | 2.7     | [Bloom (1970)][bloom] |
-| `misra_gries`           | program    |                                            | 3.2     | [Misra and Gries (1982)][misra] |
-| `space_saving`          | program    |                                            | 3.3     | [Metwally et al. (2004)][metwally] |
-| `count_min_sketch`      | workaround | [#499][i499] E4, see below                 | 3.4     | [Cormode and Muthukrishnan (2005)][cm] |
-| `greenwald_khanna`      | workaround | none; [#502][i502] "Not proposed"          | 4.2     | [Greenwald and Khanna (2001)][gk] |
-| `exponential_histogram` | workaround | [#502][i502] S1, and [#499][i499] E7 or E8 |         | [Datar et al. (2002)][datar] |
+| Program | Status | Removed by | Section | Paper |
+| --- | --- | --- | --- | --- |
+| `morris_counter` | workaround | [#499][i499] E8 or [#502][i502] S2 | 2.1 | [Morris (1978)][morris] |
+| `random_sample` | workaround | [#499][i499] E7 or E8 | 2.2 | [Vitter (1985)][vitter] |
+| `k_minimum_values` | program | | 2.5 | [Bar-Yossef et al. (2002)][baryossef], [Beyer et al. (2007)][beyer] |
+| `hyperloglog` | program | | 2.6 | [Flajolet et al. (2007)][flajolet] |
+| `bloom_filter` | workaround | [#499][i499] E4, see below | 2.7 | [Bloom (1970)][bloom] |
+| `misra_gries` | program | | 3.2 | [Misra and Gries (1982)][misra] |
+| `space_saving` | program | | 3.3 | [Metwally et al. (2004)][metwally] |
+| `count_min_sketch` | workaround | [#499][i499] E4, see below | 3.4 | [Cormode and Muthukrishnan (2005)][cm] |
+| `greenwald_khanna` | workaround | none; [#502][i502] "Not proposed" | 4.2 | [Greenwald and Khanna (2001)][gk] |
+| `exponential_histogram` | workaround | [#502][i502] S1, and [#499][i499] E7 or E8 | | [Datar et al. (2002)][datar] |
 
 Status follows the definitions in [#503][i503]. A "program" is the algorithm
 with nothing standing in for a missing language feature. A "workaround" runs,
@@ -96,14 +96,14 @@ publisher's contents page. No implementation's code was read. Of the eleven
 papers under "References" six were read, each in a copy its authors or an
 institution host openly:
 
-| Paper | Copy read | Used for |
-| ----- | --------- | -------- |
-| Flajolet et al. (2007) | authors' copy | `hyperloglog` |
-| Cormode and Muthukrishnan (2005) | authors' copy | `count_min_sketch` |
-| Vitter (1985) | institution-hosted scan | `random_sample` |
-| Greenwald and Khanna (2001) | authors' copy | `greenwald_khanna` |
-| Datar et al. (2002) | course-hosted copy of the journal version | `exponential_histogram` |
-| Metwally et al. (2004) | the authors' technical report, an extended version, not the proceedings paper | `space_saving` |
+- Flajolet et al. (2007), for `hyperloglog`: authors' copy
+- Cormode and Muthukrishnan (2005), for `count_min_sketch`: authors' copy
+- Vitter (1985), for `random_sample`: institution-hosted scan
+- Greenwald and Khanna (2001), for `greenwald_khanna`: authors' copy
+- Datar et al. (2002), for `exponential_histogram`: course-hosted copy of the
+  journal version
+- Metwally et al. (2004), for `space_saving`: the authors' technical report, an
+  extended version, not the proceedings paper
 
 Five were not read: Morris (1978), Bloom (1970), Misra and Gries (1982),
 Bar-Yossef et al. (2002) and Beyer et al. (2007). The publishers' pages
