@@ -162,4 +162,3 @@ program was restored. All were killed.
 
 [etsi]: https://www.etsi.org/deliver/etsi_ts/101400_101499/101475/01.03.01_60/ts_101475v010301p.pdf
 [i499]: https://github.com/DominicBurkart/marigold/issues/499
-[i502]: https://github.com/DominicBurkart/marigold/issues/502
