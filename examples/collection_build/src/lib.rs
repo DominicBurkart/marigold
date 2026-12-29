@@ -172,8 +172,8 @@ impl Collection {
     /// The item type is the return type of the last `map`, `fold` or
     /// `filter_map` function, after which only `filter` and `keep_first_n` may
     /// follow. A stream that is `read_file(..., struct=T)` followed by `ok` or
-    /// `ok_or_panic`, and then only by `filter` or `keep_first_n`, has item
-    /// type `T`. A stream with none of those stages has the parameter type of
+    /// `ok_or_panic`, with only `filter` and `keep_first_n` before or after
+    /// it, has item type `T`. Any other stream has the parameter type of
     /// its last `filter` function, which takes the item by value: that types
     /// `range(0, 8).permutations(8).filter(f)`.
     ///
@@ -184,7 +184,9 @@ impl Collection {
     ///   `filter`, `map`, `fold` or `filter_map`, as in
     ///   `range(0, 8).permutations(8).keep_first_n(1, f)`;
     /// - `read_file` without `ok` or `ok_or_panic` after it;
-    /// - `ok` or `ok_or_panic` after a `map`, `fold`, `filter_map` or `filter`;
+    /// - `ok` or `ok_or_panic` after a `map`, `fold` or `filter_map`, or after
+    ///   a `filter` on a source other than `read_file`, unless a `filter`
+    ///   comes after the `ok` or `ok_or_panic`;
     /// - a stream read from a stream variable or `select_all` with no
     ///   `filter`, `map`, `fold` or `filter_map` after it.
     ///
@@ -693,9 +695,9 @@ fn item_type(path: &Path, source: &str, program: &GeneratedProgram) -> String {
     panic!(
         "{}: the item type of a discovered program is the return type of its last `map`, `fold` \
          or `filter_map` function, and only `filter` and `keep_first_n` may follow that stage. A \
-         stream that is `read_file(..., struct=T)` followed by `ok` or `ok_or_panic`, and then \
-         only by `filter` or `keep_first_n`, has item type `T`. A stream with none of those \
-         stages has the parameter type of its last `filter` function, so `permutations(n)` or \
+         stream that is `read_file(..., struct=T)` followed by `ok` or `ok_or_panic`, with only \
+         `filter` and `keep_first_n` before or after it, has item type `T`. Any other stream has \
+         the parameter type of its last `filter` function, so `permutations(n)` or \
          `combinations(n)` followed by a `filter` is typed and followed only by `keep_first_n` \
          is not. To any other stream, add a `map` whose function returns the item type",
         path.display()
