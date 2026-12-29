@@ -97,3 +97,12 @@ fn two_programs_read_one_shared_instance_directory() {
     assert_eq!(sorted(runtime().block_on(shared_ids::run())), [1, 2]);
     assert_eq!(sorted(runtime().block_on(shared_weights::run())), [7, 11]);
 }
+
+#[test]
+fn a_program_that_filters_permutations_runs() {
+    use collection_build_fixture::permutes::{run, starts_low};
+    assert!(starts_low([0, 3, 2, 1]));
+    let orders: Vec<[i32; 4]> = runtime().block_on(run());
+    assert_eq!(orders.len(), 6);
+    assert!(orders.into_iter().all(starts_low));
+}
