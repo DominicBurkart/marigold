@@ -134,10 +134,10 @@ test writes.
 run. That is below the 10,000 items that rule 8 of the README asks for,
 and the bench is kept all the same. The key space is 256 and cannot grow.
 Searching a batch of ciphertexts would reach 10,000 rows, but that
-program is `detect_single_character_xor`, which exists. #503 says a
-program in this position has no bench; the build helper makes a
-bench for every program and has no way to leave one out, so this one
-exists. It mostly times the start of a stream and the opening of a file,
+program is `detect_single_character_xor`, which exists. #503 lists this
+program under "Bench exceptions"; the build helper makes a bench for
+every program and has no way to leave one out, so this one exists. It
+mostly times the start of a stream and the opening of a file,
 and should not gate a regression check. Nothing excludes it today. Local Criterion median on
 2026-12-25: 162 µs per run, 634 ns per candidate (`cargo bench -p cryptopals
 --bench cryptopals_bench --features tokio,io`, AMD Ryzen AI 7 350). The

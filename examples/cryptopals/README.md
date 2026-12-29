@@ -135,8 +135,9 @@ out.
 The benches do not exercise the codegen of the runtime feature they are
 built with. The helper always emits the default, single-future codegen, so
 `--features tokio` changes the runtime a stream runs on and not the
-generated code. [#498][i498] lists exercising that codegen as open work
-for the example crates.
+generated code. Under Cargo resolver 2, `m!` also emits the single-future
+code with `tokio` or `async-std` on ([#523][i523]), so the benches measure
+the code that `m!` users get.
 
 A program that reads a file is built only with the `io` feature, and its
 test file starts with `#![cfg(feature = "io")]`. All eleven read one.
@@ -197,9 +198,9 @@ proposed". The helper can check such copies against one file,
 8. One run pushes at least 10,000 items through the stream and takes less
    than 100 ms. `docs/<name>.md` records the item count and the time per
    item. `single_byte_xor_cipher` breaks this rule: its search space is
-   the 256 one-byte keys and one run pushes 256 items. [#503][i503] says
-   such a program has no bench, but the helper cannot leave one
-   out. Its doc gives the reasons.
+   the 256 one-byte keys and one run pushes 256 items. [#503][i503] lists
+   it under "Bench exceptions". It still has a bench, because the helper
+   cannot leave one out. Its doc gives the reasons.
 9. The oracle is Rust, lives in the tests and uses a different method
    from the program: the other direction of a cipher or an encoding, a
    different statistic, or a different data structure. A test file holds
@@ -358,4 +359,5 @@ Institute of Standards and Technology. The values asserted in
 [i504]: https://github.com/DominicBurkart/marigold/issues/504
 [i517]: https://github.com/DominicBurkart/marigold/issues/517
 [i521]: https://github.com/DominicBurkart/marigold/issues/521
+[i523]: https://github.com/DominicBurkart/marigold/pull/523
 [i524]: https://github.com/DominicBurkart/marigold/issues/524
