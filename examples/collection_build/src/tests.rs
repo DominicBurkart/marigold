@@ -705,3 +705,128 @@ fn a_program_listed_twice_counts_once() {
     fs::write(root.path().join("README.md"), twice).unwrap();
     assert_layout(root.path(), 2);
 }
+
+const SORTED: &str = "fn sorted(order: [i32; 3]) -> bool { order[0] < order[1] }\n\
+                      fn order(a: &[i32; 3], b: &[i32; 3]) -> std::cmp::Ordering { a.cmp(b) }\n";
+
+#[test]
+fn the_item_type_of_a_stream_typed_only_by_a_filter_is_the_parameter_of_its_function() {
+    let (programs, _) = generate(&[(
+        "sorted.marigold",
+        &format!("{SORTED}range(0, 3).permutations(3).filter(sorted).return\n"),
+    )]);
+    assert!(programs.contains("pub async fn run() -> Vec<[i32; 3]> {"));
+}
+
+#[test]
+fn keep_first_n_may_follow_the_filter_that_types_a_stream() {
+    let (programs, _) = generate(&[(
+        "kept.marigold",
+        &format!(
+            "{SORTED}fn any(order: [i64; 3]) -> bool {{ true }}\n\
+             range(0, 3).combinations(3).filter(any).filter( sorted ).keep_first_n(1, order).return\n"
+        ),
+    )]);
+    assert!(programs.contains("pub async fn run() -> Vec<[i32; 3]> {"));
+}
+
+#[test]
+fn a_typed_stage_before_a_filter_still_gives_the_item_type() {
+    let (programs, _) = generate(&[(
+        "mapped.marigold",
+        &format!(
+            "{SORTED}fn widen(x: i32) -> std::primitive::i64 {{ x as i64 }}\n\
+             fn keep(x: i64) -> bool {{ true }}\n\
+             range(0, 3).map(widen).filter(keep).return\n"
+        ),
+    )]);
+    assert!(programs.contains("pub async fn run() -> Vec<std::primitive::i64> {"));
+}
+
+#[test]
+#[should_panic(expected = "To any other stream, add a `map` whose function returns the item type")]
+fn permutations_followed_only_by_keep_first_n_panic() {
+    generate(&[(
+        "unfiltered.marigold",
+        &format!("{SORTED}range(0, 3).permutations(3).keep_first_n(1, order).return\n"),
+    )]);
+}
+
+#[test]
+#[should_panic(expected = "To any other stream, add a `map` whose function returns the item type")]
+fn a_filter_before_an_ok_on_a_range_does_not_type_the_stream() {
+    generate(&[(
+        "results.marigold",
+        "fn keep(result: Result<i32, i32>) -> bool { true }\n\
+         range(0, 3).filter(keep).ok().return\n",
+    )]);
+}
+
+#[test]
+fn a_filter_before_an_ok_on_read_file_leaves_the_struct_as_item_type() {
+    let (programs, _) = generate(&[(
+        "rows.marigold",
+        "struct Row { n: u32 }\nfn keep(row: Result<Row, i32>) -> bool { true }\n\
+         read_file(\"rows.csv\", csv, struct=Row).filter(keep).ok_or_panic().return\n",
+    )]);
+    assert!(programs.contains("pub async fn run() -> Vec<Row> {"));
+}
+
+#[test]
+fn a_filter_types_a_read_file_stream_that_keeps_its_results() {
+    let (programs, _) = generate(&[(
+        "kept.marigold",
+        "struct Row { n: u32 }\nfn keep(row: Result<Row, MarigoldError>) -> bool { true }\n\
+         read_file(\"rows.csv\", csv, struct=Row).filter(keep).return\n",
+    )]);
+    assert!(programs.contains("pub async fn run() -> Vec<Result<Row, MarigoldError>> {"));
+}
+
+#[test]
+fn a_filter_after_an_ok_types_a_mapped_stream() {
+    let (programs, _) = generate(&[(
+        "checked.marigold",
+        "fn check(x: i32) -> Result<i64, i32> { Ok(x as i64) }\nfn keep(x: i64) -> bool { true }\n\
+         range(0, 3).map(check).ok_or_panic().filter(keep).return\n",
+    )]);
+    assert!(programs.contains("pub async fn run() -> Vec<i64> {"));
+}
+
+#[test]
+fn modules_and_benches_are_in_order_of_program_name() {
+    let names: Vec<String> = (0..26).map(|i| format!("p_{:02}", i * 7 % 26)).collect();
+    let files: Vec<String> = names
+        .iter()
+        .map(|name| format!("{name}.marigold"))
+        .collect();
+    let sources: Vec<(&str, &str)> = files
+        .iter()
+        .map(|file| {
+            (
+                file.as_str(),
+                "fn same(x: i32) -> i32 { x }\nrange(0, 3).map(same).return\n",
+            )
+        })
+        .collect();
+    let (programs, benches) = generate(&sources);
+    let mut in_order = names.clone();
+    in_order.sort();
+    for generated in [&programs, &benches] {
+        let positions: Vec<usize> = in_order
+            .iter()
+            .map(|name| generated.find(name.as_str()).unwrap())
+            .collect();
+        assert!(positions.is_sorted());
+    }
+}
+
+#[test]
+#[should_panic(
+    expected = "`nothing` takes no parameter, so its `filter` does not give an item type"
+)]
+fn a_filter_function_without_a_parameter_panics() {
+    generate(&[(
+        "nothing.marigold",
+        "fn nothing() -> bool { true }\nrange(0, 3).filter(nothing).return\n",
+    )]);
+}

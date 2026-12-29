@@ -1,45 +1,51 @@
-fn dist(a: usize, b: usize) -> i64 {
-    let xs: [i32; 10] = [0, 4, 9, 13, 6, 15, 2, 11, 8, 17];
-    let ys: [i32; 10] = [0, 7, 2, 8, 12, 15, 14, 5, 9, 3];
-    ((xs[a] - xs[b]).abs() + (ys[a] - ys[b]).abs()) as i64
+struct City {
+    id: usize,
+    x: i32,
+    y: i32,
 }
 
-fn start() -> [i64;13] {
-    [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+struct Leg {
+    row: usize,
+    from: City,
+    to: City,
+    reach: u32,
+    visited: u128,
 }
 
-fn extend_tour(state: [i64;13], round: i32) -> [i64;13] {
-    let mut next = state;
-    let current = state[0] as usize;
-    let mut best = 0usize;
-    let mut best_d = i64::MAX;
-    let mut j = 0usize;
-    while j < 10 {
-        if (state[1] >> j) & 1 == 0 {
-            let d = dist(current, j);
-            if d < best_d {
-                best_d = d;
-                best = j;
-            }
-        }
-        j += 1;
+fn distance(a: City, b: City) -> u32 {
+    a.x.abs_diff(b.x) + a.y.abs_diff(b.y)
+}
+
+fn no_legs() -> Vec<Leg> {
+    Vec::new()
+}
+
+fn consider(legs: Vec<Leg>, pair: [City;2]) -> Vec<Leg> {
+    let mut legs = legs;
+    let [row, candidate] = pair;
+    if legs.last().map(|leg| leg.row) != Some(row.id) {
+        let (from, visited) = legs.last().map_or((row, 0), |leg| (leg.to, leg.visited));
+        legs.push(Leg {
+            row: row.id,
+            from,
+            to: from,
+            reach: u32::MAX,
+            visited: visited | 1 << from.id,
+        });
     }
-    next[0] = best as i64;
-    next[1] = state[1] | (1 << best);
-    next[2] = state[2] + best_d;
-    next[3 + (round as usize) + 1] = best as i64;
-    next
-}
-
-fn close_tour(state: [i64;13]) -> [i64;11] {
-    let mut out = [0i64; 11];
-    let mut i = 0usize;
-    while i < 10 {
-        out[i] = state[3 + i];
-        i += 1;
+    let leg = legs.last_mut().expect("a leg was just ensured");
+    let reach = distance(leg.from, candidate);
+    if leg.visited & (1 << candidate.id) == 0 && (reach, candidate.id) < (leg.reach, leg.to.id) {
+        leg.to = candidate;
+        leg.reach = reach;
     }
-    out[10] = state[2] + dist(state[0] as usize, 0);
-    out
+    legs
 }
 
-range(0, 9).fold(start, extend_tour).map(close_tour).return
+fn closed_tour(legs: Vec<Leg>) -> Box<(Vec<usize>,u32)> {
+    let open: u32 = legs.iter().map(|leg| leg.reach).filter(|&r| r != u32::MAX).sum();
+    let home = legs.first().zip(legs.last()).map_or(0, |(first, last)| distance(last.from, first.from));
+    Box::new((legs.iter().map(|leg| leg.from.id).collect(), open + home))
+}
+
+read_file("data/tsp/cities.csv", csv, struct=City).ok_or_panic().permutations_with_replacement(2).fold(no_legs, consider).map(closed_tour).return

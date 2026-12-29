@@ -15,6 +15,7 @@ jobs:
       with:
         components:  rustfmt, clippy
     - run:           cargo fmt --all -- --check
+    - run:           rustfmt --check --edition 2021 examples/algorithms/src/*.rs examples/algorithms/benches/programs/*.rs examples/algorithms/tests/complexity/*.rs
     - run:           cargo clippy --all-features -- -D warnings
     - run:           cargo install cargo-audit && cargo audit
     - run:           cargo install cargo-deny && cargo deny check
