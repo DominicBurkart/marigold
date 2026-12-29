@@ -773,6 +773,16 @@ fn a_filter_before_an_ok_on_read_file_leaves_the_struct_as_item_type() {
 }
 
 #[test]
+fn a_filter_types_a_read_file_stream_that_keeps_its_results() {
+    let (programs, _) = generate(&[(
+        "kept.marigold",
+        "struct Row { n: u32 }\nfn keep(row: Result<Row, MarigoldError>) -> bool { true }\n\
+         read_file(\"rows.csv\", csv, struct=Row).filter(keep).return\n",
+    )]);
+    assert!(programs.contains("pub async fn run() -> Vec<Result<Row, MarigoldError>> {"));
+}
+
+#[test]
 fn a_filter_after_an_ok_types_a_mapped_stream() {
     let (programs, _) = generate(&[(
         "checked.marigold",

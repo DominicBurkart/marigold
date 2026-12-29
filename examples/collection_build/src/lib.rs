@@ -183,7 +183,8 @@ impl Collection {
     ///   `permutations_with_replacement` or `combinations` followed by no
     ///   `filter`, `map`, `fold` or `filter_map`, as in
     ///   `range(0, 8).permutations(8).keep_first_n(1, f)`;
-    /// - `read_file` without `ok` or `ok_or_panic` after it;
+    /// - `read_file` with neither an `ok` or `ok_or_panic` nor a `filter` after
+    ///   it;
     /// - `ok` or `ok_or_panic` after a `map`, `fold` or `filter_map`, or after
     ///   a `filter` on a source other than `read_file`, unless a `filter`
     ///   comes after the `ok` or `ok_or_panic`;
