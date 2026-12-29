@@ -1,124 +1,123 @@
-program!("kruskal" => [i64; 24]);
+#![cfg(feature = "io")]
+#![allow(clippy::type_complexity, clippy::boxed_local)]
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::block_on;
+program!("kruskal" => Box<(u64, Vec<(usize, usize)>)>);
 
-    const V: usize = 8;
-    const EDGES: [(usize, usize, i64); 13] = [
-        (0, 1, 7),
-        (0, 3, 5),
-        (1, 2, 8),
-        (1, 3, 9),
-        (1, 4, 6),
-        (2, 4, 8),
-        (3, 4, 15),
-        (3, 5, 11),
-        (4, 5, 12),
-        (4, 6, 13),
-        (5, 6, 14),
-        (6, 7, 3),
-        (5, 7, 16),
-    ];
+pub mod oracle {
+    pub fn components(vertices: usize, edges: &[(usize, usize, u64)]) -> Vec<usize> {
+        let mut label: Vec<usize> = (0..vertices).collect();
+        for _ in 0..vertices {
+            for &(u, v, _) in edges {
+                let low = label[u].min(label[v]);
+                label[u] = low;
+                label[v] = low;
+            }
+        }
+        label
+    }
 
-    fn prim_weight() -> i64 {
-        let mut in_tree = [false; V];
-        in_tree[0] = true;
+    pub fn prim(edges: &[(usize, usize, u64)]) -> u64 {
+        let vertices = edges
+            .iter()
+            .map(|&(u, v, _)| u.max(v) + 1)
+            .max()
+            .unwrap_or(0);
+        let mut in_forest = vec![false; vertices];
         let mut total = 0;
-        for _ in 1..V {
-            let (u, v, w) = EDGES
+        for root in 0..vertices {
+            if in_forest[root] {
+                continue;
+            }
+            in_forest[root] = true;
+            while let Some(&(u, v, w)) = edges
                 .iter()
-                .copied()
-                .filter(|&(u, v, _)| in_tree[u] != in_tree[v])
-                .min_by_key(|&(_, _, w)| w)
-                .unwrap();
-            in_tree[u] = true;
-            in_tree[v] = true;
-            total += w;
+                .filter(|&&(u, v, _)| in_forest[u] != in_forest[v])
+                .min_by_key(|&&(_, _, w)| w)
+            {
+                in_forest[u] = true;
+                in_forest[v] = true;
+                total += w;
+            }
         }
         total
     }
 
-    fn weight_of(edge: (usize, usize)) -> i64 {
-        EDGES
+    pub fn check(
+        edges: &[(usize, usize, u64)],
+        total: u64,
+        chosen: &[(usize, usize)],
+    ) -> Result<(), String> {
+        let vertices = edges
             .iter()
-            .find(|&&(u, v, _)| (u, v) == edge)
-            .unwrap_or_else(|| panic!("{edge:?} is not an edge"))
-            .2
-    }
-
-    fn is_spanning_tree(chosen: &[(usize, usize)]) -> bool {
-        let mut parent: Vec<usize> = (0..V).collect();
-        fn find(parent: &[usize], mut x: usize) -> usize {
-            while parent[x] != x {
-                x = parent[x];
-            }
-            x
+            .map(|&(u, v, _)| u.max(v) + 1)
+            .max()
+            .unwrap_or(0);
+        let mut unused = edges.to_vec();
+        let mut forest = Vec::new();
+        for &(u, v) in chosen {
+            let position = (0..unused.len())
+                .filter(|&i| (unused[i].0, unused[i].1) == (u, v))
+                .min_by_key(|&i| unused[i].2)
+                .ok_or_else(|| format!("{u}-{v} is not an edge"))?;
+            forest.push(unused.swap_remove(position));
         }
-        chosen.len() == V - 1
-            && chosen.iter().all(|&(u, v)| {
-                let (a, b) = (find(&parent, u), find(&parent, v));
-                parent[a] = b;
-                a != b
+        let whole = components(vertices, edges);
+        if components(vertices, &forest) != whole {
+            return Err("the chosen edges do not span every component".to_string());
+        }
+        let mut roots = whole.clone();
+        roots.sort_unstable();
+        roots.dedup();
+        if forest.len() != vertices - roots.len() {
+            return Err("the chosen edges hold a cycle".to_string());
+        }
+        let weight: u64 = forest.iter().map(|edge| edge.2).sum();
+        if weight != total || total != prim(edges) {
+            return Err(format!(
+                "reported {total}, chosen {weight}, minimum {}",
+                prim(edges)
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CSV: &str = include_str!("../data/kruskal/edges.csv");
+
+    fn edges() -> Vec<(usize, usize, u64)> {
+        CSV.lines()
+            .skip(1)
+            .map(|line| {
+                let mut fields = line.split(',').map(|v| v.parse::<u64>().unwrap());
+                let mut field = || fields.next().unwrap();
+                (field() as usize, field() as usize, field())
             })
-    }
-
-    fn decode(state: &[i64; 24]) -> (i64, Vec<(usize, usize)>) {
-        let count = state[9] as usize;
-        let mut chosen: Vec<_> = (0..count)
-            .map(|i| (state[10 + 2 * i] as usize, state[11 + 2 * i] as usize))
-            .collect();
-        chosen.sort();
-        (state[8], chosen)
-    }
-
-    fn program_edges() -> Vec<i64> {
-        let source = include_str!("../programs/kruskal.marigold");
-        let start = source.find("const EDGES").unwrap();
-        let body = &source[start..start + source[start..].find("];\n    let").unwrap()];
-        let after_type = &body[body.find("= [").unwrap()..];
-        after_type
-            .split(|c: char| !c.is_ascii_digit())
-            .filter(|t| !t.is_empty())
-            .map(|t| t.parse().unwrap())
             .collect()
     }
 
-    fn program_keep_count() -> usize {
-        let source = include_str!("../programs/kruskal.marigold");
-        let start = source.find("keep_first_n(").unwrap() + "keep_first_n(".len();
-        source[start..start + source[start..].find(',').unwrap()]
-            .parse()
-            .unwrap()
+    fn solve() -> (u64, Vec<(usize, usize)>) {
+        let mut out = crate::runtime().block_on(run());
+        assert_eq!(out.len(), 1);
+        let (total, mut chosen) = *out.remove(0);
+        chosen.sort_unstable();
+        (total, chosen)
     }
 
     #[test]
-    fn program_edge_list_equals_the_oracle_edge_list() {
-        let expected: Vec<i64> = EDGES
-            .iter()
-            .flat_map(|&(u, v, w)| [u as i64, v as i64, w])
-            .collect();
-        assert_eq!(program_edges(), expected);
-        assert!(EDGES.iter().all(|&(u, v, _)| u < v));
-        assert_eq!(program_keep_count(), EDGES.len());
-    }
-
-    #[test]
-    fn result_is_a_minimum_spanning_tree_by_prim() {
-        let result = block_on(run());
-        assert_eq!(result.len(), 1);
-        let (total, chosen) = decode(&result[0]);
-        assert!(is_spanning_tree(&chosen));
-        assert_eq!(total, chosen.iter().map(|&e| weight_of(e)).sum::<i64>());
-        assert_eq!(total, prim_weight());
+    fn result_is_a_minimum_spanning_tree_of_the_shared_graph() {
+        let (total, chosen) = solve();
+        assert_eq!(chosen.len(), 7);
+        assert_eq!(oracle::check(&edges(), total, &chosen), Ok(()));
     }
 
     #[test]
     fn pinned_edge_set_and_total_weight() {
-        let result = block_on(run());
         assert_eq!(
-            decode(&result[0]),
+            solve(),
             (
                 53,
                 vec![(0, 1), (0, 3), (1, 2), (1, 4), (3, 5), (4, 6), (6, 7)]
@@ -127,31 +126,34 @@ mod tests {
     }
 
     #[test]
-    fn equal_weight_tie_keeps_the_earlier_candidate() {
-        let (_, chosen) = decode(&block_on(run())[0]);
-        assert_eq!(weight_of((1, 2)), weight_of((2, 4)));
+    fn equal_weights_are_broken_by_the_endpoints() {
+        let (_, chosen) = solve();
+        assert!(edges().contains(&(1, 2, 8)) && edges().contains(&(2, 4, 8)));
         assert!(chosen.contains(&(1, 2)));
         assert!(!chosen.contains(&(2, 4)));
     }
 
     #[test]
     fn cycle_closing_edges_are_rejected() {
-        let (_, chosen) = decode(&block_on(run())[0]);
+        let (_, chosen) = solve();
         for rejected in [(1, 3), (2, 4), (3, 4), (4, 5), (5, 6), (5, 7)] {
-            assert!(EDGES.iter().any(|&(u, v, _)| (u, v) == rejected));
+            assert!(edges().iter().any(|&(u, v, _)| (u, v) == rejected));
             assert!(!chosen.contains(&rejected));
         }
     }
 
     #[test]
-    fn union_find_state_connects_every_vertex() {
-        let state = block_on(run())[0];
-        let root = |mut x: usize| {
-            while state[x] as usize != x {
-                x = state[x] as usize;
-            }
-            x
-        };
-        assert!((0..V).all(|v| root(v) == root(0)));
+    fn oracle_rejects_wrong_forests() {
+        let triangle = [(0, 1, 1), (1, 2, 2), (0, 2, 3), (3, 4, 1)];
+        assert_eq!(oracle::prim(&triangle), 4);
+        assert_eq!(
+            oracle::check(&triangle, 4, &[(0, 1), (1, 2), (3, 4)]),
+            Ok(())
+        );
+        assert!(oracle::check(&triangle, 5, &[(0, 1), (0, 2), (3, 4)]).is_err());
+        assert!(oracle::check(&triangle, 3, &[(0, 1), (1, 2)]).is_err());
+        assert!(oracle::check(&triangle, 7, &[(0, 1), (1, 2), (0, 2), (3, 4)]).is_err());
+        assert!(oracle::check(&triangle, 3, &[(0, 1), (1, 2), (3, 4)]).is_err());
+        assert!(oracle::check(&triangle, 4, &[(0, 1), (1, 2), (2, 3)]).is_err());
     }
 }

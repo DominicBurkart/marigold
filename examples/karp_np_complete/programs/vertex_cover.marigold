@@ -1,0 +1,30 @@
+struct Vertex {
+    id: u32,
+    neighbours: u64,
+    edges: u32,
+}
+
+fn covers_every_edge(candidate: [Vertex; 5]) -> bool {
+    let chosen = candidate
+        .iter()
+        .fold(0u64, |mask, vertex| mask | (1 << vertex.id));
+    let degrees: u32 = candidate
+        .iter()
+        .map(|vertex| vertex.neighbours.count_ones())
+        .sum();
+    let ends_inside: u32 = candidate
+        .iter()
+        .map(|vertex| (vertex.neighbours & chosen).count_ones())
+        .sum();
+    degrees - ends_inside / 2 == candidate[0].edges
+}
+
+fn ids(cover: [Vertex; 5]) -> [u32; 5] {
+    cover.map(|vertex| vertex.id)
+}
+
+fn lowest_ids(a: &[u32; 5], b: &[u32; 5]) -> std::cmp::Ordering {
+    b.cmp(a)
+}
+
+read_file("vertices.csv", csv, struct=Vertex).ok_or_panic().combinations(5).filter(covers_every_edge).map(ids).keep_first_n(1, lowest_ids).return
