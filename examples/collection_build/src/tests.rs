@@ -569,7 +569,11 @@ fn laid_out(programs: &[&str]) -> tempfile::TempDir {
             READS_ROWS,
         )
         .unwrap();
-        fs::write(root.path().join(format!("tests/{name}.rs")), "").unwrap();
+        fs::write(
+            root.path().join(format!("tests/{name}.rs")),
+            "#[test]\nfn runs() {}\n",
+        )
+        .unwrap();
         fs::write(root.path().join(format!("docs/{name}.md")), "").unwrap();
     }
     root
@@ -582,8 +586,8 @@ fn layout_problems(root: &Path, expected_members: usize) -> String {
 }
 
 #[test]
-fn a_collection_with_some_of_its_listed_programs_has_the_layout() {
-    let root = laid_out(&["second"]);
+fn other_files_and_instance_directories_do_not_break_the_layout() {
+    let root = laid_out(&["first", "second"]);
     fs::create_dir(root.path().join("programs/second")).unwrap();
     fs::write(root.path().join("programs/notes.txt"), "").unwrap();
     assert_layout(root.path(), 2);
@@ -628,6 +632,29 @@ fn a_collection_without_programs_panics() {
 #[should_panic(expected = "third is not in the README table")]
 fn a_program_that_the_readme_does_not_list_panics() {
     let root = laid_out(&["first", "third"]);
+    assert_layout(root.path(), 2);
+}
+
+#[test]
+#[should_panic(expected = "the README lists second, which has no program")]
+fn a_listed_member_without_a_program_panics() {
+    let root = laid_out(&["first"]);
+    assert_layout(root.path(), 2);
+}
+
+#[test]
+fn a_test_file_without_a_test_is_a_problem() {
+    let root = laid_out(&["first", "second"]);
+    let tests = root.path().join("tests/first.rs");
+    for source in [
+        "",
+        "#![cfg(feature = \"io\")]\n",
+        "// #[test]\nfn helper() {}\n",
+    ] {
+        fs::write(&tests, source).unwrap();
+        assert!(layout_problems(root.path(), 2).contains("tests/first.rs has no test"));
+    }
+    fs::write(&tests, "proptest! {\n    #[test]\n}\n").unwrap();
     assert_layout(root.path(), 2);
 }
 
