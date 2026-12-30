@@ -9,8 +9,12 @@ fn answers(rows: usize) -> usize {
         .collect();
     std::fs::write(data.join("cities.csv"), format!("id,x,y\n{cities}")).unwrap();
     std::env::set_current_dir(directory.path()).unwrap();
-    std::panic::catch_unwind(|| algorithms::block_on(algorithms::tsp_brute_force::run()).len())
-        .unwrap_or(0)
+    std::panic::catch_unwind(|| {
+        algorithms::runtime()
+            .block_on(algorithms::tsp_brute_force::run())
+            .len()
+    })
+    .unwrap_or(0)
 }
 
 #[test]

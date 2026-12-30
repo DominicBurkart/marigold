@@ -56,8 +56,8 @@ pub mod oracle {
         best[(1 << count) - 1]
     }
 
-    fn scanned_tree(cities: &[(i32, i32)]) -> Vec<(usize, usize)> {
-        let mut joined = vec![0];
+    fn scanned_tree(cities: &[(i32, i32)], start: usize) -> Vec<(usize, usize)> {
+        let mut joined = vec![start];
         let mut tree = Vec::new();
         while joined.len() < cities.len() {
             let (_, from, to) = joined
@@ -87,9 +87,9 @@ pub mod oracle {
         circuit.push(at);
     }
 
-    fn lowest_neighbour_tour(mut edges: Vec<(usize, usize)>) -> Vec<usize> {
+    fn lowest_neighbour_tour(start: usize, mut edges: Vec<(usize, usize)>) -> Vec<usize> {
         let mut circuit = Vec::new();
-        walk(0, &mut edges, &mut circuit);
+        walk(start, &mut edges, &mut circuit);
         let mut tour = Vec::new();
         for city in circuit {
             if !tour.contains(&city) {
@@ -101,6 +101,7 @@ pub mod oracle {
 
     pub fn check(
         cities: &[(i32, i32)],
+        start: usize,
         tour: &[usize],
         tree: &[(usize, usize)],
         matching: &[(usize, usize)],
@@ -134,10 +135,10 @@ pub mod oracle {
         if weight(cities, matching) != minimum_matching_weight(cities, &odd) {
             return Err(format!("not a minimum matching: {matching:?}"));
         }
-        if tree != scanned_tree(cities) {
+        if tree != scanned_tree(cities, start) {
             return Err(format!("ties not broken towards the lowest ids: {tree:?}"));
         }
-        if tour != lowest_neighbour_tour([tree, matching].concat()) {
+        if tour != lowest_neighbour_tour(start, [tree, matching].concat()) {
             return Err(format!(
                 "not the lowest-neighbour circuit, shortcut: {tour:?}"
             ));
@@ -168,7 +169,7 @@ mod tests {
     #[test]
     fn performs_christofides_steps_on_the_shared_instance() {
         let (tour, tree, matching) = solve();
-        assert_eq!(oracle::check(cities(), &tour, &tree, &matching), Ok(()));
+        assert_eq!(oracle::check(cities(), 0, &tour, &tree, &matching), Ok(()));
     }
 
     #[test]
@@ -192,15 +193,21 @@ mod tests {
         let tree = [(0, 1), (1, 2), (2, 3)];
         let matching = [(0, 3)];
         let tour = [0, 3, 2, 1];
-        assert_eq!(oracle::check(&line, &tour, &tree, &matching), Ok(()));
-        assert!(oracle::check(&line, &[0, 1, 2, 3], &tree, &matching).is_err());
-        assert!(oracle::check(&line, &[0, 3, 2, 2], &tree, &matching).is_err());
-        assert!(oracle::check(&line, &tour, &[(0, 1), (1, 2), (0, 3)], &matching).is_err());
-        assert!(oracle::check(&line, &tour, &tree, &[(0, 2)]).is_err());
-        assert!(oracle::check(&line, &tour, &tree, &[(0, 3), (1, 2)]).is_err());
+        assert_eq!(oracle::check(&line, 0, &tour, &tree, &matching), Ok(()));
+        assert!(oracle::check(&line, 0, &[0, 1, 2, 3], &tree, &matching).is_err());
+        assert!(oracle::check(&line, 0, &[0, 3, 2, 2], &tree, &matching).is_err());
+        assert!(oracle::check(&line, 0, &tour, &[(0, 1), (1, 2), (0, 3)], &matching).is_err());
+        assert!(oracle::check(&line, 0, &tour, &tree, &[(0, 2)]).is_err());
+        assert!(oracle::check(&line, 0, &tour, &tree, &[(0, 3), (1, 2)]).is_err());
+        assert!(oracle::check(&line, 3, &tour, &tree, &matching).is_err());
         let square = [(0, 0), (1, 0), (0, 1), (1, 1)];
-        assert!(
-            oracle::check(&square, &[0, 2, 3, 1], &[(0, 1), (1, 3), (0, 2)], &[(3, 2)]).is_err()
-        );
+        assert!(oracle::check(
+            &square,
+            0,
+            &[0, 2, 3, 1],
+            &[(0, 1), (1, 3), (0, 2)],
+            &[(3, 2)]
+        )
+        .is_err());
     }
 }

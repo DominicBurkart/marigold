@@ -114,8 +114,8 @@ fn first_order_by_deadline_table(tasks: &[Task], budget: i64) -> Vec<[u32; JOB_C
     vec![std::array::from_fn(|i| order[i])]
 }
 
-fn penalty_of(order: &[u32], tasks: &[Task]) -> i64 {
-    let mut clock = 0;
+fn penalty_of(order: &[u32], tasks: &[Task], start: i64) -> i64 {
+    let mut clock = start;
     let mut penalty = 0;
     for &id in order {
         let task = tasks[id as usize];
@@ -183,7 +183,7 @@ fn witness_is_an_order_of_all_jobs_within_the_budget() {
     let mut sorted = found[0];
     sorted.sort();
     assert_eq!(sorted, [0, 1, 2, 3, 4, 5, 6, 7]);
-    assert!(penalty_of(&found[0], &tasks) <= BUDGET);
+    assert!(penalty_of(&found[0], &tasks, 0) <= BUDGET);
 }
 
 #[test]
@@ -238,7 +238,7 @@ fn a_late_job_still_delays_the_jobs_after_it() {
     write_jobs(dir.path(), &tasks, 3);
     let found = karp_np_complete::block_on(run_in(dir.path()));
     assert_eq!(found, [[1, 2, 3, 4, 5, 6, 7, 0]]);
-    assert_eq!(penalty_of(&[0, 1, 2, 3, 4, 5, 6, 7], &tasks), 10);
+    assert_eq!(penalty_of(&[0, 1, 2, 3, 4, 5, 6, 7], &tasks, 0), 10);
 }
 
 #[test]
@@ -315,18 +315,7 @@ fn deadline_table_agrees_with_trying_every_order_of_five_jobs() {
             let mut order = [0u32, 1, 2, 3, 4];
             let mut least = i64::MAX;
             let mut counters = [0usize; 5];
-            let shifted = |order: &[u32]| {
-                let mut clock = start;
-                let mut penalty = 0;
-                for &id in order {
-                    clock += tasks[id as usize].time;
-                    if clock > tasks[id as usize].deadline {
-                        penalty += tasks[id as usize].penalty;
-                    }
-                }
-                penalty
-            };
-            least = least.min(shifted(&order));
+            least = least.min(penalty_of(&order, &tasks, start));
             let mut at = 0;
             while at < 5 {
                 if counters[at] < at {
@@ -335,7 +324,7 @@ fn deadline_table_agrees_with_trying_every_order_of_five_jobs() {
                     } else {
                         order.swap(counters[at], at);
                     }
-                    least = least.min(shifted(&order));
+                    least = least.min(penalty_of(&order, &tasks, start));
                     counters[at] += 1;
                     at = 0;
                 } else {

@@ -106,8 +106,24 @@ Killed by `instance_is_a_simple_undirected_graph`:
 
 ## Missing abstractions
 
+The extensions named E1 and E4 are proposals in [#499][i499], not part of the
+language.
+
+- `combinations` takes a literal size, so k is fixed. With E1 `subsets`, E4
+  `fold_each` to count the edges inside each candidate and E4 `all_of` to read
+  k from a one-row relation, k could be part of the instance, at 2^n * m for m
+  edges.
+- A function used in a stream sees one candidate and nothing else, so each
+  vertex carries its adjacency as a bit mask. With E4 `fold_each`, the edges
+  could be a second stream instead.
 - `read_file` takes a literal path, so a program cannot be pointed at another
   instance. `build.rs` resolves the path against a directory argument to make
-  `run_in` possible.
+  `run_in` possible. No proposal in #499 or [#502][i502] covers this; it is
+  recorded in a [comment on #499][gap].
 - The program reads its input only with the `io` feature, and `read_file`
-  needs a tokio runtime, so the crate enters one when it runs on async-std.
+  needs a tokio runtime, so the crate enters one when it runs on async-std. No
+  proposal in #499 or #502 covers this either; the same comment records it.
+
+[i499]: https://github.com/DominicBurkart/marigold/issues/499
+[i502]: https://github.com/DominicBurkart/marigold/issues/502
+[gap]: https://github.com/DominicBurkart/marigold/issues/499#issuecomment-8043942812
