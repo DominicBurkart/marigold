@@ -21,6 +21,19 @@ fn programs(root: &Path) -> BTreeSet<String> {
         .collect()
 }
 
+fn contains_a_test(source: &str) -> bool {
+    source.lines().any(|line| line.trim() == "#[test]")
+}
+
+#[test]
+fn contains_a_test_needs_a_test_attribute() {
+    assert!(!contains_a_test(""));
+    assert!(!contains_a_test("#![cfg(feature = \"io\")]\n"));
+    assert!(!contains_a_test("// #[test]\nfn helper() {}\n"));
+    assert!(contains_a_test("#[test]\nfn runs() {}\n"));
+    assert!(contains_a_test("proptest! {\n    #[test]\n}\n"));
+}
+
 #[test]
 fn readme_lists_karps_twenty_one_problems() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -32,11 +45,12 @@ fn every_program_is_listed_tested_and_documented() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let listed = listed_programs(root);
     let programs = programs(root);
-    assert!(!programs.is_empty());
+    assert_eq!(listed, programs);
     for name in programs {
-        assert!(listed.contains(&name), "{name} is not in the README table");
         for file in [format!("tests/{name}.rs"), format!("docs/{name}.md")] {
             assert!(root.join(&file).is_file(), "{file} is missing");
         }
+        let tests = fs::read_to_string(root.join(format!("tests/{name}.rs"))).unwrap();
+        assert!(contains_a_test(&tests), "tests/{name}.rs has no test");
     }
 }

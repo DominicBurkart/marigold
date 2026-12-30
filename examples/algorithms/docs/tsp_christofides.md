@@ -59,11 +59,12 @@ reported as O(n) and omits the edges held by the fold
 ## Tests
 
 A checker in Rust, on the shared cities and on random instances of 2 to 11
-cities, compares the tree's weight with Kruskal's algorithm and the matching's
-with a dynamic program over subsets. It also rebuilds the tree by scanning
-every crossing edge each round, and the tour by a recursive lowest-neighbour
-circuit, so tie-breaks are checked. On the shared cities the tour is within
-3/2 of the optimum.
+cities with shuffled rows, compares the tree's weight with Kruskal's algorithm
+and the matching's with a dynamic program over subsets. It also rebuilds the
+tree by scanning every crossing edge each round, and the tour by a recursive
+lowest-neighbour circuit, both starting at the city in the first row, so
+tie-breaks are checked. On the shared cities the tour is within 3/2 of the
+optimum.
 
 ## Bench
 
@@ -87,7 +88,8 @@ Each mutant was applied, run with `cargo test -p algorithms --features io`
 
 Killed: the maximum matching; even vertices matched; the farthest edge per
 city; y ignored; no shortcut; the matching left out of the circuit; ties that
-ignore ids; the highest neighbour first in the circuit.
+ignore ids; the highest neighbour first in the circuit; the row id in place of
+the round.
 
 [chr-wiki]: https://en.wikipedia.org/wiki/Christofides_algorithm
 [chr-report]: https://apps.dtic.mil/dtic/tr/fulltext/u2/a025602.pdf
