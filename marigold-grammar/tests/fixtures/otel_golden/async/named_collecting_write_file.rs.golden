@@ -1,0 +1,104 @@
+async {
+    use ::marigold::marigold_impl::*;
+    let mut d = {use ::marigold::marigold_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(::marigold::marigold_impl::telemetry::instrument(::marigold::marigold_impl::futures::stream::iter(0..5), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-46be062d8987df12", "demo", file!(), 4, 15)))};
+
+let mut e = {use ::marigold::marigold_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new({ let __marigold_receiver = d.get(); Box::pin(::marigold::marigold_impl::futures::StreamExt::flatten(::marigold::marigold_impl::futures::stream::once(async move { ::marigold::marigold_impl::telemetry::instrument(::marigold::marigold_impl::telemetry::instrument_in(::marigold::marigold_impl::telemetry::instrument(::marigold::marigold_impl::telemetry::instrument_in(::marigold::marigold_impl::telemetry::instrument(__marigold_receiver, ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-a506da5f64c37843", "demo", file!(), 68, 69)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-34fc9344fc970211", "demo", file!(), 70, 102)).permutations_with_replacement(2).await.map(|v| <[_; 2]>::try_from(v).unwrap()), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-34fc9344fc970211", "demo", file!(), 70, 102)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-53f75a4e07864c32", "demo", file!(), 103, 109)).map(|v| async move {f(v)}).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-53f75a4e07864c32", "demo", file!(), 103, 109)) }))) })};
+
+let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::telemetry::instrument(::marigold::marigold_impl::telemetry::instrument_in(::marigold::marigold_impl::telemetry::instrument(e.get(), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-ef53adcdd892d1ed", "demo", file!(), 110, 111)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-73c58d707a743770", "demo", file!(), 112, 118)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-73c58d707a743770", "demo", file!(), 112, 118))});
+let non_returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::telemetry::instrument({
+            if let Some(parent) = ::std::path::Path::new("k.csv").parent() {
+              ::marigold::marigold_impl::tokio::fs::create_dir_all(parent)
+                .await
+                .expect("could not create parent directory for output file");
+            }
+
+            static WRITER: ::marigold::marigold_impl::once_cell::sync::OnceCell<
+              ::marigold::marigold_impl::tokio::sync::Mutex<
+                ::marigold::marigold_impl::csv_async::AsyncSerializer<
+                  ::marigold::marigold_impl::tokio_util::compat::Compat<
+                    ::marigold::marigold_impl::writer::Writer
+                  >
+                >
+              >
+            > = ::marigold::marigold_impl::once_cell::sync::OnceCell::new();
+
+            WRITER.set(
+              ::marigold::marigold_impl::tokio::sync::Mutex::new(
+                ::marigold::marigold_impl::csv_async::AsyncSerializer::from_writer(
+                  ::marigold::marigold_impl::writer::Writer::file(
+                    ::marigold::marigold_impl::tokio::fs::File::create("k.csv")
+                       .await
+                       .expect("Could not write to file")
+                  )
+                  .compat_write()
+                )
+              )
+            ).expect("Could not put CSV writer into OnceCell");
+
+            let mut stream_to_write =
+
+           ::marigold::marigold_impl::telemetry::instrument_in({ let __marigold_receiver = d.get(); ::marigold::marigold_impl::futures::StreamExt::flatten(::marigold::marigold_impl::futures::stream::once(async move { ::marigold::marigold_impl::telemetry::instrument(::marigold::marigold_impl::telemetry::instrument_in(::marigold::marigold_impl::telemetry::instrument(__marigold_receiver, ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-2de7804f1cc4a6d7", "demo", file!(), 16, 17)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-58941ef63b969d1d", "demo", file!(), 18, 38)).keep_first_n(2, cmp).await, ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-58941ef63b969d1d", "demo", file!(), 18, 38)) })) }, ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-b0cb27af549b07a1", "demo", file!(), 39, 63))
+              ;
+              stream_to_write.filter_map(
+                |v| async move {
+                  WRITER
+                    .get()
+                    .expect("Could not get CSV writer from OnceCell")
+                    .lock()
+                    .await
+                    .serialize(v)
+                    .await
+                    .expect("could not write record to CSV");
+                  None
+                }
+              ).chain(
+                // after the stream is complete, flush the writer.
+                ::marigold::marigold_impl::futures::stream::iter(0..1)
+                  .filter_map(|_v| async {
+                      let mut serializer_guard = WRITER
+                        .get() // gets Mutex<...>
+                        .expect("Could not get CSV writer from OnceCell")
+                        .lock()
+                        .await;
+                      let mut serializer = std::mem::replace(
+                        &mut *serializer_guard,
+                        ::marigold::marigold_impl::csv_async::AsyncSerializer::from_writer(
+                            ::marigold::marigold_impl::writer::Writer::vector()
+                              .compat_write()
+                        )
+                      );
+                      serializer
+                        .into_inner()
+                        .await
+                        .expect("Could not get underlying writer from serializer")
+                        .get_mut()
+                        .shutdown()
+                        .await
+                        .expect("Could not shut down underlying writer");
+                      None
+                  })
+              )
+          }, ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-b0cb27af549b07a1", "demo", file!(), 39, 63))});
+let stream_variable_runners_0 = Box::pin({
+                let runner_future = Box::pin(d.run());
+                ::marigold::marigold_impl::multi_consumer_stream::RunFutureAsStream::new(runner_future)
+            });
+let stream_variable_runners_1 = Box::pin({
+                let runner_future = Box::pin(e.run());
+                ::marigold::marigold_impl::multi_consumer_stream::RunFutureAsStream::new(runner_future)
+            });
+
+        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that
+        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.
+        #[inline(always)]
+        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {
+         v
+        }
+        let streams_array = typed_stream_vec(vec![
+returning_stream_0,
+non_returning_stream_0,
+stream_variable_runners_0,
+stream_variable_runners_1,
+]
+);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams
+}

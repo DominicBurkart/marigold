@@ -3,6 +3,12 @@
 //! Not a test target itself (cargo ignores `tests/<dir>/mod.rs`); include with `mod common;`.
 #![allow(dead_code)]
 
+#[cfg(feature = "otel")]
+pub mod otel_programs;
+pub mod programs;
+pub mod shape;
+pub mod strategies;
+
 use marigold_grammar::diagnostics::ByteRange;
 use marigold_grammar::parser::{MarigoldPestParser, Rule};
 use pest::Parser;
