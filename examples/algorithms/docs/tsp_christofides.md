@@ -66,6 +66,10 @@ lowest-neighbour circuit, both starting at the city in the first row, so
 tie-breaks are checked. On the shared cities the tour is within 3/2 of the
 optimum.
 
+`tests/tsp_christofides_start_inputs.rs` runs one fixed instance of five cities
+whose first row is city 3 and whose rows are out of id order. It fails if the
+fold takes a row's id for the round that row opened.
+
 ## Bench
 
 `tsp_christofides/10000_pairs`: one run pushes 10,000 pairs through the stream in
