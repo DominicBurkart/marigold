@@ -50,7 +50,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -235,7 +238,10 @@
       "explanation": {
         "rule": "undefined-stream-variable",
         "help": "declare it before use, for example `xs = range(0, 10)`"
-      }
+      },
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null
     }
   ],
   "hidden": [],
@@ -357,6 +363,9 @@
         "rule": "undefined-stream-variable",
         "help": "declare it before use, for example `xs = range(0, 10)`"
       },
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "segment",
         "reason": null,
@@ -376,9 +385,7 @@
         "line": 5,
         "column": 70,
         "text": "xs"
-      },
-      "same_cause_as": null,
-      "echoes": 0
+      }
     }
   ],
   "hidden": [],
@@ -484,6 +491,9 @@
         "rule": "undefined-stream-variable",
         "help": "declare it before use, for example `xs = range(0, 10)`"
       },
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "segment",
         "reason": null,
@@ -504,8 +514,6 @@
         "column": 70,
         "text": "xs"
       },
-      "same_cause_as": null,
-      "echoes": 0,
       "rendered": "error[E0425]: cannot find value `xs` in this scope\n --> src/gen.rs:5:70\n  |\n5 | let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; xs.get().map(inc)});\n  |                                                                      ^^ not found in this scope\n\n"
     }
   ],

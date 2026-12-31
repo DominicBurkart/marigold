@@ -50,7 +50,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -129,7 +132,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -337,7 +343,10 @@
           }
         ]
       },
-      "explanation": null
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null
     },
     {
       "id": "d2",
@@ -371,7 +380,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -572,6 +584,9 @@
         ]
       },
       "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "exact",
         "reason": null,
@@ -631,9 +646,7 @@
         "line": 51,
         "column": 60,
         "text": "      .loc"
-      },
-      "same_cause_as": null,
-      "echoes": 0
+      }
     },
     {
       "id": "d2",
@@ -667,7 +680,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -856,6 +872,9 @@
         ]
       },
       "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "exact",
         "reason": null,
@@ -916,8 +935,6 @@
         "column": 60,
         "text": "      .loc"
       },
-      "same_cause_as": null,
-      "echoes": 0,
       "rendered": "error[E0277]: `Foo` doesn't implement `Debug`\n --> src/gen.rs:3:43\n  |\n3 |     fn check(x: i32) -> i32 { struct Foo; assert_eq!(Foo, Foo); x }\n  |                                           ^^^^^^^^^^^^^^^^^^^^ the trait `Debug` is not implemented for `Foo`\n  |\n  = note: add `#[derive(Debug)]` to `Foo` or manually `impl Debug for Foo`\nhelp: consider annotating `Foo` with `#[derive(Debug)]`\n  |\n3 |     fn check(x: i32) -> i32 { #[derive(Debug)]\n  |                               ++++++++++++++++\n\n"
     },
     {
@@ -952,7 +969,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",

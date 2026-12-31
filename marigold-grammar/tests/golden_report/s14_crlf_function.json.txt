@@ -50,7 +50,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -264,7 +267,10 @@
           }
         ]
       },
-      "explanation": null
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null
     }
   ],
   "hidden": [
@@ -413,6 +419,9 @@
         ]
       },
       "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "exact",
         "reason": null,
@@ -447,9 +456,7 @@
         "line": 4,
         "column": 17,
         "text": "x"
-      },
-      "same_cause_as": null,
-      "echoes": 0
+      }
     }
   ],
   "hidden": [
@@ -584,6 +591,9 @@
         ]
       },
       "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "exact",
         "reason": null,
@@ -619,8 +629,6 @@
         "column": 17,
         "text": "x"
       },
-      "same_cause_as": null,
-      "echoes": 0,
       "rendered": "error[E0308]: mismatched types\n --> src/gen.rs:4:17\n  |\n4 |   let y: bool = x;\n  |          ----   ^ expected `bool`, found `i32`\n  |          |\n  |          expected due to this\n\n"
     }
   ],

@@ -50,7 +50,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -277,7 +280,10 @@
       "explanation": {
         "rule": "stage-function-argument-type",
         "help": "`.map(shout)` calls `shout` once per item: the parameter of `shout` must have the type of the stream's items"
-      }
+      },
+      "same_cause_as": null,
+      "echoes": 1,
+      "echo_of": null
     }
   ],
   "hidden": [
@@ -439,6 +445,9 @@
         "rule": "stage-function-argument-type",
         "help": "`.map(shout)` calls `shout` once per item: the parameter of `shout` must have the type of the stream's items"
       },
+      "same_cause_as": null,
+      "echoes": 1,
+      "echo_of": null,
       "provenance": {
         "precision": "exact",
         "reason": null,
@@ -538,9 +547,7 @@
         "line": 5,
         "column": 129,
         "text": "shout"
-      },
-      "same_cause_as": null,
-      "echoes": 1
+      }
     }
   ],
   "hidden": [
@@ -688,6 +695,9 @@
         "rule": "stage-function-argument-type",
         "help": "`.map(shout)` calls `shout` once per item: the parameter of `shout` must have the type of the stream's items"
       },
+      "same_cause_as": null,
+      "echoes": 1,
+      "echo_of": null,
       "provenance": {
         "precision": "exact",
         "reason": null,
@@ -788,8 +798,6 @@
         "column": 129,
         "text": "shout"
       },
-      "same_cause_as": null,
-      "echoes": 1,
       "rendered": "error[E0631]: type mismatch in function arguments\n   --> src/gen.rs:5:129\n    |\n  3 |     fn shout(s: String) -> i32 { s.len() as i32 }\n    |     -------------------------- found signature defined here\n  4 |\n  5 | let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..3).map(shout)});\n    |                                                                                                                             --- ^^^^^ expected due to this\n    |                                                                                                                             |\n    |                                                                                                                             required by a bound introduced by this call\n    |\n    = note: expected function signature `fn({integer}) -> _`\n               found function signature `fn(String) -> _`\nnote: required by a bound in `marigold::marigold_impl::StreamExt::map`\n   --> /cargo/registry/futures-util-0.3.34/src/stream/stream/mod.rs:343:12\n    |\n249 | pub trait StreamExt: Stream {\n...\n341 |     fn map<T, F>(self, f: F) -> Map<Self, F>\n342 |     where\n343 |         F: FnMut(Self::Item) -> T,\n    |            ^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `StreamExt::map`\nhelp: consider wrapping the function in a closure\n    |\n  5 | let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..3).map(|arg0| shout(/* String */))});\n    |                                                                                                                                 ++++++      ++++++++++++++\n\n"
     }
   ],

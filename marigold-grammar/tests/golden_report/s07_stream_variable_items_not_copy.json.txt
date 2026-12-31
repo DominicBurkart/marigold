@@ -50,7 +50,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -129,7 +132,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -208,7 +214,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -380,7 +389,10 @@
       "explanation": {
         "rule": "stream-variable-item-not-copy",
         "help": "a stream variable feeds several consumers, so its items are copied: use item types that are Copy (numbers, `bool`, structs and enums declared in this program)"
-      }
+      },
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null
     },
     {
       "id": "d2",
@@ -414,7 +426,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -493,7 +508,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -661,6 +679,9 @@
         "rule": "stream-variable-item-not-copy",
         "help": "a stream variable feeds several consumers, so its items are copied: use item types that are Copy (numbers, `bool`, structs and enums declared in this program)"
       },
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "segment",
         "reason": null,
@@ -687,9 +708,7 @@
         "line": 9,
         "column": 49,
         "text": "::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(xs.get().map(name))"
-      },
-      "same_cause_as": null,
-      "echoes": 0
+      }
     },
     {
       "id": "d2",
@@ -723,7 +742,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -802,7 +824,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -956,6 +981,9 @@
         "rule": "stream-variable-item-not-copy",
         "help": "a stream variable feeds several consumers, so its items are copied: use item types that are Copy (numbers, `bool`, structs and enums declared in this program)"
       },
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "segment",
         "reason": null,
@@ -983,8 +1011,6 @@
         "column": 49,
         "text": "::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(xs.get().map(name))"
       },
-      "same_cause_as": null,
-      "echoes": 0,
       "rendered": "error[E0277]: the trait bound `String: std::marker::Copy` is not satisfied\n  --> src/gen.rs:9:49\n   |\n 9 | ...old_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(xs.get().map(name))};\n   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `std::marker::Copy` is not implemented for `String`\n   |\nnote: required by a bound in `MultiConsumerStream::<T, S>::new`\n  --> /work/marigold/marigold-impl/src/multi_consumer_stream.rs:24:32\n   |\n24 |         T: std::marker::Send + Copy + 'static,\n   |                                ^^^^ required by this bound in `MultiConsumerStream::<T, S>::new`\n...\n28 |     pub fn new(s: S) -> Self {\n   |            --- required by a bound in this associated function\n\n"
     },
     {
@@ -1019,7 +1045,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -1098,7 +1127,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",

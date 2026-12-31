@@ -50,7 +50,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -255,7 +258,10 @@
       "explanation": {
         "rule": "stage-function-return-type",
         "help": "`.filter(pick)` keeps the items for which `pick` returns true: `pick` must return `bool`"
-      }
+      },
+      "same_cause_as": null,
+      "echoes": 1,
+      "echo_of": null
     }
   ],
   "hidden": [
@@ -395,6 +401,9 @@
         "rule": "stage-function-return-type",
         "help": "`.filter(pick)` keeps the items for which `pick` returns true: `pick` must return `bool`"
       },
+      "same_cause_as": null,
+      "echoes": 1,
+      "echo_of": null,
       "provenance": {
         "precision": "segment",
         "reason": null,
@@ -421,9 +430,7 @@
         "line": 5,
         "column": 125,
         "text": "filter"
-      },
-      "same_cause_as": null,
-      "echoes": 1
+      }
     }
   ],
   "hidden": [
@@ -549,6 +556,9 @@
         "rule": "stage-function-return-type",
         "help": "`.filter(pick)` keeps the items for which `pick` returns true: `pick` must return `bool`"
       },
+      "same_cause_as": null,
+      "echoes": 1,
+      "echo_of": null,
       "provenance": {
         "precision": "segment",
         "reason": null,
@@ -576,8 +586,6 @@
         "column": 125,
         "text": "filter"
       },
-      "same_cause_as": null,
-      "echoes": 1,
       "rendered": "error[E0271]: expected `Ready<i32>` to be a future that resolves to `bool`, but it resolves to `i32`\n   --> src/gen.rs:5:125\n    |\n  5 | ...d::marigold_impl::futures::stream::iter(0..3).filter(|v| ::marigold::marigold_impl::futures::future::ready(pick(v.clone())))});\n    |                                                  ^^^^^^ expected `bool`, found `i32`\n    |\nnote: required by a bound in `marigold::marigold_impl::StreamExt::filter`\n   --> /cargo/registry/futures-util-0.3.34/src/stream/stream/mod.rs:423:21\n    |\n249 | pub trait StreamExt: Stream {\n...\n420 |     fn filter<Fut, F>(self, f: F) -> Filter<Self, Fut, F>\n...\n423 |         Fut: Future<Output = bool>,\n    |                     ^^^^^^^^^^^^^ required by this bound in `StreamExt::filter`\n\n"
     }
   ],

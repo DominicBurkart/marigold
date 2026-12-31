@@ -50,7 +50,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -277,7 +280,10 @@
       "explanation": {
         "rule": "stage-function-argument-count",
         "help": "`.map(add)` calls `add` with one argument per item"
-      }
+      },
+      "same_cause_as": null,
+      "echoes": 1,
+      "echo_of": null
     }
   ],
   "hidden": [
@@ -439,6 +445,9 @@
         "rule": "stage-function-argument-count",
         "help": "`.map(add)` calls `add` with one argument per item"
       },
+      "same_cause_as": null,
+      "echoes": 1,
+      "echo_of": null,
       "provenance": {
         "precision": "exact",
         "reason": null,
@@ -494,9 +503,7 @@
         "line": 5,
         "column": 129,
         "text": "add"
-      },
-      "same_cause_as": null,
-      "echoes": 1
+      }
     }
   ],
   "hidden": [
@@ -644,6 +651,9 @@
         "rule": "stage-function-argument-count",
         "help": "`.map(add)` calls `add` with one argument per item"
       },
+      "same_cause_as": null,
+      "echoes": 1,
+      "echo_of": null,
       "provenance": {
         "precision": "exact",
         "reason": null,
@@ -700,8 +710,6 @@
         "column": 129,
         "text": "add"
       },
-      "same_cause_as": null,
-      "echoes": 1,
       "rendered": "error[E0593]: function is expected to take 1 argument, but it takes 2 arguments\n   --> src/gen.rs:5:129\n    |\n  3 |     fn add(a: i32, b: i32) -> i32 { a + b }\n    |     ----------------------------- takes 2 arguments\n  4 |\n  5 | let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..3).map(add)});\n    |                                                                                                                             --- ^^^ expected function that takes 1 argument\n    |                                                                                                                             |\n    |                                                                                                                             required by a bound introduced by this call\n    |\nnote: required by a bound in `marigold::marigold_impl::StreamExt::map`\n   --> /cargo/registry/futures-util-0.3.34/src/stream/stream/mod.rs:343:12\n    |\n249 | pub trait StreamExt: Stream {\n...\n341 |     fn map<T, F>(self, f: F) -> Map<Self, F>\n342 |     where\n343 |         F: FnMut(Self::Item) -> T,\n    |            ^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `StreamExt::map`\n\n"
     }
   ],

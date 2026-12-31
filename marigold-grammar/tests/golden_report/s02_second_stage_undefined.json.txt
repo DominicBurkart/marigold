@@ -50,7 +50,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -235,7 +238,10 @@
       "explanation": {
         "rule": "undefined-function",
         "help": "define `fn also_missing(...)` in this program, or fix the name used in `.filter(...)`"
-      }
+      },
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null
     }
   ],
   "hidden": [],
@@ -357,6 +363,9 @@
         "rule": "undefined-function",
         "help": "define `fn also_missing(...)` in this program, or fix the name used in `.filter(...)`"
       },
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "segment",
         "reason": null,
@@ -376,9 +385,7 @@
         "line": 37,
         "column": 141,
         "text": "also_missing"
-      },
-      "same_cause_as": null,
-      "echoes": 0
+      }
     }
   ],
   "hidden": [],
@@ -484,6 +491,9 @@
         "rule": "undefined-function",
         "help": "define `fn also_missing(...)` in this program, or fix the name used in `.filter(...)`"
       },
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "segment",
         "reason": null,
@@ -504,8 +514,6 @@
         "column": 141,
         "text": "also_missing"
       },
-      "same_cause_as": null,
-      "echoes": 0,
       "rendered": "error[E0425]: cannot find function `also_missing` in this scope\n  --> src/gen.rs:37:141\n   |\n37 | ...rigold::marigold_impl::futures::future::ready(also_missing(v.clone())))\n   |                                                  ^^^^^^^^^^^^ not found in this scope\n\n"
     }
   ],

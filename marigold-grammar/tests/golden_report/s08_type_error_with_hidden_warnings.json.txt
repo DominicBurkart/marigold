@@ -50,7 +50,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -256,7 +259,10 @@
           }
         ]
       },
-      "explanation": null
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null
     }
   ],
   "hidden": [
@@ -397,6 +403,9 @@
         ]
       },
       "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "exact",
         "reason": null,
@@ -429,9 +438,7 @@
         "line": 4,
         "column": 7,
         "text": "+"
-      },
-      "same_cause_as": null,
-      "echoes": 0
+      }
     }
   ],
   "hidden": [
@@ -558,6 +565,9 @@
         ]
       },
       "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "exact",
         "reason": null,
@@ -591,8 +601,6 @@
         "column": 7,
         "text": "+"
       },
-      "same_cause_as": null,
-      "echoes": 0,
       "rendered": "error[E0277]: cannot add `&str` to `i32`\n --> src/gen.rs:4:7\n  |\n4 |     x + \"oops\"\n  |       ^ no implementation for `i32 + &str`\n  |\n  = help: the trait `Add<&str>` is not implemented for `i32`\nhelp: the following other types implement trait `Add<Rhs>`\n --> /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/arith.rs:98:8\n  |\n  = note: `i32` implements `Add`\n ::: /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/arith.rs:113:0\n  |\n  = note: in this macro invocation\n --> /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/internal_macros.rs:22:8\n  |\n  = note: `&i32` implements `Add<i32>`\n ::: /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/internal_macros.rs:33:8\n  |\n  = note: `i32` implements `Add<&i32>`\n ::: /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/internal_macros.rs:44:8\n  |\n  = note: `&i32` implements `Add`\n  = note: this error originates in the macro `add_impl` (in Nightly builds, run with -Z macro-backtrace for more info)\n\n"
     }
   ],

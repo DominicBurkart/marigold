@@ -50,7 +50,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -235,7 +238,10 @@
       "explanation": {
         "rule": "undefined-function",
         "help": "define `fn undefined_fn(...)` in this program, or fix the name used in `.map(...)`"
-      }
+      },
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null
     }
   ],
   "hidden": [],
@@ -357,6 +363,9 @@
         "rule": "undefined-function",
         "help": "define `fn undefined_fn(...)` in this program, or fix the name used in `.map(...)`"
       },
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "exact",
         "reason": null,
@@ -376,9 +385,7 @@
         "line": 35,
         "column": 72,
         "text": "undefined_fn"
-      },
-      "same_cause_as": null,
-      "echoes": 0
+      }
     }
   ],
   "hidden": [],
@@ -484,6 +491,9 @@
         "rule": "undefined-function",
         "help": "define `fn undefined_fn(...)` in this program, or fix the name used in `.map(...)`"
       },
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "exact",
         "reason": null,
@@ -504,8 +514,6 @@
         "column": 72,
         "text": "undefined_fn"
       },
-      "same_cause_as": null,
-      "echoes": 0,
       "rendered": "error[E0425]: cannot find value `undefined_fn` in this scope\n  --> src/gen.rs:35:72\n   |\n35 |            ::marigold::marigold_impl::futures::stream::iter(0..10).map(undefined_fn)\n   |                                                                        ^^^^^^^^^^^^ not found in this scope\n\n"
     }
   ],

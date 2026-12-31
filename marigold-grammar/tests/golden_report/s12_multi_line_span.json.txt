@@ -50,7 +50,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -284,7 +287,10 @@
           }
         ]
       },
-      "explanation": null
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null
     }
   ],
   "hidden": [
@@ -453,6 +459,9 @@
         ]
       },
       "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "exact",
         "reason": null,
@@ -501,9 +510,7 @@
         "line": 7,
         "column": 13,
         "text": "\"two\""
-      },
-      "same_cause_as": null,
-      "echoes": 0
+      }
     }
   ],
   "hidden": [
@@ -658,6 +665,9 @@
         ]
       },
       "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "exact",
         "reason": null,
@@ -707,8 +717,6 @@
         "column": 13,
         "text": "\"two\""
       },
-      "same_cause_as": null,
-      "echoes": 0,
       "rendered": "error[E0308]: `match` arms have incompatible types\n --> src/gen.rs:7:13\n  |\n4 |       let y = match x {\n  |  _____________-\n5 | |         0 => 1,\n  | |              - this is found to be of type `{integer}`\n6 | |         _ => {\n7 | |             \"two\"\n  | |             ^^^^^ expected integer, found `&str`\n8 | |         }\n9 | |     };\n  | |_____- `match` arms have incompatible types\n\n"
     }
   ],

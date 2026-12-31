@@ -50,7 +50,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -270,7 +273,10 @@
           }
         ]
       },
-      "explanation": null
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null
     }
   ],
   "hidden": [
@@ -425,6 +431,9 @@
         ]
       },
       "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "exact",
         "reason": null,
@@ -500,9 +509,7 @@
         "line": 4,
         "column": 18,
         "text": ""
-      },
-      "same_cause_as": null,
-      "echoes": 0
+      }
     }
   ],
   "hidden": [
@@ -643,6 +650,9 @@
         ]
       },
       "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "exact",
         "reason": null,
@@ -719,8 +729,6 @@
         "column": 18,
         "text": ""
       },
-      "same_cause_as": null,
-      "echoes": 0,
       "rendered": "error: expected `;`, found `a`\n --> src/gen.rs:4:18\n  |\n4 |     let a = x + 1\n  |                  ^ help: add `;` here\n5 |     a\n  |     - unexpected token\n\n"
     }
   ],

@@ -50,7 +50,10 @@
             "adds": [
               "snippet",
               "construct",
-              "help"
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
             ],
             "args": [
               "--only",
@@ -284,7 +287,10 @@
           }
         ]
       },
-      "explanation": null
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null
     }
   ],
   "hidden": [
@@ -453,6 +459,9 @@
         ]
       },
       "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "exact",
         "reason": null,
@@ -542,9 +551,7 @@
         "line": 6,
         "column": 5,
         "text": "s"
-      },
-      "same_cause_as": null,
-      "echoes": 0
+      }
     }
   ],
   "hidden": [
@@ -699,6 +706,9 @@
         ]
       },
       "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
       "provenance": {
         "precision": "exact",
         "reason": null,
@@ -789,8 +799,6 @@
         "column": 5,
         "text": "s"
       },
-      "same_cause_as": null,
-      "echoes": 0,
       "rendered": "error[E0382]: borrow of moved value: `s`\n --> src/gen.rs:6:5\n  |\n4 |     let s = String::from(\"é\");\n  |         - move occurs because `s` has type `String`, which does not implement the `Copy` trait\n5 |     let t = s;\n  |             - value moved here\n6 |     s.len() + t.len() + x as usize\n  |     ^ value borrowed here after move\n  |\nhelp: consider cloning the value if the performance cost is acceptable\n  |\n5 |     let t = s.clone();\n  |              ++++++++\n\n"
     }
   ],
