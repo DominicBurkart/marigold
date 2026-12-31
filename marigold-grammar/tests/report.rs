@@ -3366,6 +3366,15 @@ fn r2_e1_a_hostile_type_name_in_a_rule_title_is_neutralised_at_every_level() {
                     .with_color(color)
                     .with_width(width);
                 let r = render_with(&fx, &mapped, &o);
+                for d in r.json["diagnostics"].as_array().unwrap() {
+                    for key in ["title"] {
+                        let text = d[key].as_str().unwrap();
+                        assert!(!text.chars().any(hostile), "{detail:?} {key}: {text:?}");
+                    }
+                    if let Some(help) = d["explanation"]["help"].as_str() {
+                        assert!(!help.chars().any(hostile), "{detail:?}: {help:?}");
+                    }
+                }
                 let plain = strip_ansi(&r.human);
                 if width == 400 && detail != Detail::Summary {
                     assert!(
