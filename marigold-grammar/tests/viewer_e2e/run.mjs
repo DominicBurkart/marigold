@@ -225,6 +225,18 @@ const seg = (ss, se, gs, ge, parent = null, kind = 'k', expr = 0) => ({
 });
 const textDoc = (source, rust, segments = []) => ({ version: 1, source, rust, features: [], segments });
 
+const chainDoc = (n) => {
+  const segments = [];
+  let at = 0;
+  while (segments.length + 3 <= n) {
+    const r = segments.length;
+    segments.push(seg(at, at + 30, at, at + 30, null, 'root'), seg(at + 5, at + 25, at + 5, at + 25, r, 'child'), seg(at + 10, at + 20, at + 10, at + 20, r + 1, 'leaf'));
+    at += 30;
+  }
+  while (segments.length < n) { segments.push(seg(at, at + 10, at, at + 10, null, 'root')); at += 10; }
+  return textDoc('x'.repeat(at + 1), 'y'.repeat(at + 1), segments);
+};
+
 const goldenNames = [...oracles.keys()].filter((n) => oracles.get(n).doc.segments.length > 0);
 
 async function main() {
@@ -506,6 +518,9 @@ async function main() {
     await page.eval(`__t.select('mv-source', ${a}, ${a + 1}); __t.frame()`);
     await page.eval(`document.getElementById('mv-copy').click()`);
     assert.equal(await page.eval('location.hash'), `#src=${bytes[0]}-${bytes[0] + 4}`, 'a selection ending inside a surrogate pair covers the whole character');
+    await page.eval(`__t.select('mv-source', ${a + 1}, ${a + 2}); __t.frame()`);
+    await page.eval(`document.getElementById('mv-copy').click()`);
+    assert.equal(await page.eval('location.hash'), `#src=${bytes[0]}-${bytes[0] + 4}`, 'a selection starting inside a surrogate pair covers the whole character');
     await page.close();
     const crlf = await open('x_crlf_multiline');
     const text = oracleFor('x_crlf_multiline').o.doc.source;
@@ -818,6 +833,34 @@ async function main() {
     }
   });
 
+  await t('a target far down a tall text is scrolled to the middle of both panes, from a link, the outline and the keyboard', async () => {
+    const rows = Array.from({ length: 600 }, (_, i) => `row ${String(i).padStart(3, '0')} text`);
+    const text = rows.join('\n') + '\n';
+    const at = (row) => rows.slice(0, row).join('\n').length + (row ? 1 : 0);
+    const segments = [seg(at(0), at(0) + 5, at(0), at(0) + 5), seg(at(400), at(400) + 9, at(450), at(450) + 9), seg(at(550), at(550) + 9, at(100), at(100) + 9)];
+    segments[2].generated = { start: at(550), end: at(550) + 9 };
+    const page = await open(synth('tall_target', textDoc(text, text, segments)), { reduced: true, width: 1280, height: 800 });
+    for (const id of ['mv-source', 'mv-rust']) { assert.equal(await page.eval(`document.getElementById('${id}').scrollTop`), 0, id); }
+    await hashTo(page, '#seg=1');
+    await assertSeen(page, 'mv-source', 'deep link', false);
+    await assertSeen(page, 'mv-rust', 'deep link', false);
+    const tops = await page.eval(`['mv-source', 'mv-rust'].map((id) => document.getElementById(id).scrollTop)`);
+    assert.ok(tops[0] > 5000 && tops[1] > 5000, `both panes scrolled far down: ${tops}`);
+    const [ox, oy] = await page.eval(`(() => { const e = document.querySelector('[role=treeitem][data-i="2"] .mv-o'); const r = e.getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`);
+    await page.click(ox, oy);
+    assert.equal(await page.eval('location.hash'), '#seg=2');
+    await assertSeen(page, 'mv-source', 'outline click', false);
+    await assertSeen(page, 'mv-rust', 'outline click', false);
+    await page.mouseMove(2, 2);
+    await page.eval(`document.getElementById('mv-source').focus()`);
+    await page.key('ArrowUp', 1);
+    assert.equal(await page.eval('location.hash'), '#seg=1');
+    await assertSeen(page, 'mv-source', 'Alt+Up', false);
+    await assertSeen(page, 'mv-rust', 'Alt+Up', false);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
   await t('a document whose source ranges partly overlap shows the banner and highlights nothing, whatever the pointer does', async () => {
     const name = synth('partial', textDoc('a'.repeat(20) + '\n', 'b'.repeat(20) + '\n', [seg(0, 10, 0, 10), seg(5, 15, 10, 20)]));
     const page = await open(name);
@@ -1018,6 +1061,20 @@ async function main() {
     await page.close();
   });
 
+  await t('moving from code to the empty part of the pane takes the marks away', async () => {
+    const or = oracleFor('g21_all_stream_fns');
+    const page = await open('g21_all_stream_fns', { reduced: true });
+    const sa = await snap(page, 'mv-source');
+    const k = sa.findIndex((a) => !a.ctl && a.s >= or.sRange(7)[0] && a.e <= or.sRange(7)[1] && /\w/.test(a.text));
+    const [x, y] = await page.eval(`__t.center('mv-source', ${k})`);
+    await page.mouseMove(x, y);
+    assert.ok(await page.eval(`document.querySelectorAll('.mv-pri').length`) > 0, 'something is marked while the pointer is on code');
+    const right = await page.eval(`document.getElementById('mv-source').getBoundingClientRect().right`);
+    await page.mouseMove(right - 12, y);
+    assert.equal(await page.eval(`document.querySelectorAll('.mv-pri, .mv-twin, .mv-ctx').length`), 0, 'nothing is marked while the pointer is on blank space');
+    await page.close();
+  });
+
   await t('Alt+arrows: right goes to the first child but not from a leaf, up goes to the previous segment', async () => {
     const or = oracleFor('g15_two_of_each');
     const page = await open('g15_two_of_each', { reduced: true });
@@ -1053,6 +1110,16 @@ async function main() {
     await page.close();
   });
 
+  await t('End on an outline whose last segment is inside a closed group lands on the last visible item', async () => {
+    const page = await open(synth('outline_402', chainDoc(402)));
+    assert.equal(await page.eval(`document.querySelector('[role=treeitem][data-i="401"]').getClientRects().length`), 0, 'the last segment is hidden');
+    await page.eval(`document.querySelector('[role=treeitem][tabindex="0"]').focus()`);
+    await page.key('End');
+    assert.equal(await page.eval(`document.activeElement.getAttribute('data-i')`), '400');
+    assert.equal(await page.eval('location.hash'), '#seg=400');
+    await page.close();
+  });
+
   await t('a click while text is selected does not pin; clicking an outline row moves focus there; Escape in a pane clears the pin', async () => {
     const or = oracleFor('g21_all_stream_fns');
     const page = await open('g21_all_stream_fns', { reduced: true });
@@ -1063,6 +1130,7 @@ async function main() {
     const [ox, oy] = await page.eval(`(() => { const r = document.querySelector('[role=treeitem][data-i="3"] .mv-o').getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; })()`);
     await page.click(ox, oy);
     assert.equal(await page.eval(`document.activeElement.getAttribute('data-i')`), '3');
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('[role=treeitem][tabindex="0"]')].map((e) => e.getAttribute('data-i'))`), ['3'], 'the one tab stop of the tree moves to the clicked row');
     assert.equal(await page.eval('location.hash'), '#seg=3');
     await page.eval(`document.getElementById('mv-rust').focus()`);
     await page.key('Escape');
@@ -1161,19 +1229,8 @@ async function main() {
   });
 
   await t('the outline opens everything up to 400 segments and only the statements beyond', async () => {
-    const chain = (n) => {
-      const segments = [];
-      let at = 0;
-      while (segments.length + 3 <= n) {
-        const r = segments.length;
-        segments.push(seg(at, at + 30, at, at + 30, null, 'root'), seg(at + 5, at + 25, at + 5, at + 25, r, 'child'), seg(at + 10, at + 20, at + 10, at + 20, r + 1, 'leaf'));
-        at += 30;
-      }
-      while (segments.length < n) { segments.push(seg(at, at + 10, at, at + 10, null, 'root')); at += 10; }
-      return textDoc('x'.repeat(at + 1), 'y'.repeat(at + 1), segments);
-    };
     for (const [n, hidden] of [[399, 0], [400, 0], [401, 133]]) {
-      const page = await open(synth(`outline_${n}`, chain(n)));
+      const page = await open(synth(`outline_${n}`, chainDoc(n)));
       assert.equal(await page.eval('MarigoldViewer.app.ix.n'), n);
       assert.equal(await page.eval(`document.getElementById('mv-banner').hidden`), true, `${n}: no anomaly`);
       assert.equal(await page.eval(`document.querySelectorAll('ul[role=group][hidden]').length`), hidden, `${n} segments`);
