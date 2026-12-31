@@ -7,6 +7,7 @@ pub enum Opts {
     Plain,
     File,
     Discriminated,
+    Hostile,
 }
 
 impl Opts {
@@ -15,6 +16,7 @@ impl Opts {
             Opts::Plain => "plain",
             Opts::File => "file=demo.marigold",
             Opts::Discriminated => "discriminator=ab12",
+            Opts::Hostile => "program=d\"\u{e9}\\ file=f\"\\\u{e9}.mg",
         }
     }
 }
@@ -162,4 +164,39 @@ pub const PROGRAMS: &[(&str, &str, Opts)] = &[
     ),
     ("empty", "", Opts::Plain),
     ("only_declarations", "enum E { A }\nstruct S { a: u8 }\nfn f(x: i32) -> i32 { x }", Opts::Plain),
+    (
+        "tab_and_cr_inside_chain",
+        "range(0, 1)\t.\tmap(f)\r\n.return",
+        Opts::Plain,
+    ),
+    (
+        "spaced_chain",
+        "range( 0 , 1 ) . map( f ) . filter( g ) . return",
+        Opts::Plain,
+    ),
+    (
+        "read_file_spaced_literal",
+        "read_file(\"a  b.csv\", csv, struct=S).ok().return\nstruct S { a: u8 }",
+        Opts::Plain,
+    ),
+    (
+        "read_file_infer_compression_false",
+        "read_file(\"x.csv.gz\", csv, struct=S, infer_compression=false).ok().return",
+        Opts::Plain,
+    ),
+    (
+        "read_file_infer_compression_true",
+        "read_file(\"x.csv\", csv, struct=S, infer_compression=true).ok().return",
+        Opts::Plain,
+    ),
+    (
+        "write_file_explicit_gz_on_plain_path",
+        "range(0, 1).write_file( \"a b.csv\" , csv , compression = gz )",
+        Opts::Plain,
+    ),
+    (
+        "hostile_options",
+        "x = range(0, 3).map(f)\nx.return\nx.write_file(\"o.csv\", csv)",
+        Opts::Hostile,
+    ),
 ];

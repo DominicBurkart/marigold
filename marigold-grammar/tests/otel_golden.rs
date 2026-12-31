@@ -29,7 +29,9 @@ fn index_text() -> String {
         let tag = opts.tag();
         out.push_str(&format!(
             "{name}\t{tag}\t{}\n",
-            src.replace('\r', "\\r").replace('\n', "\\n")
+            src.replace('\t', "\\t")
+                .replace('\r', "\\r")
+                .replace('\n', "\\n")
         ));
     }
     out
@@ -39,6 +41,28 @@ fn blessing() -> bool {
     std::env::var_os("MARIGOLD_BLESS_GOLDEN").is_some()
 }
 
+const CONFIG_DIRS: [&str; 4] = ["plain", "io", "async", "async-io"];
+
+const BLESSED: &str = "golden fixtures were rewritten: review `git diff`, then run again without MARIGOLD_BLESS_GOLDEN";
+
+fn golden_names() -> Vec<String> {
+    let mut names: Vec<String> = PROGRAMS
+        .iter()
+        .map(|(n, _, _)| format!("{n}.rs.golden"))
+        .collect();
+    names.sort();
+    names
+}
+
+fn file_names(dir: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
 #[test]
 fn instrumented_code_matches_golden_fixtures_byte_for_byte() {
     let dir = fixtures_root().join(config_dir());
@@ -46,6 +70,12 @@ fn instrumented_code_matches_golden_fixtures_byte_for_byte() {
     if bless {
         fs::create_dir_all(&dir).unwrap();
         fs::write(fixtures_root().join("index.tsv"), index_text()).unwrap();
+        let wanted = golden_names();
+        for name in file_names(&dir) {
+            if !wanted.contains(&name) {
+                fs::remove_file(dir.join(name)).unwrap();
+            }
+        }
     }
     for (name, src, opts) in PROGRAMS {
         let generated = marigold_parse_instrumented(src, &opts.options())
@@ -67,13 +97,12 @@ fn instrumented_code_matches_golden_fixtures_byte_for_byte() {
             path.display()
         );
     }
+    assert!(!bless, "{BLESSED}");
 }
 
 #[test]
 fn golden_index_lists_every_program() {
-    if blessing() {
-        return;
-    }
+    assert!(!blessing(), "{BLESSED}");
     let expected = fs::read_to_string(fixtures_root().join("index.tsv")).unwrap();
     assert_eq!(expected, index_text());
 }
@@ -88,19 +117,19 @@ fn programs_have_unique_names() {
 
 #[test]
 fn every_fixture_file_belongs_to_a_program() {
-    if blessing() {
-        return;
+    assert!(!blessing(), "{BLESSED}");
+    let mut root = file_names(&fixtures_root());
+    let mut want_root: Vec<String> = CONFIG_DIRS.iter().map(|d| d.to_string()).collect();
+    want_root.push("index.tsv".to_string());
+    want_root.sort();
+    root.sort();
+    assert_eq!(root, want_root);
+    let want = golden_names();
+    for config in CONFIG_DIRS {
+        assert_eq!(
+            file_names(&fixtures_root().join(config)),
+            want,
+            "fixture directory {config} lists different programs than PROGRAMS"
+        );
     }
-    let dir = fixtures_root().join(config_dir());
-    let mut on_disk: Vec<String> = fs::read_dir(&dir)
-        .unwrap()
-        .map(|e| e.unwrap().file_name().into_string().unwrap())
-        .collect();
-    on_disk.sort();
-    let mut want: Vec<String> = PROGRAMS
-        .iter()
-        .map(|(n, _, _)| format!("{n}.rs.golden"))
-        .collect();
-    want.sort();
-    assert_eq!(on_disk, want);
 }

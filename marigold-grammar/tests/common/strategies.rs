@@ -4,6 +4,10 @@
 
 use proptest::prelude::*;
 
+/// The grammar skips ASCII whitespace between tokens, so one construct can be written many ways.
+/// Every construct that has nested segments appears here with whitespace in each position the
+/// grammar allows, with hyphenated names, and with stream variables named like input functions.
+/// The mutation proptests find such programs by chance; these cases make them deterministic.
 pub const WHITESPACE_VARIANTS: &[&str] = &[
     "v0. write_file(\"\u{65e5}0.csv\", csv)",
     "range(0, 1) . write_file(\"a.csv\", csv)",

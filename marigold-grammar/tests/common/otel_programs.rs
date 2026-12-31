@@ -57,6 +57,7 @@ impl Opts {
             Opts::Plain => base,
             Opts::File => base.with_file("demo.marigold"),
             Opts::Discriminated => base.with_discriminator("ab12"),
+            Opts::Hostile => CodegenOptions::new("d\"\u{e9}\\").with_file("f\"\\\u{e9}.mg"),
         }
     }
 }

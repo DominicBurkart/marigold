@@ -2316,10 +2316,7 @@ fn nested_lookups_are_fast_on_a_big_program() {
     assert!(t.elapsed().as_secs() < 60, "{:?}", t.elapsed());
 }
 
-/// The grammar skips ASCII whitespace between tokens, so one construct can be written many ways.
-/// Every construct that has nested segments appears here with whitespace in each position the
-/// grammar allows, with hyphenated names, and with stream variables named like input functions.
-/// The mutation proptests find such programs by chance; these cases make them deterministic.
+/// Every whitespace variant keeps the nested-segment invariants.
 #[test]
 fn whitespace_variants_keep_the_nested_invariants() {
     let failing: Vec<&str> = WHITESPACE_VARIANTS

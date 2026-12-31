@@ -48,3 +48,10 @@ fold_named	plain	d = range(0, 5)\nd.fold(0, add).return\ne = d.filter_map(h)\ne.
 hostile_id_literal	plain	range(0, 1).write_file("mg1-0123456789abcdef", csv)\nread_file("mg1-0123456789abcdef", csv, struct=S).ok().return
 empty	plain	
 only_declarations	plain	enum E { A }\nstruct S { a: u8 }\nfn f(x: i32) -> i32 { x }
+tab_and_cr_inside_chain	plain	range(0, 1)\t.\tmap(f)\r\n.return
+spaced_chain	plain	range( 0 , 1 ) . map( f ) . filter( g ) . return
+read_file_spaced_literal	plain	read_file("a  b.csv", csv, struct=S).ok().return\nstruct S { a: u8 }
+read_file_infer_compression_false	plain	read_file("x.csv.gz", csv, struct=S, infer_compression=false).ok().return
+read_file_infer_compression_true	plain	read_file("x.csv", csv, struct=S, infer_compression=true).ok().return
+write_file_explicit_gz_on_plain_path	plain	range(0, 1).write_file( "a b.csv" , csv , compression = gz )
+hostile_options	program=d"é\ file=f"\é.mg	x = range(0, 3).map(f)\nx.return\nx.write_file("o.csv", csv)
