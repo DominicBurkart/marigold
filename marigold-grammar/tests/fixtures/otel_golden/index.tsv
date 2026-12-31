@@ -55,3 +55,6 @@ read_file_infer_compression_false	plain	read_file("x.csv.gz", csv, struct=S, inf
 read_file_infer_compression_true	plain	read_file("x.csv", csv, struct=S, infer_compression=true).ok().return
 write_file_explicit_gz_on_plain_path	plain	range(0, 1).write_file( "a b.csv" , csv , compression = gz )
 hostile_options	program=d"é\ file=f"\é.mg	x = range(0, 3).map(f)\nx.return\nx.write_file("o.csv", csv)
+read_file_tab_in_literal	plain	read_file("a\tb.csv", csv, struct=S).ok().return
+read_file_literal_ending_in_backslash	plain	read_file("a\", csv, struct=S).ok().return
+read_file_spaced_arguments	plain	read_file( "x.csv" , csv , struct=S ).ok().return
