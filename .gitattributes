@@ -9,3 +9,4 @@ marigold-lsp/tests/golden/** -text
 marigold-grammar/src/viewer/** -text
 marigold-grammar/tests/viewer_js/** -text
 marigold-grammar/tests/golden/viewer/** -text
+marigold-grammar/tests/fixtures/otel_golden/** -text
