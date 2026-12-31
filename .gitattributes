@@ -8,3 +8,4 @@ marigold-grammar/tests/fixtures/codegen_golden/** -text
 marigold-lsp/tests/golden/** -text
 marigold-grammar/tests/fixtures/asm/** -text
 scripts/asm_fixtures/shim/** eol=lf
+marigold-grammar/tests/fixtures/otel_golden/** -text

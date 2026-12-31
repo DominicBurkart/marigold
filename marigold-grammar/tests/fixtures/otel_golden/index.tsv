@@ -1,0 +1,57 @@
+range_return	plain	range(0, 10).return
+range_inclusive	plain	range(0, =10).return
+enum_range	plain	enum Color { Red, Green, Blue }\nrange(Color).return
+map	plain	range(0, 5).map(double).return
+filter	plain	range(0, 100).filter(is_even).return
+filter_map	plain	range(0, 100).filter_map(maybe_double).return
+fold	plain	range(0, 100).fold(0, add).return
+keep_first_n	plain	range(0, 100).filter(is_even).keep_first_n(5, compare).return
+permutations	plain	range(0, 10).permutations(2).return
+permutations_with_replacement	plain	range(0, 10).permutations_with_replacement(2).return
+combinations	plain	range(0, 10).combinations(3).return
+color_palette	plain	range(0, 255).permutations_with_replacement(3).combinations(5).keep_first_n(20, compare_contrast).return
+chained_maps	plain	range(0, 3).map(to_sensor).map(get_reading).return
+read_file_ok	plain	read_file("data.csv", csv, struct=Data).ok().map(transform).return
+read_file_ok_or_panic	plain	read_file("data.csv", csv, struct=Data).ok_or_panic().filter(keep).return
+read_file_gz	plain	read_file("data.csv.gz", csv, struct=Data).ok_or_panic().return
+read_file_permutations	plain	read_file("data.csv", csv, struct=Data).permutations(2).return
+select_all	plain	select_all(range(0, 10), range(0, 20)).return
+select_all_with_functions	plain	select_all(range(0, 10).map(double), range(0, 20).filter(is_even)).filter(is_odd).return
+select_all_nested	plain	select_all(select_all(range(0, 1), range(1, 2).map(f)), range(2, 3)).return
+write_file_csv	plain	read_file("in.csv", csv, struct=Data).ok_or_panic().write_file("out/out.csv", csv)
+write_file_gz	plain	read_file("in.csv", csv, struct=Data).ok_or_panic().write_file("out/out.csv.gz", csv)
+write_file_no_compression	plain	range(0, 3).map(to_row).write_file("out.csv.gz", csv, compression=none)
+named_variable_multi_consumer	plain	fn doubled_plus_ten(i: i32) -> i32 {\n    (i * 2) + 10\n}\n\ndigits = range(0, 10)\n\ndigits\n    .return\n\ndigits\n    .filter(is_even)\n    .map(doubled_plus_ten)\n    .return
+named_from_prior_variable	plain	digits = range(0, 10)\n\nodd_digits = digits\n    .filter(is_odd)\n\nodd_digits\n    .map(double)\n    .return\n\ndigits.return
+named_variable_write_file	plain	rows = range(0, 3).map(to_row)\nrows.write_file("rows.csv", csv)\nrows.return
+named_collecting	plain	digits = range(0, 5)\n\ndigits.permutations(2).return\n\nodd = digits.combinations(2)\n\nodd.return
+named_collecting_write_file	plain	d = range(0, 5)\nd.keep_first_n(2, cmp).write_file("k.csv", csv)\ne = d.permutations_with_replacement(2).map(f)\ne.return
+multiple_streams	plain	range(0, 3).return\nrange(5, 8).map(double).return
+duplicate_streams	plain	range(0, 3).return\nrange(0, 3).return
+struct_decl	plain	struct Ship { class: string_8, hull: u32, tag: Option<u8> }\nrange(0, 3).map(make_ship).return
+bounded_struct	plain	struct Sensor { reading: int[-40, 85] }\nfn to_sensor(i: i32) -> Sensor { Sensor { reading: i as i8 } }\nrange(0, 3).map(to_sensor).return
+enum_decl_values	plain	enum Hull { Spherical = "spherical", Split = "split" }\nrange(Hull).return
+enum_decl_default_sized	plain	enum Hull { Spherical = "spherical", default Other(string_10) }\nrange(0, 2).return
+fn_decl	plain	fn add_one(i: i32) -> i32 { i + 1 }\nrange(0, 3).map(add_one).return
+out_of_order	plain	range(0, 2).return\nfn f(x: i32) -> i32 { x }\nx = range(0, 3).map(f)\nstruct S { a: u8 }\nenum E { A }\nx.write_file("o.csv", csv)\nrange(E).return
+all_stream_functions	plain	range(0, =10).permutations(2).combinations(2).permutations_with_replacement(2).keep_first_n(3, cmp).fold(0, add).map(a).filter(b).filter_map(c).return
+unicode_and_comments	plain	struct R { a: i32 }\nenum Mood { Happy = "😀", Sad = "ünï" }\nfn pick(x: &str) -> bool { /* é */ x == "日本語}" }\nread_file("dät€.csv", csv, struct=R).ok().return\nrange(0, 1).write_file("日本語/ö.csv", csv)
+crlf_and_trailing_blanks	plain	x = range(0, 5)  \r\n\r\n  y = x.map(f)\r\nfn f(x: i32) -> i32 {\r\n  x\r\n}\r\n\r\ny.return  \r\n
+multiline_chain	plain	x = range(0, 5)\n  .map(f)\n  .filter(g)\nx\n  .return
+two_of_each	plain	a = range(0, 2)\nb = range(2, 4)\na.return\nrange(9, 10).write_file("p.csv", csv)\nb.return\nrange(7, 8).return\na.write_file("q.csv", csv)\nrange(1, 2).write_file("r.csv", csv)
+with_file_chain	file=demo.marigold	range(0, 3).map(f).filter(g).return
+with_file_named	file=demo.marigold	x = range(0, 3).map(f)\ny = x.permutations(2)\ny.return\nx.write_file("o.csv", csv)
+discriminated_chain	discriminator=ab12	range(0, 3).map(f).filter(g).return
+discriminated_named	discriminator=ab12	x = range(0, 3).map(f)\ny = x.combinations(2)\ny.return\nx.return
+select_all_named	plain	x = select_all(range(0, 1), range(1, 2).map(f))\nx.filter(g).return\nx.write_file("s.csv", csv)
+fold_named	plain	d = range(0, 5)\nd.fold(0, add).return\ne = d.filter_map(h)\ne.ok_or_panic().return
+hostile_id_literal	plain	range(0, 1).write_file("mg1-0123456789abcdef", csv)\nread_file("mg1-0123456789abcdef", csv, struct=S).ok().return
+empty	plain	
+only_declarations	plain	enum E { A }\nstruct S { a: u8 }\nfn f(x: i32) -> i32 { x }
+tab_and_cr_inside_chain	plain	range(0, 1)\t.\tmap(f)\r\n.return
+spaced_chain	plain	range( 0 , 1 ) . map( f ) . filter( g ) . return
+read_file_spaced_literal	plain	read_file("a  b.csv", csv, struct=S).ok().return\nstruct S { a: u8 }
+read_file_infer_compression_false	plain	read_file("x.csv.gz", csv, struct=S, infer_compression=false).ok().return
+read_file_infer_compression_true	plain	read_file("x.csv", csv, struct=S, infer_compression=true).ok().return
+write_file_explicit_gz_on_plain_path	plain	range(0, 1).write_file( "a b.csv" , csv , compression = gz )
+hostile_options	program=d"é\ file=f"\é.mg	x = range(0, 3).map(f)\nx.return\nx.write_file("o.csv", csv)

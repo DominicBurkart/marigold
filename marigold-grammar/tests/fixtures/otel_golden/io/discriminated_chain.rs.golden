@@ -1,0 +1,15 @@
+async {
+    use ::marigold::marigold_impl::*;
+    let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::telemetry::instrument(::marigold::marigold_impl::telemetry::instrument_in(::marigold::marigold_impl::telemetry::instrument(::marigold::marigold_impl::telemetry::instrument_in(::marigold::marigold_impl::telemetry::instrument(::marigold::marigold_impl::telemetry::instrument_in(::marigold::marigold_impl::telemetry::instrument(::marigold::marigold_impl::futures::stream::iter(0..3), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-2ab74e2a252a13c3", "demo", file!(), 0, 11)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-683e79c692805991", "demo", file!(), 12, 18)).map(f), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-683e79c692805991", "demo", file!(), 12, 18)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-873940cf9d6fa3b2", "demo", file!(), 19, 28)).filter(|v| ::marigold::marigold_impl::futures::future::ready(g(v.clone()))), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-873940cf9d6fa3b2", "demo", file!(), 19, 28)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-2cbff2a6ad1e6914", "demo", file!(), 29, 35)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-2cbff2a6ad1e6914", "demo", file!(), 29, 35))});
+
+        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that
+        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.
+        #[inline(always)]
+        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {
+         v
+        }
+        let streams_array = typed_stream_vec(vec![
+returning_stream_0,
+]
+);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams
+}
