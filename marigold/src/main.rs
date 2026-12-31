@@ -17,6 +17,7 @@ enum EmitFormat {
     #[default]
     Rust,
     Json,
+    Html,
 }
 
 #[cfg(feature = "cli")]
@@ -69,7 +70,11 @@ enum MarigoldCommand {
     /// With `--format rust` (the default) prints the Rust code the `m!` macro generates
     /// for the program (without the braces `m!` wraps around it). With `--format json`
     /// prints one JSON document with the program, the Rust code and a list of segments,
-    /// each mapping an expression of the program to the code generated for it.
+    /// each mapping an expression of the program to the code generated for it. With
+    /// `--format html` prints one self-contained web page (no network, no other file) that
+    /// shows the program next to the generated code with syntax highlighting; selecting or
+    /// pointing at code on one side marks the matching code on the other, and
+    /// `#seg=N`, `#src=A-B` and `#gen=A-B` in the address link to a segment or a byte range.
     ///
     /// The generated code depends on the build features of this tool. `cargo install
     /// marigold -F cli` builds the grammar with the `io` feature, which is what the `m!`
@@ -283,10 +288,10 @@ fn report_emit_failure(
 
     let (line, column, offset, message) = summarize_parse_error(source, &parse_error.0);
     let rendered = match format {
-        EmitFormat::Rust if errors.is_empty() => {
+        EmitFormat::Rust | EmitFormat::Html if errors.is_empty() => {
             format!("{path}:{line}:{column}: error[syntax-error]: {message}\n")
         }
-        EmitFormat::Rust => render_human(path, source, &errors),
+        EmitFormat::Rust | EmitFormat::Html => render_human(path, source, &errors),
         EmitFormat::Json => {
             if errors.is_empty() {
                 let message = serde_json::Value::String(message).to_string();
@@ -352,6 +357,11 @@ fn run_emit(format: EmitFormat, file: Option<&str>) -> i32 {
                     2
                 }
             }
+        }
+        EmitFormat::Html => {
+            let document =
+                marigold_grammar::emit::EmitDocument::new(&source, &program.rust, &program.map);
+            write_stdout(marigold_grammar::viewer::render_html(&document).as_bytes())
         }
     }
 }
