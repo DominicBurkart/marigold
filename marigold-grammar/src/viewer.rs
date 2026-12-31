@@ -37,6 +37,7 @@
 
 use crate::emit::EmitDocument;
 use serde::Serialize;
+use std::fmt::Write;
 
 const PAGE: &str = include_str!("viewer/page.html");
 const STYLE: &str = include_str!("viewer/viewer.css");
@@ -148,8 +149,24 @@ pub fn render_html(document: &EmitDocument) -> String {
 ///
 /// Never panics. Takes `O(n)` time for `n` bytes of document.
 pub fn render_html_with(document: &EmitDocument, options: &ViewerOptions) -> String {
-    let _ = (document, options);
-    String::new()
+    let payload = Payload {
+        document,
+        asm: options.asm.as_deref(),
+    };
+    let json = serde_json::to_string(&payload).unwrap_or_else(|_| String::from("null"));
+    let data = escape_json_for_script(&json);
+    let title = escape_html(options.title.as_deref().unwrap_or(DEFAULT_TITLE));
+    let csp = content_security_policy();
+    fill(
+        PAGE,
+        &[
+            (MARKER_CSP, &csp),
+            (MARKER_TITLE, &title),
+            (MARKER_STYLE, STYLE),
+            (MARKER_DATA, &data),
+            (MARKER_SCRIPT, SCRIPT),
+        ],
+    )
 }
 
 /// The `Content-Security-Policy` the page carries: nothing may load or connect, and only
@@ -161,37 +178,166 @@ pub fn render_html_with(document: &EmitDocument, options: &ViewerOptions) -> Str
 /// assert!(!policy.contains("unsafe"));
 /// ```
 pub fn content_security_policy() -> String {
-    String::new()
+    format!(
+        "default-src 'none'; script-src 'sha256-{}'; style-src 'sha256-{}'; img-src 'none'; \
+         connect-src 'none'; font-src 'none'; frame-src 'none'; object-src 'none'; \
+         base-uri 'none'; form-action 'none'",
+        base64(&sha256(SCRIPT.as_bytes())),
+        base64(&sha256(STYLE.as_bytes())),
+    )
 }
 
 /// Replace each marker of `template` with its value in one pass over the template: the
 /// values are never scanned, so a value that contains a marker stays as it is.
 fn fill(template: &str, values: &[(&str, &str)]) -> String {
-    let _ = (template, values);
-    unimplemented!()
+    let mut positions: Vec<(usize, &str, &str)> = values
+        .iter()
+        .filter_map(|(marker, value)| template.find(marker).map(|at| (at, *marker, *value)))
+        .collect();
+    positions.sort_by_key(|(at, _, _)| *at);
+    let mut out = String::with_capacity(
+        template.len() + values.iter().map(|(_, value)| value.len()).sum::<usize>(),
+    );
+    let mut cursor = 0;
+    for (at, marker, value) in positions {
+        out.push_str(&template[cursor..at]);
+        out.push_str(value);
+        cursor = at + marker.len();
+    }
+    out.push_str(&template[cursor..]);
+    out
 }
 
 /// `json` made safe to put inside a `<script>` element and printable ASCII only: `<`, `>`,
 /// `&`, DEL and every non-ASCII character become `\uXXXX` escapes (a surrogate pair for
 /// characters above U+FFFF). They occur only inside JSON strings, where the escape means the same.
 fn escape_json_for_script(json: &str) -> String {
-    let _ = json;
-    unimplemented!()
+    let mut out = String::with_capacity(json.len() + json.len() / 16);
+    for c in json.chars() {
+        match c {
+            '<' | '>' | '&' => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c if c.is_ascii() && c != '\u{7f}' => out.push(c),
+            c => {
+                let mut units = [0u16; 2];
+                for unit in c.encode_utf16(&mut units) {
+                    let _ = write!(out, "\\u{unit:04x}");
+                }
+            }
+        }
+    }
+    out
 }
 
 fn escape_html(text: &str) -> String {
-    let _ = text;
-    unimplemented!()
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            c if c.is_ascii() && !c.is_ascii_control() => out.push(c),
+            c => {
+                let _ = write!(out, "&#x{:x};", c as u32);
+            }
+        }
+    }
+    out
 }
 
+const K: [u32; 64] = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
 fn sha256(data: &[u8]) -> [u8; 32] {
-    let _ = data;
-    unimplemented!()
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let mut padded = data.to_vec();
+    padded.push(0x80);
+    while padded.len() % 64 != 56 {
+        padded.push(0);
+    }
+    padded.extend_from_slice(&((data.len() as u64).wrapping_mul(8)).to_be_bytes());
+    for start in (0..padded.len()).step_by(64) {
+        let block = &padded[start..start + 64];
+        let mut w = [0u32; 64];
+        for (i, slot) in w.iter_mut().enumerate().take(16) {
+            let at = 4 * i;
+            *slot = u32::from_be_bytes([block[at], block[at + 1], block[at + 2], block[at + 3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ (!e & g);
+            let t1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        for (slot, value) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
+            *slot = slot.wrapping_add(value);
+        }
+    }
+    let mut out = [0u8; 32];
+    for (i, word) in h.iter().enumerate() {
+        out[4 * i..4 * i + 4].copy_from_slice(&word.to_be_bytes());
+    }
+    out
 }
 
 fn base64(bytes: &[u8]) -> String {
-    let _ = bytes;
-    unimplemented!()
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = (u32::from(chunk[0]) << 16)
+            | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*chunk.get(2).unwrap_or(&0));
+        out.push(ALPHABET[(n >> 18) as usize & 63] as char);
+        out.push(ALPHABET[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 {
+            ALPHABET[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            ALPHABET[n as usize & 63] as char
+        } else {
+            '='
+        });
+    }
+    out
 }
 
 #[cfg(test)]
