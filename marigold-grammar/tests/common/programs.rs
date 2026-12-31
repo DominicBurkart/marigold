@@ -214,4 +214,9 @@ pub const PROGRAMS: &[(&str, &str, Opts)] = &[
         "read_file( \"x.csv\" , csv , struct=S ).ok().return",
         Opts::Plain,
     ),
+    (
+        "select_all_read_file_ok_member",
+        "select_all(read_file(\"a.csv\", csv, struct=S).ok(), range(0, 1)).return",
+        Opts::Plain,
+    ),
 ];

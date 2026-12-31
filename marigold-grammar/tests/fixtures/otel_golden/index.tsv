@@ -58,3 +58,4 @@ hostile_options	program=d"é\ file=f"\é.mg	x = range(0, 3).map(f)\nx.return\nx.
 read_file_tab_in_literal	plain	read_file("a\tb.csv", csv, struct=S).ok().return
 read_file_literal_ending_in_backslash	plain	read_file("a\", csv, struct=S).ok().return
 read_file_spaced_arguments	plain	read_file( "x.csv" , csv , struct=S ).ok().return
+select_all_read_file_ok_member	plain	select_all(read_file("a.csv", csv, struct=S).ok(), range(0, 1)).return
