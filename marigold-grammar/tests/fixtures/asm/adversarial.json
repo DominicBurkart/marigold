@@ -3389,5 +3389,229 @@
   "symbols": [],
   "stats": {},
   "dialect": "gas"
+ },
+ {
+  "name": "previous_after_naming_the_current_section_again",
+  "why": "llvm-mc: every .section line makes the section you were in the previous one, even when it is the same; .previous then stays in b",
+  "input": "\t.section\t.a,\"ax\"\n\t.loc\t1 1 1\n\tnop\n\t.section\t.b,\"ax\"\n\t.loc\t1 2 2\n\tnop\n\t.section\t.b,\"ax\"\n\t.previous\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    null,
+    [
+     1,
+     1,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     2,
+     2,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     2,
+     2,
+     {}
+    ]
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "loc_flag_values_must_be_numbers",
+  "why": "llvm-mc rejects every one of these",
+  "input": "\t.loc\t1 5 5\n\tnop\n\t.loc\t1 2 3 isa\n\tnop\n\t.loc\t1 2 3 isa x\n\tnop\n\t.loc\t1 2 3 discriminator\n\tnop\n\t.loc\t1 2 3 discriminator x\n\tnop\n\t.loc\t1 2 3 is_stmt\n\tnop\n\t.loc\t1 2 3 is_stmt x\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     5,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     5,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     5,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     5,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     5,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     5,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     5,
+     {}
+    ]
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {
+   "bad_locs": 6,
+   "locs": 1
+  },
+  "dialect": "gas",
+  "notes": [
+   "bad_loc",
+   "bad_loc",
+   "bad_loc",
+   "bad_loc",
+   "bad_loc",
+   "bad_loc"
+  ]
+ },
+ {
+  "name": "file_split_is_not_part_of_the_conflict_test",
+  "why": "two spellings of one path are the same file",
+  "input": "\t.file\t1 \"/a\" \"b.rs\"\n\t.file\t1 \"/a/b.rs\"\n",
+  "rows": [],
+  "files": {
+   "1": [
+    "/a/b.rs",
+    null
+   ]
+  },
+  "symbols": [],
+  "stats": {
+   "conflicting_files": 0
+  },
+  "dialect": "gas",
+  "notes": []
+ },
+ {
+  "name": "unquoted_label_stops_at_a_quote",
+  "why": "a quote inside a bare name ends it, so the line is not a label (llvm-mc: unterminated string)",
+  "input": "a\"b:\n\tnop\n",
+  "rows": [
+   [
+    "a\"b:",
+    null,
+    null
+   ],
+   [
+    "nop",
+    null,
+    null
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "prefix_with_an_operand_is_an_instruction",
+  "why": "only a prefix standing alone is glued to the next line",
+  "input": "\trex64 jmpq\t*%rax\n\tdata16 # comment\n",
+  "rows": [
+   [
+    "rex64 jmpq\t*%rax",
+    null,
+    null
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "ptx_declarations_without_a_parameter_list_are_not_functions",
+  "why": "",
+  "input": ".extern .func helper;\n.func nolist\n.visible .func real(\n)\n{\n\tret;\n}\n",
+  "rows": [
+   [
+    "ret;",
+    "real",
+    null
+   ]
+  ],
+  "files": {},
+  "symbols": [
+   "real"
+  ],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "empty_quoted_label_is_a_symbol_with_an_empty_name",
+  "why": "",
+  "input": "\"\":\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    "",
+    null
+   ]
+  ],
+  "files": {},
+  "symbols": [
+   ""
+  ],
+  "stats": {},
+  "dialect": "gas"
  }
 ]

@@ -5,7 +5,7 @@ the hermetic asm tests, and reports killed / SURVIVED / COMPILE ERROR. The file 
 after every mutant. A pattern that cannot be found is reported, never skipped silently (rustfmt
 may have moved the text: fix the pattern).
 
-usage: CARGO_TARGET_DIR=/scratch/target python3 -I mutate.py [name-substring]
+usage: CARGO_TARGET_DIR=/scratch/target python3 -I mutate.py [name-prefix ...]
 
 `cargo test --no-fail-fast` is required: cargo stops at the first failing test binary otherwise
 and credits the first binary with kills it did not earn. The proptest regression file is restored
@@ -160,10 +160,10 @@ def run_tests():
 
 
 if __name__ == "__main__":
-    only = sys.argv[1] if len(sys.argv) > 1 else ""
+    only = tuple(sys.argv[1:])
     results = []
     for name, path, old, new in M:
-        if only and only not in name:
+        if only and not name.startswith(only):
             continue
         src = open(path, encoding="utf-8").read()
         if src.count(old) < 1:

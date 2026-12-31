@@ -1,5 +1,9 @@
 """Hand-authored adversarial cases for the assembly parser. EXPECTATIONS ARE WRITTEN BY HAND
-from the assembler rules (checked with llvm-mc where in doubt), not computed by any parser.
+from the assembler rules, not computed by any parser. The cases whose instructions are all `nop`
+and that an x86-64 assembler accepts are also run through llvm-mc by
+asmref/llvm_check_adversarial.py (it lists the ones llvm-mc rejects or that it cannot translate:
+those rest on the rules alone, and a few say `llvm_differs` where the parser is deliberately more
+lenient than the assembler).
 Output: marigold-grammar/tests/fixtures/asm/adversarial.json.
 
 Row expectation: [text, symbol_name_or_null, loc_or_null]; loc = [file_id, line, column, flags]
@@ -266,6 +270,26 @@ case("file_conflict_is_decided_by_the_whole_path", F + '1 "/a" "b.rs"\n' + F + '
 case("file_octal_escape_takes_at_most_three_digits", F + '1 "/w" "a\\3031.rs"\n', files={"1": ["/w/a\ufffd1.rs", None]},
      why="\\303 is one byte (invalid UTF-8 on its own), the 1 after it is text")
 case("file_backslash_digits_8_and_9_are_not_octal", F + '1 "/w" "a\\8b\\9c.rs"\n', files={"1": ["/w/a8b9c.rs", None]})
+
+
+case("previous_after_naming_the_current_section_again",
+     SEC + '.a,"ax"\n' + LOC + '1 1 1\n\tnop\n' + SEC + '.b,"ax"\n' + LOC + '1 2 2\n\tnop\n' + SEC + '.b,"ax"\n\t.previous\n\tnop\n',
+     rows=[["nop", None, L(1, 1, 1)], ["nop", None, L(1, 2, 2)], ["nop", None, L(1, 2, 2)]],
+     why="llvm-mc: every .section line makes the section you were in the previous one, even when it is the same; .previous then stays in b")
+case("loc_flag_values_must_be_numbers",
+     LOC + '1 5 5\n\tnop\n' + LOC + '1 2 3 isa\n\tnop\n' + LOC + '1 2 3 isa x\n\tnop\n' + LOC + '1 2 3 discriminator\n\tnop\n'
+     + LOC + '1 2 3 discriminator x\n\tnop\n' + LOC + '1 2 3 is_stmt\n\tnop\n' + LOC + '1 2 3 is_stmt x\n\tnop\n',
+     rows=[["nop", None, L(1, 5, 5)]] * 7, stats={"bad_locs": 6, "locs": 1}, notes=["bad_loc"] * 6,
+     why="llvm-mc rejects every one of these")
+case("file_split_is_not_part_of_the_conflict_test", F + '1 "/a" "b.rs"\n' + F + '1 "/a/b.rs"\n', files={"1": ["/a/b.rs", None]}, stats={"conflicting_files": 0}, notes=[],
+     why="two spellings of one path are the same file")
+case("unquoted_label_stops_at_a_quote", 'a"b:\n\tnop\n', rows=[['a"b:', None, None], ["nop", None, None]], symbols=[],
+     why="a quote inside a bare name ends it, so the line is not a label (llvm-mc: unterminated string)")
+case("prefix_with_an_operand_is_an_instruction", '\trex64 jmpq\t*%rax\n\tdata16 # comment\n', rows=[["rex64 jmpq\t*%rax", None, None]],
+     why="only a prefix standing alone is glued to the next line")
+case("ptx_declarations_without_a_parameter_list_are_not_functions",
+     '.extern .func helper;\n.func nolist\n.visible .func real(\n)\n{\n\tret;\n}\n', rows=[["ret;", "real", None]], symbols=["real"])
+case("empty_quoted_label_is_a_symbol_with_an_empty_name", '"":\n\tnop\n', rows=[["nop", "", None]], symbols=[""])
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "marigold-grammar", "tests", "fixtures", "asm", "adversarial.json")
 json.dump(cases, open(OUT, "w"), indent=1, ensure_ascii=False)

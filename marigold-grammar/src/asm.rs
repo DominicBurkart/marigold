@@ -1304,8 +1304,15 @@ mod tests {
 
     #[test]
     fn the_public_parse_uses_the_documented_cap() {
-        let listing = parse("nop\n");
+        let at_the_cap = "#".repeat(MAX_INPUT_BYTES);
+        let listing = parse(&at_the_cap);
         assert!(!listing.stats.truncated);
+        assert_eq!(listing.stats.lines, 1);
+        let over_the_cap = "#".repeat(MAX_INPUT_BYTES + 1);
+        let listing = parse(&over_the_cap);
+        assert!(listing.stats.truncated);
+        assert_eq!(listing.stats.lines, 1);
+        assert_eq!(listing.notes.len(), 1);
         assert_eq!(MAX_INPUT_BYTES, 32 * 1024 * 1024);
     }
 
