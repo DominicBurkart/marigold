@@ -50,6 +50,9 @@ standalone.*.s   small no_std libraries in standalone/ compiled with
     targets x86_64-pc-windows-gnu and -msvc) were made the same way with a cross sysroot and were
     not rebuilt for this round. bpfel-unknown-none is tier 3 and ptx.rs needs
     `rustup target add nvptx64-nvidia-cuda`; both need RUSTC_BOOTSTRAP=1 for their feature gates.
+    standalone.x86_64-unknown-linux-gnu.s is inline_asm.rs (`lock`, `xacquire`, `rep` on lines of
+    their own) with the same flags; the working directory in its `.file` line was replaced by
+    /work/standalone. xcheck.py agrees with the DWARF line table of llvm-mc's object (22 rows).
 
 Checks (all by hand; none runs in CI yet)
 -----------------------------------------

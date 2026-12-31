@@ -16,6 +16,9 @@
 //! * a `.loc` that is still waiting when the section really changes (a `.section`, `.text`,
 //!   `.pushsection`, ... that names a different section) is dropped, even if the text then
 //!   changes back; naming the section you are already in changes nothing;
+//! * `.pushsection` / `.popsection` and `.previous` follow the assembler: each stack entry
+//!   remembers the section that was current *and* the one `.previous` would return to, so a
+//!   `.popsection` also restores the `.previous` of the entry it returns to;
 //! * a second `.loc` that arrives while one is waiting settles the first one in the current
 //!   section, as the assembler does;
 //! * a function that has no `.loc` of its own gets none, unless it shares its section with an
@@ -44,23 +47,30 @@
 //! where `L` is the private prefix (BPF, 32-bit x86 COFF): `LBB`, `LJTI`, `LCPI`, `Lfunc_`,
 //! `Ltmp`, `Lcfi`, `Leh_`, `Lexception`, `Lsec_end`, `Ldebug`, `Linfo`, `Lstr`, `Lline_`,
 //! `Lsection_`, `Lloclists_`, `Lrnglists_`, `Lcu_` and `Laddr_`. PTX has no function labels, so
-//! the name in a
-//! `.func` / `.entry` line is the symbol. [`AsmSymbol::name`] is the label with quotes
+//! the name in a `.func` / `.entry` line is the symbol. [`AsmSymbol::name`] is the label with quotes
 //! removed and escapes decoded (`"a\nb"` is `a` newline `b`; octal escapes are bytes and are
 //! decoded as UTF-8, with `U+FFFD` for bytes that are not).
+//!
+//! The rows of one symbol need not be contiguous (one symbol per section, cold parts, Mach-O
+//! `__text`): [`AsmSymbol::first_row`] and [`AsmSymbol::last_row`] give the span, and
+//! [`AsmRow::symbol`] the owner of each row between them.
 //!
 //! # Targets
 //!
 //! The syntax of instructions differs per target, but a row only needs to be told apart from
 //! a label, a directive, a comment and an assignment. That is tested against listings of real
 //! compilers for x86-64, i686, AArch64, ARMv7, RISC-V, MIPS, BPF, WebAssembly and NVPTX (rustc
-//! and clang, ELF, Mach-O, COFF/MSVC); see `tests/fixtures/asm`. Other targets may work but
-//! nothing is claimed for them. A line that is none of label, directive, comment,
+//! and clang, ELF, Mach-O, COFF/MSVC); see the fixtures. Other targets may work but
+//! nothing is claimed for them. The listings are kept in the repository
+//! (`marigold-grammar/tests/fixtures/asm`) and are not part of the published crate. A line
+//! that is none of label, directive, comment,
 //! instruction or assignment is counted in [`AsmStats::unrecognized_lines`] and noted
 //! ([`NoteKind::UnrecognizedLine`]) instead of being dropped without a word, so a listing in an
 //! unsupported syntax shows up as a high count.
 //!
-//! * Prefix-only lines (`data16`, `addr32`, `rex64`, `rex.W`) are glued to the instruction
+//! * Prefix-only lines (`data16`, `addr32`, `rex64`, `rex.W`, and what rustc writes for inline
+//!   asm such as `lock`, `rep`, `repne`, `xacquire`, `xrelease`, `bnd`, `notrack` and the
+//!   segment prefixes `cs`, `ds`, `es`, `fs`, `gs`, `ss`) are glued to the instruction
 //!   after them by the assembler and are not rows; this is what x86 TLS sequences look like.
 //! * BPF writes instructions as assignments (`r0 = 5`, `*(u64 *)(r10 - 8) = r1`); these are rows
 //!   when the left side is a BPF register (`r0`..`r10`, `w0`..`w10`) or starts with `*`.
@@ -79,7 +89,7 @@
 //! odd show up in the stats rather than as errors. A `.file` or `.loc` head is accepted in any
 //! case, as the assembler does; every other directive must be lower case.
 //!
-//! The `.s` file keeps only the innermost location of an instruction: code that the optimizer
+//! The `.loc` directives keep only the innermost location of an instruction: code that the optimizer
 //! inlined into a caller shows the file and line of the *callee*, so very few instructions of an
 //! optimized build carry a location in the generated Rust file at all. A listing made without
 //! debug information (no `-C debuginfo`) has no `.loc` at all: every row has `loc: None` and the
@@ -91,14 +101,35 @@
 //! per file. At most [`MAX_INPUT_BYTES`] of the text are read: the text is cut after the last
 //! complete line that fits (or at a character boundary if no line does), [`AsmStats::truncated`]
 //! is set and a [`NoteKind::InputTruncated`] note is kept. For pathological input (every line a
-//! tiny label, instruction or file entry) the listing takes about 25 times as much memory as
-//! the text it was made from (measured: 12 to 23 times, so up to about 800 MB at the cap); for
-//! compiler output it is a small fraction of the text.
+//! tiny label, instruction or file entry) the listing takes up to about 35 times as much memory
+//! as the text it was made from (measured at the cap: 1.2 GB resident for 32 MiB of one-byte
+//! rows such as `a` lines or a 20-million-label line, 0.6 to 1 GB for `nop` lines or `.file`
+//! entries); for compiler output it is a small fraction of the text.
 //!
 //! The function takes a `&str`, so the bytes must be UTF-8. A caller that reads a file should
 //! read at most `MAX_INPUT_BYTES + 1` bytes of it, decode them lossily
 //! (`String::from_utf8_lossy`: a stray byte in a string or comment must not stop the whole
-//! mapping), and treat `truncated` as "the mapping is partial".
+//! mapping), and treat `truncated` as "the mapping is partial". The cap applies to the
+//! **decoded** string: lossy decoding replaces each invalid byte with a three-byte `U+FFFD`, so
+//! a file of exactly `MAX_INPUT_BYTES` bytes can decode to a longer string and be reported as
+//! truncated. A caller that must tell "the file was too long" from "the file had stray bytes"
+//! should compare the file's length with `MAX_INPUT_BYTES`, not rely on `truncated` alone. The
+//! kept text may end with the newline that follows the last complete line, so it can be one
+//! byte longer than the cap.
+//!
+//! # Known differences from LLVM's assembler
+//!
+//! These are deliberate (the parser is lenient where the compiler writes nothing of the kind) and
+//! each is pinned by a test:
+//!
+//! * a `.loc` flag word that is not known (and a `view` operand) is skipped; LLVM rejects the
+//!   directive, so a flag added by a newer LLVM does not cost the location;
+//! * a column between 65536 and `u32::MAX` is kept as written; LLVM keeps 16 bits of it;
+//! * a line, column or discriminator above `u32::MAX` makes the `.loc` a bad one (it is
+//!   noted and ignored); LLVM wraps the line and the column and accepts the discriminator;
+//! * a flag value such as `is_stmt 0b1` is not understood (a bad `.loc`; LLVM reads it as an
+//!   expression), and a column glued to a comment (`3#c`) is noted, not guessed;
+//! * a stray `.popsection` is ignored (LLVM reports an error).
 
 use serde::Serialize;
 use std::collections::HashMap;
@@ -245,8 +276,9 @@ pub struct AsmRow<'a> {
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum NoteKind {
-    /// A `.loc` whose numbers are missing, negative or do not fit 32 bits, or whose flags do
-    /// not parse; it was ignored.
+    /// A `.loc` whose numbers are missing, negative or do not fit 32 bits, or whose values
+    /// (`is_stmt`, `isa`, `discriminator`) do not parse; it was ignored. Words that are not
+    /// known flags are skipped without a note.
     BadLoc,
     /// A `.file` whose number or strings could not be read; it was ignored.
     BadFile,
@@ -593,14 +625,44 @@ fn is_data_directive(head: &str) -> bool {
             | ".single"
             | ".double"
             | ".incbin"
+            | ".uleb128"
+            | ".sleb128"
+            | ".dc.b"
+            | ".dc.w"
+            | ".dc.l"
+            | ".dc.a"
+            | ".dc.d"
+            | ".dc.s"
+            | ".inst"
     )
 }
 
 fn is_prefix_only(token: &str) -> bool {
-    matches!(token, "data16" | "addr32" | "rex" | "rex64")
-        || token
-            .strip_prefix("rex.")
-            .is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_alphabetic()))
+    matches!(
+        token,
+        "data16"
+            | "addr32"
+            | "rex"
+            | "rex64"
+            | "lock"
+            | "xacquire"
+            | "xrelease"
+            | "rep"
+            | "repe"
+            | "repz"
+            | "repne"
+            | "repnz"
+            | "bnd"
+            | "notrack"
+            | "cs"
+            | "ds"
+            | "es"
+            | "fs"
+            | "gs"
+            | "ss"
+    ) || token
+        .strip_prefix("rex.")
+        .is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_alphabetic()))
 }
 
 fn is_bpf_register(token: &str) -> bool {
@@ -691,7 +753,7 @@ struct Parser<'a> {
     sections: Vec<Section>,
     current: usize,
     previous: Option<usize>,
-    pushed: Vec<usize>,
+    pushed: Vec<(usize, Option<usize>)>,
     pending: Option<AsmLoc>,
     is_stmt: bool,
 }
@@ -932,12 +994,13 @@ impl<'a> Parser<'a> {
             ".bss" => self.switch_to(".bss"),
             ".pushsection" => {
                 let key = section_key(c.rest(), self.macho);
-                self.pushed.push(self.current);
+                self.pushed.push((self.current, self.previous));
                 self.switch_to(&key);
             }
             ".popsection" => {
-                if let Some(top) = self.pushed.pop() {
-                    self.switch_to_id(top);
+                if let Some((current, previous)) = self.pushed.pop() {
+                    self.switch_to_id(current);
+                    self.previous = previous;
                 }
             }
             ".previous" => {
@@ -965,7 +1028,10 @@ impl<'a> Parser<'a> {
         let section = &self.sections[self.current];
         let (symbol, loc) = (section.symbol, section.loc);
         if let Some(i) = symbol {
-            self.symbols[i].instructions += 1;
+            let entry = &mut self.symbols[i];
+            entry.instructions += 1;
+            entry.first_row.get_or_insert(self.rows.len());
+            entry.last_row = Some(self.rows.len());
         }
         self.stats.instructions += 1;
         self.rows.push(AsmRow {
@@ -1047,8 +1113,12 @@ fn parse_capped(text: &str, cap: usize) -> AsmListing<'_> {
         while !text.is_char_boundary(end) {
             end -= 1;
         }
-        let end = text[..end].rfind('\n').map_or(end, |i| i + 1);
-        (&text[..end], true)
+        let end = if end > 0 && text.as_bytes()[end] == b'\n' {
+            end + 1
+        } else {
+            text[..end].rfind('\n').map_or(end, |i| i + 1)
+        };
+        (&text[..end], end < text.len())
     };
     let mut parser = Parser::new(text);
     let mut line_count = 0;
@@ -1272,6 +1342,9 @@ mod tests {
             assert!(listing.notes.is_empty(), "cap {cap}");
         }
         let listing = parse_capped(text, text.len() - 1);
+        assert!(!listing.stats.truncated);
+        assert_eq!(listing.rows.len(), 2);
+        let listing = parse_capped(text, text.len() - 2);
         assert!(listing.stats.truncated);
         assert_eq!(listing.rows.len(), 1);
     }
