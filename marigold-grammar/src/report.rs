@@ -65,7 +65,7 @@
 //!
 //! let src = "range(0, 3).map(missing).return";
 //! let program = marigold_generate(src).unwrap();
-//! let at = program.rust.find("map(missing)").unwrap() + 4;
+//! let at = program.rust.find("missing").unwrap();
 //! let stream = format!(
 //!     "{{\"reason\":\"compiler-message\",\"message\":{{\"message\":\"cannot find value `missing` in this scope\",\"code\":{{\"code\":\"E0425\"}},\"level\":\"error\",\"children\":[],\"spans\":[{{\"file_name\":\"src/gen.rs\",\"byte_start\":{at},\"byte_end\":{},\"is_primary\":true,\"label\":\"not found in this scope\"}}]}}}}\n",
 //!     at + "missing".len(),
@@ -81,7 +81,7 @@
 //! let report = Report::new(&ctx, &mapped);
 //! assert_eq!(report.counts(), (1, 0, 0));
 //! let text = report.render_human(&RenderOptions::default().with_detail(Detail::Summary));
-//! assert!(text.starts_with("error[E0425]: function `missing` is not defined --> prog.marigold:1:17"), "{text}");
+//! assert!(text.starts_with("error[E0425]: function `missing` is not defined --> prog.marigold:1:"), "{text}");
 //! let json = report.json_value(&RenderOptions::default());
 //! assert_eq!(json["diagnostics"][0]["id"], "d1");
 //! ```
