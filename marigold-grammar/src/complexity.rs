@@ -732,12 +732,7 @@ impl Symbolic {
                 }
                 Some(total)
             }
-            Symbolic::Product(parts) => multiply(
-                parts
-                    .iter()
-                    .map(|part| part.evaluate(bindings))
-                    .collect::<Option<Vec<BigUint>>>()?,
-            ),
+            Symbolic::Product(parts) => multiply(parts.iter().map(|part| part.evaluate(bindings))),
         }
     }
 
@@ -828,12 +823,9 @@ impl Symbolic {
                 }
                 Some(total)
             }
-            Symbolic::Product(parts) => multiply(
-                parts
-                    .iter()
-                    .map(|part| part.upper_bound_with(bindings))
-                    .collect::<Option<Vec<BigUint>>>()?,
-            ),
+            Symbolic::Product(parts) => {
+                multiply(parts.iter().map(|part| part.upper_bound_with(bindings)))
+            }
         }
     }
 
@@ -1394,17 +1386,24 @@ fn within_bit_limit(n: &BigUint, k: u64) -> bool {
         .is_some_and(|bits| bits <= EVALUATION_BIT_LIMIT)
 }
 
-fn multiply(values: Vec<BigUint>) -> Option<BigUint> {
-    if values.iter().any(Zero::is_zero) {
-        return Some(BigUint::zero());
+fn multiply(values: impl Iterator<Item = Option<BigUint>>) -> Option<BigUint> {
+    let mut zero = false;
+    let mut bits = 0u64;
+    let mut product = Some(BigUint::one());
+    for value in values {
+        let value = value?;
+        zero |= value.is_zero();
+        bits = bits.saturating_add(value.bits());
+        product = match product {
+            Some(product) if !zero && bits <= EVALUATION_BIT_LIMIT => Some(product * value),
+            _ => None,
+        };
     }
-    let bits = values
-        .iter()
-        .try_fold(0u64, |bits, value| bits.checked_add(value.bits()))?;
-    if bits > EVALUATION_BIT_LIMIT {
-        return None;
+    if zero {
+        Some(BigUint::zero())
+    } else {
+        product
     }
-    Some(values.into_iter().product())
 }
 
 /// `n^k`, or `None` past the bit limit. Past the shortcut for `n <= 1`, `bits(n) >= 2`, so the

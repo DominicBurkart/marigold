@@ -150,6 +150,23 @@ fn a_zero_part_makes_a_computable_product_zero_whatever_the_other_parts_weigh() 
 }
 
 #[test]
+fn parts_after_the_size_cap_still_decide_between_zero_and_nothing() {
+    let half = power(constant(2), 524_288);
+    let zero_last = product(&[half.clone(), half.clone(), constant(0)]);
+    assert_eq!(zero_last.try_evaluate(), big(0));
+    assert_eq!(zero_last.upper_bound(), big(0));
+    for last in [param("m"), Symbolic::Unknown] {
+        for tree in [
+            product(&[half.clone(), half.clone(), last.clone()]),
+            product(&[half.clone(), half.clone(), constant(0), last]),
+        ] {
+            assert_eq!(tree.try_evaluate(), None, "{tree}");
+            assert_eq!(tree.upper_bound(), None, "{tree}");
+        }
+    }
+}
+
+#[test]
 fn display_parenthesizes_a_sum_that_is_a_part_of_a_product() {
     prints_and_parses_back(
         &product(&[sum(&[param("a"), param("b")]), param("c")]),
