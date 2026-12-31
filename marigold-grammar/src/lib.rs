@@ -78,6 +78,7 @@ extern crate proc_macro;
 
 pub use itertools;
 
+pub mod asm;
 pub mod bound_resolution;
 pub mod complexity;
 pub mod diagnostics;
