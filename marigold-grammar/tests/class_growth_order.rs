@@ -75,6 +75,9 @@ fn equal_degree_classes_keep_their_relative_order() {
 
 #[test]
 fn degree_zero_and_one_classes_sit_with_constant_and_linear() {
+    assert!(ComplexityClass::O1 < ComplexityClass::OPolynomial(0));
+    assert!(ComplexityClass::O1 < ComplexityClass::OCombinatorial(0));
+    assert!(ComplexityClass::O1 < ComplexityClass::OPermutational(0));
     assert!(ComplexityClass::OCombinatorial(0) < ComplexityClass::OLogN);
     assert!(ComplexityClass::OPolynomial(0) < ComplexityClass::OLogN);
     assert!(ComplexityClass::OPermutational(1) < ComplexityClass::ONLogN);

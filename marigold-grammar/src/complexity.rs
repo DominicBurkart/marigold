@@ -88,10 +88,12 @@ impl PartialOrd for ComplexityClass {
 }
 
 /// Classes are ordered by how fast they grow with the input size `n`, so the greater of two
-/// classes is never the slower-growing one. `C(n,k)`, `n!/(n-k)!` and `n^k` all have degree
-/// `k`, so a class of higher degree is greater whichever of the three forms it takes. At equal
-/// degree the three grow at the same rate and order as `n^k < C(n,k) < n!/(n-k)!`. Two classes
-/// compare equal only when they are the same class.
+/// classes is never the slower-growing one. The exception is `O(n log k)` with `k <= 1`, where
+/// `log k` is not positive: such a class still ranks above `O(n)` and the degree-1 forms, and
+/// orders by `k` against the other `O(n log k)` classes. `C(n,k)`, `n!/(n-k)!` and `n^k` all
+/// have degree `k`, so a class of higher degree is greater whichever of the three forms it
+/// takes. At equal degree the three grow at the same rate and order as
+/// `n^k < C(n,k) < n!/(n-k)!`. Two classes compare equal only when they are the same class.
 ///
 /// ```
 /// use marigold_grammar::complexity::ComplexityClass;
