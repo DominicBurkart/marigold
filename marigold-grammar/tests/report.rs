@@ -5182,6 +5182,12 @@ fn r4_a1_only_with_show_noise_shows_the_echoes_of_the_selected_diagnostics_and_n
     assert!(d2.human.contains("= note: repeat of d1"), "{}", d2.human);
     let all = render_with(&fx, &mapped, &opts(Detail::Snippet).with_show_noise(true));
     assert_eq!(expanded_ids(&all.human), ["d1", "d2"], "{}", all.human);
+    assert!(
+        all.human
+            .contains("  | ^^^^^^^^^^^^^^^^^^^^^^^^^^ found signature defined here\n"),
+        "a location taken from a related span is drawn as the main mark\n{}",
+        all.human
+    );
     assert_eq!(
         all.human.matches("repeat of d1").count(),
         1,
