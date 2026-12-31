@@ -2,6 +2,8 @@
 assembler builds from the same .s (llvm-mc + ld + llvm-dwarfdump + objdump). x86_64 ELF only.
 
 usage: python3 -I xcheck.py FILE.s WORKDIR
+FILE.s must be a RAW rustc output: the trimmed fixtures in the repository dropped the data sections
+the functions refer to and cannot be assembled.
 exit 0: every comparable symbol agrees; prints a summary. Loud-skips (exit 77) when a tool is missing.
 """
 import os, re, shutil, subprocess, sys
