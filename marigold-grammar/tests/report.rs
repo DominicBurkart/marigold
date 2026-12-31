@@ -3474,6 +3474,9 @@ fn r2_f_a_context_source_that_differs_from_the_remappers_never_panics() {
 
 #[test]
 fn r2_h_an_edit_is_never_printed_as_a_truncated_literal() {
+    if !DEFAULT_FEATURES {
+        return;
+    }
     let fx = load("remap", "f12_moved_value_clone_suggestion");
     let mut mapped = remap_all(&fx);
     let long = "abcdefghij".repeat(10);
@@ -4648,6 +4651,9 @@ fn r3_a_crowded_bucket_of_originals_is_ambiguous_even_with_a_best_vote() {
 
 #[test]
 fn r3_r26_r27_a_tab_or_a_newline_alone_stops_an_edit_from_being_quoted() {
+    if !DEFAULT_FEATURES {
+        return;
+    }
     let fx = load("remap", "f12_moved_value_clone_suggestion");
     for (text, words) in [
         ("a\tb", "3 characters"),
@@ -5024,6 +5030,9 @@ fn set_replacement(mapped: &mut [MappedDiagnostic], text: &str) {
 
 #[test]
 fn r3_r25_r28_an_edit_is_quoted_up_to_forty_columns_and_counted_beyond() {
+    if !DEFAULT_FEATURES {
+        return;
+    }
     let fx = load("remap", "f12_moved_value_clone_suggestion");
     let flat = |mapped: &[MappedDiagnostic]| {
         let r = render_with(&fx, mapped, &opts(Detail::Context).with_width(200));
