@@ -1241,7 +1241,7 @@ impl<'a> Report<'a> {
             } else {
                 by_key
                     .get(&key)
-                    .filter(|b| b.ids.len() == 1 && !b.overflow)
+                    .filter(|b| b.ids.len() == 1)
                     .map(|b| b.ids[0])
             };
             if let Some(i) = owner {
@@ -1994,7 +1994,7 @@ impl<'a> Report<'a> {
             ));
         }
         if noise + echo > 0 {
-            let args = hint_args(&opts.only, kept_detail(opts), kept_limit(opts), true);
+            let args = hint_args(&[], kept_detail(opts), kept_limit(opts), true);
             out.push(Line::plain(format!(
                 "more: {}   (show hidden generated-code diagnostics)",
                 self.command_text(opts, &args)
@@ -3693,11 +3693,10 @@ impl<'a> Report<'a> {
                 reason: "generated_echo",
             });
         }
-        hidden.sort_by_key(|h| h.id[1..].parse::<usize>().unwrap_or(0));
         let counts = self.counts();
         let mut next = Vec::new();
         if !sel.hidden_noise.is_empty() || !sel.hidden_echo.is_empty() {
-            let args = hint_args(&opts.only, kept_detail(opts), kept_limit(opts), true);
+            let args = hint_args(&[], kept_detail(opts), kept_limit(opts), true);
             next.push(Hint {
                 why: "show_hidden",
                 detail: None,
@@ -4397,9 +4396,10 @@ mod tests {
             reset();
             let human = report.render_human(&RenderOptions::default().with_detail(detail));
             assert!(human.len() < 32 * 1024, "{detail:?}: {}", human.len());
+            let bound = [64, 1700, 6200, 6200][detail as usize];
             assert!(
-                read(&WRAPPED) <= 12 * 1024 * 8,
-                "{detail:?}: {} characters wrapped",
+                read(&WRAPPED) <= bound,
+                "{detail:?}: {} characters wrapped, at most {bound} expected",
                 read(&WRAPPED)
             );
             if detail >= Detail::Snippet {
@@ -4407,5 +4407,80 @@ mod tests {
                 assert!(human.contains("..."), "a cut title says so: {detail:?}");
             }
         }
+    }
+
+    #[test]
+    fn the_construct_chain_stops_after_eight_steps_and_names_the_innermost_ones() {
+        let mut src = "range(0, 3)".to_string();
+        for i in 0..12 {
+            src = format!("select_all({src}, range({i}, {}))", i + 9);
+        }
+        src.push_str(".return");
+        let program = marigold_generate(&src).unwrap();
+        let segs = program.map.segments();
+        let depth = |i: usize| {
+            let mut d = 0;
+            let mut at = Some(i);
+            while let Some(a) = at {
+                d += 1;
+                at = program.map.parent(a);
+            }
+            d
+        };
+        let deepest = (0..segs.len()).max_by_key(|&i| depth(i)).unwrap();
+        assert!(
+            depth(deepest) > MAX_STEPS + 2,
+            "the program must be deeper than the cap"
+        );
+        let ctx = ReportContext::new(&src, "p.marigold", &program, "");
+        let report = Report::new(&ctx, &[]);
+        let seg = |i: usize| SegmentRef {
+            index: i,
+            kind: segs[i].kind,
+            expr_index: 0,
+            name: None,
+        };
+        assert_eq!(report.construct(&seg(deepest)).steps.len(), MAX_STEPS);
+        let shallow = (0..segs.len()).find(|&i| depth(i) == MAX_STEPS).unwrap();
+        assert_eq!(report.construct(&seg(shallow)).steps.len(), MAX_STEPS);
+        let shorter = (0..segs.len())
+            .find(|&i| depth(i) == MAX_STEPS - 1)
+            .unwrap();
+        assert_eq!(report.construct(&seg(shorter)).steps.len(), MAX_STEPS - 1);
+    }
+
+    #[test]
+    fn snapping_moves_back_to_the_character_and_never_past_the_end() {
+        let text = "a日😀b";
+        assert_eq!(snap(text, 0), 0);
+        assert_eq!(snap(text, 1), 1);
+        assert_eq!(snap(text, 2), 1);
+        assert_eq!(snap(text, 3), 1);
+        assert_eq!(snap(text, 4), 4);
+        assert_eq!(snap(text, 5), 4);
+        assert_eq!(snap(text, 7), 4);
+        assert_eq!(snap(text, 8), 8);
+        assert_eq!(snap(text, 9), 9);
+        assert_eq!(snap(text, 10), 9);
+        assert_eq!(snap(text, usize::MAX), 9);
+        assert_eq!(snap("", 5), 0);
+    }
+
+    #[test]
+    fn wrapping_never_splits_an_escape_and_breaks_long_words_at_the_width() {
+        assert_eq!(
+            wrap("aaaaaaa\\u{202e}b", 10),
+            vec!["aaaaaaa".to_string(), "\\u{202e}b".to_string()]
+        );
+        assert_eq!(
+            wrap("ab\\u{1b}cd", 9),
+            vec!["ab\\u{1b}c".to_string(), "d".to_string()]
+        );
+        assert_eq!(wrap("abcdefghij", 4), vec!["abcd", "efgh", "ij"]);
+        assert_eq!(
+            wrap("aaaaaa\\u{1b}", 8),
+            vec!["aaaaaa".to_string(), "\\u{1b}".to_string()]
+        );
+        assert_eq!(wrap("a \\u{zz} b", 20), vec!["a \\u{zz} b"]);
     }
 }

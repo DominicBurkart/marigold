@@ -592,12 +592,10 @@ fn check_block(lines: &[&str], arrow: usize, d: &Value, src_lines: &[&str]) -> R
                 let shown_cols = cols(core2);
                 let mark_cols: std::collections::BTreeSet<usize> = {
                     let mut set = std::collections::BTreeSet::new();
-                    let mut at = 0;
-                    for c in marks_body.chars() {
+                    for (at, c) in marks_body.chars().enumerate() {
                         if matches!(c, '^' | '~' | '-') {
                             set.insert(at);
                         }
-                        at += 1;
                     }
                     set
                 };
