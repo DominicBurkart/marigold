@@ -23,10 +23,57 @@
 //! # }
 //! ```
 #![forbid(unsafe_code)]
+#![warn(missing_docs)]
 
 pub use crate as marigold; // used so that the tests can reference re-exported values
 pub use marigold_impl;
 
+/// Compiles a Marigold program to an `async` block when the surrounding Rust code is compiled.
+///
+/// What the block evaluates to depends on how the program's streams end:
+///
+/// - If any stream ends in `.return`, awaiting the block gives a stream of the returned items.
+///   When several streams return, their items must share one type, and the order of items across
+///   those streams is unspecified. Streams in the same program that end in `write_file` only
+///   write items while the returned stream is polled.
+/// - Otherwise, awaiting the block runs every stream to the end and gives `()`.
+///
+/// Functions, structs and enums declared in the program are local to the block. A stream can also
+/// call functions that are in scope where the macro is used.
+///
+/// # Compile errors
+///
+/// A program that does not parse fails the build with a message that starts with
+/// `marigold parsing error`. Mistakes that only Rust can detect, such as passing `map` a function
+/// with the wrong argument type, are reported as ordinary Rust errors.
+///
+/// # Examples
+///
+/// A program that returns a stream, calling a Rust function that is in scope:
+///
+/// ```rust
+/// # #[tokio::main]
+/// # async fn main() {
+/// use marigold::m;
+/// use marigold::marigold_impl::StreamExt;
+///
+/// fn square(i: i32) -> i32 {
+///     i * i
+/// }
+///
+/// let squares = m!(range(0, 4).map(square).return).await;
+///
+/// assert_eq!(squares.collect::<Vec<_>>().await, vec![0, 1, 4, 9]);
+/// # }
+/// ```
+///
+/// A program that does not parse is a compile error:
+///
+/// ```compile_fail
+/// marigold::m!(range(0, 4).map(|i| i * i).return);
+/// ```
+///
+/// # Where it is defined
 pub use marigold_macros::marigold as m;
 
 /// OpenTelemetry instrumentation, available with the `otel` feature.
