@@ -1,9 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc 26cbc60aec3a40d47b12102bbeeedb560eacfe0e2e9efd370845ea3cbe9f3ef0 # shrinks to src = "\trange(0,3).return\trange(0,3).return\r\nrange(0,3).return\trange(0,3).return\r\n", program = "sc", discriminator = Some("9dfa"), file = None
-cc d2f91921011d36da8df53894895c7ef6a0f7b8694e2ded824247cfb147dc2624 # shrinks to src = "range(0,3).return\n"
-cc 91d2c97b1846a8c96adf08a275753f2505022d8a5bf25c65de9045598025f3b3 # shrinks to base = "range(0,3)  \r\n \t.  \r\n \tmap(f0)  \r\n \t.  \r\n \tmap(f0 )  \r\n \t.  \r\n \tmap(f0). write_file(\"o0.csv\", csv)\nselect_all( select_all(  \r\n \trange(0, = 3) ,  \r\n \tread_file(\"in0.csv.gz\", csv,struct=R0  \r\n \t, infer_compression=true)  \r\n \t.\r\nmap( f0  \r\n \t)\r\n,  \r\n \trange( 0,\r\n3) .permutations(  \r\n \t1\r\n) .filter( f0)  \r\n \t)\r\n. permutations( 1\r\n)\r\n. permutations_with_replacement(1  \r\n \t)  ). permutations_with_replacement(  \r\n \t1 ) . write_file(\"o0.csv\", csv)\nselect_all(\r\nrange(0,\r\n3) \r\n)  \r\n \t. permutations( 1\r\n)  \r\n \t. filter_map(f0\r\n) . write_file(\"o0.csv\", csv)\nw0_0. write_file(\"o0.csv.gz\",csv)\nread_file(\"in6.csv.gz\",\tcsv,struct=R6,\tinfer_compression=true).write_file( \"日0.csv\" , csv , compression=gz )\nenum E5 {\r\nV0\r\n\r\n}\n", at = Index(15402386310495947294), insert = None
