@@ -50,10 +50,100 @@
 //!
 //! # JSON
 //!
-//! The document layout (schema version [`REPORT_SCHEMA_VERSION`]) is pinned by tests. Consumers
-//! must check `version`, ignore keys they do not know and treat unknown `kind`, `reason` and
-//! `why` strings as opaque. Keys of the deeper levels are absent, not `null`, below those
-//! levels, and every diagnostic carries `disclosure.next`: the exact commands that show more.
+//! [`Report::json_string`] returns one document, schema version [`REPORT_SCHEMA_VERSION`] (1).
+//! Consumers must check `version`, ignore keys they do not know and treat unknown `kind`,
+//! `reason` and `why` strings as opaque. Keys of the deeper levels are absent, not `null`, below
+//! those levels; `null` appears only where the list below says so. The key sets are pinned by the
+//! tests of this crate. Adding a key needs no version bump; removing or renaming one, or changing
+//! a unit, bumps `version`.
+//!
+//! ```text
+//! Document := {
+//!   "version": 1,
+//!   "file": string,
+//!   "detail": { "level": 0..3, "name": "summary" | "snippet" | "context" | "raw" },
+//!   "counts": { "errors", "warnings", "other", "shown", "hidden_noise", "hidden_echo",
+//!               "omitted", "filtered", "meta": integer },
+//!   "diagnostics": [Diagnostic],
+//!   "hidden": [ { "id": string, "reason": "generated_noise" | "generated_echo" } ],
+//!   "unknown_ids": [string],
+//!   "disclosure": { "next": [Hint] } }
+//!
+//! Diagnostic, always := {
+//!   "id", "level", "code": string | null, "title", "rustc_message",
+//!   "location": Location | null, "unmapped": string | null, "repeats": integer,
+//!   "disclosure": { "level": 0..3, "next": [Hint] } }
+//!   + level >= 1: "snippet": [ { "line", "text", ["text_start_column", "text_end_column"],
+//!                    "annotations": [ { "role", "start_column", "end_line", "end_column",
+//!                                       "marks": "exact" | "approximate", "label" } ] } ],
+//!                 "construct": null | { "sentence", "path": [ { "kind", "name", "text", "range" } ] },
+//!                 "explanation": null | { "rule", "help" }
+//!   + level >= 2: "provenance": { "precision", "reason", "segment", "via_macro" },
+//!                 "related": [Location],
+//!                 "notes": [ { "level", "message", "depth", "location" } ],
+//!                 "suggestions": [ { "message", "applicable", "applicability", "alternatives",
+//!                                    "parts": [ { "range", "old", "replacement" } ] } ],
+//!                 "generated": null | { "file", "line", "column", "text" },
+//!                 "same_cause_as": string | null, "echoes": integer
+//!   + level 3:    "rendered": string | null
+//!
+//! Location := { "role": "primary" | "secondary" | "child", "label",
+//!               "precision": "exact" | "segment" | "expression", "approximate": bool,
+//!               "range": EmitRange }
+//! Hint := { "why": "expand" | "show_hidden" | "expand_more" | "list_omitted",
+//!           "detail": integer | null, "detail_name": string | null, "adds": [string],
+//!           "args": [string], "command": string }
+//! ```
+//!
+//! * Document: `file` is the display name given to the [`ReportContext`]; `detail` the level the
+//!   document was rendered at; `hidden` lists the ids of diagnostics left out as generated noise
+//!   or echoes; `unknown_ids` the `--only` ids that matched nothing; `disclosure` the hints for
+//!   the whole document.
+//! * Diagnostic: `id` is `d1`, `d2`, ...; `level` is rustc's level word; `code` the error or lint
+//!   code; `location` where the diagnostic is, or `null` with `unmapped` naming the reason
+//!   (`glue`, `foreign_file`, `no_span`, ...). `explanation` is the Marigold-specific rule that
+//!   applied (`rule`, `help`), `construct` the chain of constructs the location is in,
+//!   `provenance` how it was found, `related` the other locations, `notes` rustc's notes and
+//!   help, `suggestions` its edits (`applicable` only when proven for the Marigold source),
+//!   `generated` the generated Rust line, `same_cause_as` the id of the diagnostic to fix first,
+//!   `echoes` how many repeats inside generated code were attributed to this diagnostic, and
+//!   `rendered` rustc's own text.
+//! * Annotation and location: `role` says primary, secondary or child; `marks` and
+//!   `approximate` say whether the underline is exact; `precision` is `exact`, `segment` (the
+//!   whole construct) or `expression`; `end_column` is one past the last column; `alternatives`
+//!   counts other edits rustc offered instead of this one.
+//! * Hint: `detail_name` is the level it goes to; `args` and `command` are what to run.
+//! * `EmitRange` is [`crate::emit::EmitRange`]: byte offsets into the source of the
+//!   [`ReportContext`] and 1-based line and column, columns counted in Unicode scalar values.
+//! * `counts` mixes two units on purpose. `errors`, `warnings`, `other`, `hidden_noise` and
+//!   `hidden_echo` count occurrences: a diagnostic rustc printed three times counts three times
+//!   (`repeats` says so). `shown`, `omitted` and `filtered` count entries: the merged
+//!   diagnostics of the document. `meta` counts rustc's bookkeeping records. The human footer
+//!   speaks in occurrences.
+//! * `diagnostics` holds the expanded entries, then the collapsed ones (shown as `summary`),
+//!   in id order. `disclosure.level` is the level the entry is at; its `next` hints go to every
+//!   deeper level, each with `args == ["--only", id, "--detail", detail_name]` and
+//!   `command == options.command + " " + args.join(" ")`.
+//! * `snippet[].text` is the whole source line unless the line is longer than 2000 characters;
+//!   then `text_start_column` and `text_end_column` (the first column and one past the last, in
+//!   the numbering of `start_column`) say which columns of the line `text` holds. Annotation
+//!   columns always refer to the whole line.
+//! * Top-level hints: `show_hidden` (`--show-noise`) when something is hidden, `expand_more`
+//!   (`--limit N`) when visible entries are not expanded, and `list_omitted` (`--detail summary
+//!   --limit N`) when entries were left out of the list. Every hint keeps the options in effect
+//!   (a non-default `--detail`, a non-default `--limit`, `--show-noise`) and changes only what it
+//!   says, so running `command` does what `adds` claims.
+//! * `title` is the title of the explanation rule if one applied, else the first line of rustc's
+//!   message; `rustc_message` is rustc's text unchanged. Control characters are never removed
+//!   from JSON strings, but JSON escapes them.
+//!
+//! # Hint commands
+//!
+//! The hints print the flags of [`flags`] after [`RenderOptions::command`]: `--only d1,d3`
+//! (comma-separated ids), `--detail summary|snippet|context|raw` (or `0`-`3`), `--limit N` and
+//! `--show-noise`. These flags are not accepted by any command-line tool yet: `marigold build`
+//! gains them in the follow-up (T6) that calls this module, and until then the hints are
+//! documentation of what the caller must implement.
 //!
 //! # Example
 //!
@@ -94,7 +184,7 @@ use crate::rustc_json::Level;
 use crate::source_map::{GeneratedProgram, SegmentKind};
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The `"version"` key of the JSON document; bumped when a key is removed or renamed or a unit changes.
 pub const REPORT_SCHEMA_VERSION: u32 = 1;
@@ -116,6 +206,24 @@ pub(crate) const MAX_MESSAGE_BYTES: usize = 2048;
 pub const MAX_RAW_BYTES: usize = 16 * 1024;
 /// Most notes and help children shown per diagnostic; the rest are counted, not listed.
 pub(crate) const MAX_NOTES: usize = 12;
+/// Longest title shown in the human output, in bytes; longer titles end in `...`.
+const MAX_TITLE_BYTES: usize = 1024;
+/// Longest label shown under a mark in the human output, in bytes; longer labels end in `...`.
+const MAX_LABEL_BYTES: usize = 512;
+/// Longest name or type the explanation rules quote; a longer one means the rule does not apply.
+const MAX_RULE_TEXT: usize = 120;
+/// Most characters of a source line kept in the `text` of a JSON snippet line.
+const MAX_JSON_LINE_COLS: usize = 2000;
+/// Characters of context kept before the first annotation of a cut JSON snippet line.
+const JSON_LINE_LEAD: usize = 200;
+/// Columns of a title that tell whether two titles start alike.
+const TITLE_START_COLS: usize = 28;
+/// Longest piece of an edit that is quoted literally, in columns.
+const MAX_EDIT_COLS: usize = 40;
+/// Most annotations that are out of view on a cut line which get a row of their own.
+const MAX_HIDDEN_ROWS: usize = 3;
+/// Most labels of unmapped child spans that are added to a note.
+const MAX_CHILD_LABELS: usize = 4;
 /// Longest display name shown in a location, in columns.
 const MAX_NAME_COLS: usize = 48;
 /// Longest source excerpt in a construct step, in columns.
@@ -400,7 +508,8 @@ impl Line {
     }
 }
 
-/// Display columns of a character: combining marks 0, wide scripts 2, anything else 1.
+/// Display columns of a character: combining marks 0, East Asian Wide and Fullwidth characters
+/// (CJK, Hangul, kana, wide emoji; Unicode 15.1) 2, anything else 1.
 fn char_cols(c: char) -> usize {
     match c as u32 {
         0x300..=0x36F
@@ -424,7 +533,75 @@ fn char_cols(c: char) -> usize {
         | 0xFFE0..=0xFFE6
         | 0x1F300..=0x1F64F
         | 0x1F900..=0x1F9FF
-        | 0x20000..=0x3FFFD => 2,
+        | 0x20000..=0x3FFFD
+        | 0x231A..=0x231B
+        | 0x2329..=0x232A
+        | 0x23E9..=0x23EC
+        | 0x23F0
+        | 0x23F3
+        | 0x25FD..=0x25FE
+        | 0x2614..=0x2615
+        | 0x2648..=0x2653
+        | 0x267F
+        | 0x2693
+        | 0x26A1
+        | 0x26AA..=0x26AB
+        | 0x26BD..=0x26BE
+        | 0x26C4..=0x26C5
+        | 0x26CE
+        | 0x26D4
+        | 0x26EA
+        | 0x26F2..=0x26F3
+        | 0x26F5
+        | 0x26FA
+        | 0x26FD
+        | 0x2705
+        | 0x270A..=0x270B
+        | 0x2728
+        | 0x274C
+        | 0x274E
+        | 0x2753..=0x2755
+        | 0x2757
+        | 0x2795..=0x2797
+        | 0x27B0
+        | 0x27BF
+        | 0x2B1B..=0x2B1C
+        | 0x2B50
+        | 0x2B55
+        | 0xA960..=0xA97C
+        | 0xFE10..=0xFE19
+        | 0x16FE0..=0x16FE4
+        | 0x16FF0..=0x16FF1
+        | 0x17000..=0x187F7
+        | 0x18800..=0x18CD5
+        | 0x18D00..=0x18D08
+        | 0x1AFF0..=0x1AFFE
+        | 0x1B000..=0x1B2FB
+        | 0x1F004
+        | 0x1F0CF
+        | 0x1F18E
+        | 0x1F191..=0x1F19A
+        | 0x1F200..=0x1F202
+        | 0x1F210..=0x1F23B
+        | 0x1F240..=0x1F248
+        | 0x1F250..=0x1F251
+        | 0x1F260..=0x1F265
+        | 0x1F680..=0x1F6C5
+        | 0x1F6CC
+        | 0x1F6D0..=0x1F6D2
+        | 0x1F6D5..=0x1F6D7
+        | 0x1F6DC..=0x1F6DF
+        | 0x1F6EB..=0x1F6EC
+        | 0x1F6F4..=0x1F6FC
+        | 0x1F7E0..=0x1F7EB
+        | 0x1F7F0
+        | 0x1FA70..=0x1FA7C
+        | 0x1FA80..=0x1FA88
+        | 0x1FA90..=0x1FABD
+        | 0x1FABF..=0x1FAC5
+        | 0x1FACE..=0x1FADB
+        | 0x1FAE0..=0x1FAE8
+        | 0x1FAF0..=0x1FAF8 => 2,
         _ => 1,
     }
 }
@@ -433,7 +610,7 @@ fn char_cols(c: char) -> usize {
 fn needs_escape(c: char) -> bool {
     c.is_control()
         || matches!(c as u32,
-            0x61C | 0x200B | 0x200E | 0x200F | 0x202A..=0x202E | 0x2060..=0x2064
+            0x61C | 0x200B | 0x200E | 0x200F | 0x2028 | 0x2029 | 0x202A..=0x202E | 0x2060..=0x2064
             | 0x2066..=0x206F | 0xFEFF | 0xFFF9..=0xFFFB | 0xE0001 | 0xE0020..=0xE007F)
 }
 
@@ -483,6 +660,85 @@ fn truncate_cols(s: &str, max: usize) -> String {
     out
 }
 
+/// The first columns of a title: titles that share them are cut alike on a short line.
+fn title_start(title: &str) -> String {
+    let mut out = String::new();
+    let mut used = 0;
+    for c in title.chars() {
+        used += char_cols(c);
+        if used > TITLE_START_COLS {
+            break;
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Shortens a title to at most `max` columns at a word boundary and ends it with `...`.
+fn truncate_words(title: &str, max: usize) -> String {
+    if cols(title) <= max {
+        return title.to_string();
+    }
+    let mut end = 0;
+    let mut used = 0;
+    for (i, c) in title.char_indices() {
+        used += char_cols(c);
+        if used + 3 > max {
+            break;
+        }
+        if c == ' ' {
+            end = i;
+        }
+    }
+    if end == 0 || cols(&title[..end]) * 2 < max {
+        return truncate_cols(title, max);
+    }
+    format!("{}...", &title[..end])
+}
+
+/// Shortens a title to at most `max` columns at word boundaries, keeping its last words after a
+/// `...` so that titles which differ only at the end stay distinguishable.
+fn truncate_title(title: &str, max: usize) -> String {
+    if cols(title) <= max {
+        return title.to_string();
+    }
+    let words: Vec<&str> = title.split(' ').collect();
+    if max >= 16 && words.len() > 2 {
+        let budget = (max / 3).min(16);
+        let mut tail: Vec<&str> = Vec::new();
+        let mut tail_cols = 0;
+        for w in words.iter().rev() {
+            let c = cols(w) + usize::from(!tail.is_empty());
+            if tail_cols + c > budget {
+                break;
+            }
+            tail.push(w);
+            tail_cols += c;
+        }
+        tail.reverse();
+        if !tail.is_empty() && tail.len() < words.len() {
+            let head_room = max.saturating_sub(tail_cols + 5);
+            let mut head = String::new();
+            let mut used = 0;
+            for w in &words[..words.len() - tail.len()] {
+                let c = cols(w) + usize::from(!head.is_empty());
+                if used + c > head_room {
+                    break;
+                }
+                if !head.is_empty() {
+                    head.push(' ');
+                }
+                head.push_str(w);
+                used += c;
+            }
+            if !head.is_empty() {
+                return format!("{head} ... {}", tail.join(" "));
+            }
+        }
+    }
+    truncate_cols(title, max)
+}
+
 /// Cuts to at most `max` bytes on a character boundary; the flag tells whether anything was cut.
 fn truncate_bytes(s: &str, max: usize) -> (String, bool) {
     if s.len() <= max {
@@ -493,6 +749,16 @@ fn truncate_bytes(s: &str, max: usize) -> (String, bool) {
         end -= 1;
     }
     (s[..end].to_string(), true)
+}
+
+/// Cuts to at most `max` bytes and ends with `...` when something was cut.
+fn capped(s: &str, max: usize) -> String {
+    let (t, cut) = truncate_bytes(s, max);
+    if cut {
+        format!("{t}...")
+    } else {
+        t
+    }
 }
 
 /// Last safety net: cuts a line that is wider than `width` and ends it with `...`.
@@ -598,6 +864,7 @@ struct Entry<'a> {
     echoes: usize,
     rule: Option<Rule>,
     same_cause: Option<usize>,
+    title_clash: bool,
 }
 
 /// A Marigold-specific explanation that applied to a diagnostic.
@@ -646,24 +913,75 @@ pub struct Report<'a> {
 }
 
 /// What makes two diagnostics the same problem: level class, code and message.
-type EchoKey = (u8, Option<String>, String);
+type EchoKey<'a> = (u8, Option<&'a str>, &'a str);
 
 /// An echo key plus the anchor range and the class: equal keys are repeats.
-type DupKey = (EchoKey, Option<(usize, usize)>, Class);
+type DupKey<'a> = (EchoKey<'a>, Option<(usize, usize)>, Class);
+
+/// A secondary span as the Marigold side sees it: its label and Marigold range.
+type SecondaryKey = (String, usize, usize);
+
+/// Most secondary spans that are used to tell echoes of one message apart.
+const MAX_ECHO_SECONDARIES: usize = 16;
+
+/// Most originals kept per bucket when matching echoes; a fuller bucket is ambiguous.
+const MAX_ECHO_BUCKET: usize = 8;
 
 /// The echo key of a diagnostic.
-fn echo_key(d: &MappedDiagnostic) -> EchoKey {
-    (level_rank(&d.level), d.code.clone(), d.message.clone())
+fn echo_key(d: &MappedDiagnostic) -> EchoKey<'_> {
+    (level_rank(&d.level), d.code.as_deref(), d.message.as_str())
+}
+
+/// The secondary spans with a Marigold range, which tell echoes of one message apart.
+fn secondary_keys(d: &MappedDiagnostic) -> Vec<SecondaryKey> {
+    let mut keys: Vec<SecondaryKey> = d
+        .secondary
+        .iter()
+        .filter_map(|s| {
+            let m = s.marigold?;
+            Some((
+                s.label.clone().unwrap_or_default(),
+                m.range.start,
+                m.range.end,
+            ))
+        })
+        .take(MAX_ECHO_SECONDARIES)
+        .collect();
+    keys.sort();
+    keys.dedup();
+    keys
+}
+
+/// The original diagnostics that share a key, up to a cap.
+#[derive(Default)]
+struct Originals {
+    ids: Vec<usize>,
+    overflow: bool,
+}
+
+impl Originals {
+    /// Adds an original; a bucket past the cap only remembers that it overflowed.
+    fn add(&mut self, id: usize) {
+        if self.ids.len() < MAX_ECHO_BUCKET {
+            self.ids.push(id);
+        } else {
+            self.overflow = true;
+        }
+    }
 }
 
 /// Whether this is rustc's bookkeeping (`aborting due to`, `N warnings emitted`), not a diagnostic.
 fn is_meta(d: &MappedDiagnostic) -> bool {
-    d.level == Level::FailureNote
-        || (d.primary.is_none()
-            && d.secondary.is_empty()
-            && d.children.is_empty()
-            && d.code.is_none()
-            && (d.message.starts_with("aborting due to") || d.message.ends_with("emitted")))
+    let bare =
+        d.primary.is_none() && d.secondary.is_empty() && d.children.is_empty() && d.code.is_none();
+    match d.level {
+        Level::FailureNote => true,
+        Level::Error => bare && d.message.starts_with("aborting due to"),
+        Level::Warning => {
+            bare && (d.message.starts_with("aborting due to") || d.message.ends_with("emitted"))
+        }
+        _ => false,
+    }
 }
 
 /// Errors sort first, then warnings, then everything else.
@@ -750,6 +1068,61 @@ fn stage_kind(k: SegmentKind) -> bool {
     )
 }
 
+/// A piece of an edit as the human output shows it: the text itself in backticks when it is short
+/// and printable, else how many characters it has. The flag tells whether it is the text itself.
+fn describe_text(text: &str) -> (String, bool) {
+    let n = text.chars().count();
+    let plain = !text
+        .chars()
+        .any(|c| c == '\t' || c == '\n' || needs_escape(c));
+    if plain && cols(text) <= MAX_EDIT_COLS {
+        (format!("`{text}`"), true)
+    } else if n == 1 {
+        ("1 character".to_string(), false)
+    } else {
+        (format!("{n} characters"), false)
+    }
+}
+
+/// The detail every [`RenderOptions`] starts with.
+const DEFAULT_DETAIL: Detail = Detail::Snippet;
+
+/// The arguments of a hint: ids, detail, limit and `--show-noise`, in that order, only those given.
+fn hint_args(
+    only: &[String],
+    detail: Option<Detail>,
+    limit: Option<usize>,
+    show_noise: bool,
+) -> Vec<String> {
+    let mut args = Vec::new();
+    if !only.is_empty() {
+        args.push(flags::ONLY.to_string());
+        args.push(only.join(","));
+    }
+    if let Some(d) = detail {
+        args.push(flags::DETAIL.to_string());
+        args.push(d.name().to_string());
+    }
+    if let Some(n) = limit {
+        args.push(flags::LIMIT.to_string());
+        args.push(n.to_string());
+    }
+    if show_noise {
+        args.push(flags::SHOW_NOISE.to_string());
+    }
+    args
+}
+
+/// The detail a hint that does not change it must spell out: only one that is not the default.
+fn kept_detail(opts: &RenderOptions) -> Option<Detail> {
+    (opts.detail != DEFAULT_DETAIL).then_some(opts.detail)
+}
+
+/// The limit a hint that does not change it must spell out: only one that is not the default.
+fn kept_limit(opts: &RenderOptions) -> Option<usize> {
+    (opts.limit != DEFAULT_LIMIT).then_some(opts.limit)
+}
+
 /// The method name of a stage segment.
 fn stage_word(k: SegmentKind) -> &'static str {
     match k {
@@ -796,11 +1169,12 @@ impl<'a> Report<'a> {
                 echoes: 0,
                 rule: None,
                 same_cause: None,
+                title_clash: false,
             });
         }
         let has_mapped_primary =
             |e: &Entry<'_>| e.d.primary.as_ref().is_some_and(|p| p.marigold.is_some());
-        let mapped_keys: Vec<EchoKey> = entries
+        let mapped_keys: BTreeSet<EchoKey<'_>> = entries
             .iter()
             .filter(|e| e.class == Class::Visible && has_mapped_primary(e))
             .map(|e| echo_key(e.d))
@@ -814,7 +1188,7 @@ impl<'a> Report<'a> {
                 e.class = Class::Echo;
             }
         }
-        let mut seen: BTreeMap<DupKey, usize> = BTreeMap::new();
+        let mut seen: BTreeMap<DupKey<'_>, usize> = BTreeMap::new();
         let mut merged: Vec<Entry<'a>> = Vec::new();
         for e in entries {
             let key = (
@@ -831,23 +1205,49 @@ impl<'a> Report<'a> {
             seen.insert(key, merged.len());
             merged.push(e);
         }
-        let originals: Vec<(usize, EchoKey)> = merged
-            .iter()
-            .enumerate()
-            .filter(|(_, e)| e.class == Class::Visible && has_mapped_primary(e))
-            .map(|(i, e)| (i, echo_key(e.d)))
-            .collect();
-        let echo_counts: Vec<(usize, usize)> = merged
-            .iter()
-            .filter(|e| e.class == Class::Echo)
-            .filter_map(|e| {
-                let key = echo_key(e.d);
-                originals
-                    .iter()
-                    .find(|(_, k)| *k == key)
-                    .map(|(i, _)| (*i, e.repeats))
-            })
-            .collect();
+        let mut by_key: BTreeMap<EchoKey<'_>, Originals> = BTreeMap::new();
+        let mut by_secondary: BTreeMap<(EchoKey<'_>, SecondaryKey), Originals> = BTreeMap::new();
+        for (i, e) in merged.iter().enumerate() {
+            if e.class == Class::Visible && has_mapped_primary(e) {
+                by_key.entry(echo_key(e.d)).or_default().add(i);
+                for k in secondary_keys(e.d) {
+                    by_secondary.entry((echo_key(e.d), k)).or_default().add(i);
+                }
+            }
+        }
+        let mut echo_counts: Vec<(usize, usize)> = Vec::new();
+        for e in merged.iter().filter(|e| e.class == Class::Echo) {
+            let key = echo_key(e.d);
+            let mut votes: BTreeMap<usize, usize> = BTreeMap::new();
+            let mut crowded = false;
+            for k in secondary_keys(e.d) {
+                if let Some(b) = by_secondary.get(&(key, k)) {
+                    crowded |= b.overflow;
+                    for &i in &b.ids {
+                        #[cfg(test)]
+                        bump(&ECHO_PROBES, 1);
+                        *votes.entry(i).or_insert(0) += 1;
+                    }
+                }
+            }
+            #[cfg(test)]
+            bump(&ECHO_PROBES, 1);
+            let owner = if let Some(&most) = votes.values().max() {
+                let mut best = votes.iter().filter(|(_, v)| **v == most).map(|(i, _)| *i);
+                match (best.next(), best.next()) {
+                    (Some(i), None) if !crowded => Some(i),
+                    _ => None,
+                }
+            } else {
+                by_key
+                    .get(&key)
+                    .filter(|b| b.ids.len() == 1 && !b.overflow)
+                    .map(|b| b.ids[0])
+            };
+            if let Some(i) = owner {
+                echo_counts.push((i, e.repeats));
+            }
+        }
         for (i, n) in echo_counts {
             merged[i].echoes += n;
         }
@@ -884,6 +1284,22 @@ impl<'a> Report<'a> {
         for (e, r) in self.entries.iter_mut().zip(rules) {
             e.rule = r;
         }
+        let mut by_start: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for e in &self.entries {
+            let title = self.title(e);
+            by_start
+                .entry(title_start(&title))
+                .or_default()
+                .insert(title);
+        }
+        let clashes: Vec<bool> = self
+            .entries
+            .iter()
+            .map(|e| by_start[&title_start(&self.title(e))].len() > 1)
+            .collect();
+        for (e, c) in self.entries.iter_mut().zip(clashes) {
+            e.title_clash = c;
+        }
     }
 
     /// The Marigold text a span maps to.
@@ -901,8 +1317,11 @@ impl<'a> Report<'a> {
         let text = self.slice(primary)?;
         let first = d.message.lines().next().unwrap_or("");
         match code {
-            "E0425" if first.starts_with("cannot find value `") || first.starts_with("cannot find function `") => {
-                let name = backticked(first)?;
+            "E0425"
+                if first.starts_with("cannot find value `")
+                    || first.starts_with("cannot find function `") =>
+            {
+                let name = backticked(first).filter(|n| n.len() <= MAX_RULE_TEXT)?;
                 let here = text == name
                     || (primary.precision == Precision::Segment && contains_ident(text, name));
                 if kind == SegmentKind::InputVariable && here {
@@ -930,12 +1349,18 @@ impl<'a> Report<'a> {
                 let copy = "std::marker::Copy";
                 let in_var = matches!(
                     kind,
-                    SegmentKind::StreamVariable | SegmentKind::StreamVariableRunner | SegmentKind::InputVariable
+                    SegmentKind::StreamVariable
+                        | SegmentKind::StreamVariableRunner
+                        | SegmentKind::InputVariable
                 );
-                let talks_copy = first.contains(copy) || d.children.iter().any(|c| c.message.contains(copy));
+                let talks_copy =
+                    first.contains(copy) || d.children.iter().any(|c| c.message.contains(copy));
                 let method = code == "E0599"
-                    && (first.starts_with("the method `get` exists for struct `MultiConsumerStream")
-                        || first.starts_with("the method `run` exists for struct `MultiConsumerStream"));
+                    && (first
+                        .starts_with("the method `get` exists for struct `MultiConsumerStream")
+                        || first.starts_with(
+                            "the method `run` exists for struct `MultiConsumerStream",
+                        ));
                 let bound = code == "E0277" && first.contains(&format!("{copy}` is not satisfied"));
                 if !(in_var && talks_copy && (method || bound)) {
                     return None;
@@ -944,11 +1369,14 @@ impl<'a> Report<'a> {
                     Some(n) => n,
                     None => text.to_string(),
                 };
+                if name.len() > MAX_RULE_TEXT {
+                    return None;
+                }
                 let item = first
                     .split_once('`')
                     .and_then(|(_, r)| r.split_once(&format!(": {copy}`")))
                     .map(|(t, _)| t.to_string())
-                    .filter(|t| code == "E0277" && !t.contains('`'));
+                    .filter(|t| code == "E0277" && !t.contains('`') && t.len() <= MAX_RULE_TEXT);
                 let title = match item {
                     Some(t) => format!("items of stream variable `{name}` are not Copy: `{t}`"),
                     None => format!("items of stream variable `{name}` are not Copy"),
@@ -960,30 +1388,64 @@ impl<'a> Report<'a> {
                     subject: Some(name),
                 })
             }
-            "E0631" if matches!(kind, SegmentKind::StreamMap | SegmentKind::StreamFilter | SegmentKind::StreamFilterMap) => Some(Rule {
-                id: "stage-function-argument-type",
-                title: None,
-                help: format!(
-                    "`.{}(f)` calls `f` once per item: the parameter of `f` must have the type of the stream's items",
-                    stage_word(kind)
-                ),
-                subject: None,
-            }),
-            "E0593" if stage_kind(kind) => Some(Rule {
-                id: "stage-function-argument-count",
-                title: None,
-                help: format!("`.{}(f)` calls `f` with one argument per item", stage_word(kind)),
-                subject: None,
-            }),
-            "E0271" if kind == SegmentKind::StreamFilter => {
-                let found = first.rsplit_once("resolves to `").and_then(|(_, r)| r.strip_suffix("`"));
-                let title = found.filter(|f| !f.contains('`')).map(|f| {
-                    format!("the function given to `.filter(...)` must return `bool`, it returns `{f}`")
-                });
+            "E0631" if stage_kind(kind) => {
+                let f = self.stage_function(primary, text, kind);
+                let help = match f {
+                    Some(f) => format!(
+                        "`.{}({f})` calls `{f}` once per item: the parameter of `{f}` must have the type of the stream's items",
+                        stage_word(kind)
+                    ),
+                    None => format!(
+                        "`.{}(...)` calls the function once per item: its parameter must have the type of the stream's items",
+                        stage_word(kind)
+                    ),
+                };
+                Some(Rule {
+                    id: "stage-function-argument-type",
+                    title: None,
+                    help,
+                    subject: None,
+                })
+            }
+            "E0593" if stage_kind(kind) => {
+                let help = match self.stage_function(primary, text, kind) {
+                    Some(f) => format!(
+                        "`.{}({f})` calls `{f}` with one argument per item",
+                        stage_word(kind)
+                    ),
+                    None => format!(
+                        "`.{}(...)` calls the function with one argument per item",
+                        stage_word(kind)
+                    ),
+                };
+                Some(Rule {
+                    id: "stage-function-argument-count",
+                    title: None,
+                    help,
+                    subject: None,
+                })
+            }
+            "E0271"
+                if kind == SegmentKind::StreamFilter && first.contains("resolves to `bool`") =>
+            {
+                let found = first
+                    .rsplit_once("resolves to `")
+                    .and_then(|(_, r)| r.strip_suffix('`'));
+                let title = found
+                    .filter(|f| !f.contains('`') && f.len() <= MAX_RULE_TEXT)
+                    .map(|f| {
+                        format!("the function given to `.filter(...)` must return `bool`, it returns `{f}`")
+                    });
+                let help = match self.stage_function(primary, text, kind) {
+                    Some(f) => format!(
+                        "`.filter({f})` keeps the items for which `{f}` returns true: `{f}` must return `bool`"
+                    ),
+                    None => "`.filter(...)` keeps the items for which the function returns true: it must return `bool`".to_string(),
+                };
                 Some(Rule {
                     id: "stage-function-return-type",
                     title,
-                    help: "`.filter(f)` keeps the items for which `f` returns true: `f` must return `bool`".to_string(),
+                    help,
                     subject: None,
                 })
             }
@@ -991,11 +1453,74 @@ impl<'a> Report<'a> {
         }
     }
 
-    /// The explanation's title, else the first line of rustc's message.
-    fn title(&self, e: &Entry<'_>) -> String {
-        match e.rule.as_ref().and_then(|r| r.title.clone()) {
-            Some(t) => t,
+    /// The name of the function a stage calls, read from the program text and the signature span.
+    ///
+    /// The text of the span is the argument itself (`f`), or the whole stage (`.map(f)`), or a
+    /// longer construct that holds the stage; the name is used only when it is a plain identifier.
+    fn stage_function(
+        &self,
+        primary: &MappedSpan,
+        text: &str,
+        kind: SegmentKind,
+    ) -> Option<String> {
+        let is_name = |t: &str| {
+            !t.is_empty()
+                && t.len() <= MAX_RULE_TEXT
+                && t.chars().all(|c| c.is_alphanumeric() || c == '_')
+                && !t.chars().next().is_some_and(|c| c.is_ascii_digit())
+        };
+        let text = text.trim();
+        if is_name(text) {
+            return Some(text.to_string());
+        }
+        let call = format!("{}(", stage_word(kind));
+        if let Some(at) = text.match_indices(&call).map(|(i, _)| i).find(|&i| {
+            !text[..i]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_')
+        }) {
+            let rest = &text[at + call.len()..];
+            if let Some(end) = rest.find(')') {
+                let inner = rest[..end].trim();
+                if is_name(inner) {
+                    return Some(inner.to_string());
+                }
+            }
+        }
+        primary
+            .segment
+            .as_ref()
+            .and_then(|s| s.name.clone())
+            .filter(|n| is_name(n))
+    }
+
+    /// The explanation's title, else the first line of rustc's message, made printable and not empty.
+    fn title_full(&self, e: &Entry<'_>) -> String {
+        let t = match e.rule.as_ref().and_then(|r| r.title.as_deref()) {
+            Some(t) => sanitize(t),
             None => sanitize(e.d.message.lines().next().unwrap_or("")),
+        };
+        if t.trim().is_empty() {
+            "(no message)".to_string()
+        } else {
+            t
+        }
+    }
+
+    /// The title as the human output shows it: at most [`MAX_TITLE_BYTES`] long.
+    fn title(&self, e: &Entry<'_>) -> String {
+        match e.rule.as_ref().and_then(|r| r.title.as_deref()) {
+            Some(t) => sanitize(&capped(t, MAX_TITLE_BYTES)),
+            None => {
+                let first = e.d.message.lines().next().unwrap_or("");
+                let t = sanitize(&capped(first, MAX_TITLE_BYTES));
+                if t.trim().is_empty() {
+                    "(no message)".to_string()
+                } else {
+                    t
+                }
+            }
         }
     }
 
@@ -1041,6 +1566,11 @@ impl<'a> Report<'a> {
             s.push_str(a);
         }
         s
+    }
+
+    /// The command line of a hint as it is printed: control characters are escaped.
+    fn command_text(&self, opts: &RenderOptions, args: &[String]) -> String {
+        oneline(&self.command(opts, args))
     }
 
     /// Decides which entries are expanded, listed, hidden, filtered or unknown.
@@ -1132,7 +1662,24 @@ impl<'a> Report<'a> {
         let digits = e.anchor.and_then(|(a, _)| a.marigold).map_or(14, |m| {
             m.start.line.to_string().len() + m.start.column.to_string().len() + 2
         });
-        let name = self.name_within(room.saturating_sub(digits).clamp(10, MAX_NAME_COLS));
+        let suffix = e.anchor.map_or(0, |(span, role)| {
+            let tilde = match span.precision {
+                Precision::Segment => 1,
+                Precision::Expression => 2,
+                _ => 0,
+            };
+            tilde
+                + if role != Role::Primary {
+                    " (related)".len()
+                } else {
+                    0
+                }
+        });
+        let reserve = if compact { suffix } else { 0 };
+        let name = self.name_within(
+            room.saturating_sub(digits + reserve)
+                .clamp(10, MAX_NAME_COLS),
+        );
         match e
             .anchor
             .and_then(|(span, role)| Some((span, role, span.marigold?)))
@@ -1273,7 +1820,11 @@ impl<'a> Report<'a> {
             let title_shown = if !with_title {
                 String::new()
             } else {
-                truncate_cols(&title, room)
+                if e.title_clash {
+                    truncate_title(&title, room)
+                } else {
+                    truncate_words(&title, room)
+                }
             };
             if with_title && (room < 4 && cols(&title) > room) {
                 with_title = false;
@@ -1309,12 +1860,15 @@ impl<'a> Report<'a> {
         let sel = self.selection(opts);
         let mut lines: Vec<Line> = Vec::new();
         let mut first = true;
+        let mut approx = false;
         for &i in &sel.expanded {
             if !first {
                 lines.push(Line::plain(""));
             }
             first = false;
-            lines.extend(self.block(&self.entries[i], opts, width));
+            let (block, drew_approx) = self.block(&self.entries[i], opts, width);
+            approx |= drew_approx;
+            lines.extend(block);
         }
         if !sel.collapsed.is_empty() {
             if !first {
@@ -1322,32 +1876,36 @@ impl<'a> Report<'a> {
             }
             first = false;
             for &i in &sel.collapsed {
+                approx |= self.entries[i].anchor.is_some_and(|(a, _)| {
+                    matches!(a.precision, Precision::Segment | Precision::Expression)
+                });
                 lines.extend(self.summary_lines(&self.entries[i], width));
             }
             if sel.omitted > 0 {
                 let n = sel.omitted;
                 let total = n + sel.collapsed.len() + sel.expanded.len();
                 let rest = if n == 1 { "diagnostic" } else { "diagnostics" };
-                let args = vec![
-                    flags::DETAIL.to_string(),
-                    Detail::Summary.name().to_string(),
-                    flags::LIMIT.to_string(),
-                    total.to_string(),
-                ];
-                lines.push(fit(
-                    Line::plain(format!(
+                if opts.only.is_empty() {
+                    let args = hint_args(&[], Some(Detail::Summary), Some(total), opts.show_noise);
+                    lines.push(Line::plain(format!(
                         "... and {n} more {rest}: {}",
-                        self.command(opts, &args)
-                    )),
-                    width,
-                ));
+                        self.command_text(opts, &args)
+                    )));
+                } else {
+                    lines.push(fit(
+                        Line::plain(format!(
+                            "... and {n} more selected {rest} (select fewer ids to see them)"
+                        )),
+                        width,
+                    ));
+                }
             }
         }
-        for id in &sel.unknown {
-            if !first {
+        for (n, id) in sel.unknown.iter().enumerate() {
+            if n == 0 && !first {
                 lines.push(Line::plain(""));
-                first = false;
             }
+            first = false;
             let valid = if self.entries.is_empty() {
                 "there are none".to_string()
             } else {
@@ -1365,13 +1923,19 @@ impl<'a> Report<'a> {
             if !lines.is_empty() {
                 lines.push(Line::plain(""));
             }
-            lines.extend(self.footer(opts, &sel, width));
+            lines.extend(self.footer(opts, &sel, width, approx));
         }
         paint(lines, opts.color)
     }
 
     /// The counts line and the commands that show more.
-    fn footer(&self, opts: &RenderOptions, sel: &Selection, width: usize) -> Vec<Line> {
+    fn footer(
+        &self,
+        opts: &RenderOptions,
+        sel: &Selection,
+        width: usize,
+        approx: bool,
+    ) -> Vec<Line> {
         let mut shown = (0usize, 0usize, 0usize);
         for &i in sel.expanded.iter().chain(&sel.collapsed) {
             let e = &self.entries[i];
@@ -1423,38 +1987,30 @@ impl<'a> Report<'a> {
             text.push_str(&format!("; hidden: {}", hidden.join(", ")));
         }
         let mut out = vec![fit(Line::plain(text), width)];
-        if opts.detail == Detail::Summary
-            && sel.collapsed.iter().any(|&i| {
-                self.entries[i].anchor.is_some_and(|(a, _)| {
-                    matches!(a.precision, Precision::Segment | Precision::Expression)
-                })
-            })
-        {
+        if approx {
             out.push(fit(
                 Line::plain("~ marks an approximate position: the whole construct (~~: the whole expression)"),
                 width,
             ));
         }
         if noise + echo > 0 {
-            out.push(fit(
-                Line::plain(format!(
-                    "more: {}   (show hidden generated-code diagnostics)",
-                    self.command(opts, &[flags::SHOW_NOISE.to_string()])
-                )),
-                width,
-            ));
+            let args = hint_args(&opts.only, kept_detail(opts), kept_limit(opts), true);
+            out.push(Line::plain(format!(
+                "more: {}   (show hidden generated-code diagnostics)",
+                self.command_text(opts, &args)
+            )));
         }
         if opts.detail == Detail::Summary {
             if let Some(&first) = sel.collapsed.first() {
-                let args = vec![
-                    flags::ONLY.to_string(),
-                    self.entries[first].id.clone(),
-                    flags::DETAIL.to_string(),
-                    Detail::Snippet.name().to_string(),
-                ];
+                let args = hint_args(
+                    std::slice::from_ref(&self.entries[first].id),
+                    Some(Detail::Snippet),
+                    None,
+                    false,
+                );
                 out.push(Line::plain(format!(
                     "more: {}   (expand one diagnostic)",
-                    self.command(opts, &args)
+                    self.command_text(opts, &args)
                 )));
             }
         }
@@ -1462,22 +2018,22 @@ impl<'a> Report<'a> {
             && opts.only.is_empty()
             && opts.detail != Detail::Summary
         {
-            out.push(fit(
-                Line::plain(format!(
-                    "more: {}   (expand more diagnostics)",
-                    self.command(
-                        opts,
-                        &[flags::LIMIT.to_string(), (opts.limit + 3).to_string()]
-                    )
-                )),
-                width,
-            ));
+            let args = hint_args(
+                &[],
+                kept_detail(opts),
+                Some(opts.limit + 3),
+                opts.show_noise,
+            );
+            out.push(Line::plain(format!(
+                "more: {}   (expand more diagnostics)",
+                self.command_text(opts, &args)
+            )));
         }
         out
     }
 
     /// The expanded form of a diagnostic at the given detail.
-    fn block(&self, e: &Entry<'_>, opts: &RenderOptions, width: usize) -> Vec<Line> {
+    fn block(&self, e: &Entry<'_>, opts: &RenderOptions, width: usize) -> (Vec<Line>, bool) {
         let detail = opts.detail;
         let mut out: Vec<Line> = Vec::new();
         let head_lines = self.header_lines(e, width);
@@ -1486,6 +2042,7 @@ impl<'a> Report<'a> {
         } else {
             None
         };
+        let mut approx = snippet.as_ref().is_some_and(|s| s.2);
         let w = snippet.as_ref().map_or(1, |s| s.0);
         let pad = self.gutter(w);
         out.extend(head_lines);
@@ -1496,7 +2053,7 @@ impl<'a> Report<'a> {
         let a = pad.len();
         arrow = arrow.styled(a, a + 3, Style::Gutter);
         out.push(arrow);
-        if let Some((_, rows)) = snippet {
+        if let Some((_, rows, _)) = snippet {
             if !rows.is_empty() {
                 let mut blank = Line::default();
                 blank.push(&format!("{pad} "), None);
@@ -1524,7 +2081,7 @@ impl<'a> Report<'a> {
                 ),
             ));
         }
-        if e.echoes > 0 {
+        if e.echoes > 0 && !opts.show_noise {
             notes.push((
                 Style::Note,
                 "note",
@@ -1555,19 +2112,16 @@ impl<'a> Report<'a> {
             out.extend(self.note_lines(&pad, style, label, &text, width));
         }
         if detail >= Detail::Context {
-            out.extend(self.children_lines(e, &pad, width));
+            let (children, children_approx) = self.children_lines(e, &pad, width);
+            approx |= children_approx;
+            out.extend(children);
             out.extend(self.generated_lines(e, &pad, width));
         }
         if detail >= Detail::Raw {
             out.extend(self.raw_lines(e, &pad, width));
         }
         if let Some(next) = detail.deeper() {
-            let args = vec![
-                flags::ONLY.to_string(),
-                e.id.clone(),
-                flags::DETAIL.to_string(),
-                next.name().to_string(),
-            ];
+            let args = hint_args(std::slice::from_ref(&e.id), Some(next), None, false);
             out.extend(self.note_lines(
                 &pad,
                 Style::Dim,
@@ -1576,7 +2130,7 @@ impl<'a> Report<'a> {
                 usize::MAX / 4,
             ));
         }
-        out
+        (out, approx)
     }
 
     /// A `= label: text` note, wrapped under its text.
@@ -1640,14 +2194,15 @@ impl<'a> Report<'a> {
                 "to the whole expression: rustc pointed into code produced from several parts of it{via}"
             ),
             Precision::Unmapped { reason } => {
-                format!("not mapped: the span is in {}", reason_words(reason))
+                format!("nowhere in your program: the span is in {}", reason_words(reason))
             }
         }
     }
 
     /// Notes, help and edits of the child diagnostics.
-    fn children_lines(&self, e: &Entry<'_>, pad: &str, width: usize) -> Vec<Line> {
+    fn children_lines(&self, e: &Entry<'_>, pad: &str, width: usize) -> (Vec<Line>, bool) {
         let mut out = Vec::new();
+        let mut approx = false;
         let mut shown = 0;
         let flat = flatten_children(e.d);
         let mut hidden = 0;
@@ -1665,12 +2220,47 @@ impl<'a> Report<'a> {
                 Level::Help => ("help", Style::Help),
                 _ => ("note", Style::Note),
             };
-            let mut text = c.message.clone();
+            let (mut text, cut) = truncate_bytes(&c.message, MAX_MESSAGE_BYTES);
+            if cut {
+                text.push_str(" [truncated]");
+            }
+            let others: Vec<String> = c
+                .primary
+                .iter()
+                .chain(&c.secondary)
+                .filter(|s| s.marigold.is_none())
+                .filter_map(|s| s.label.as_deref())
+                .filter(|l| !l.is_empty())
+                .fold(Vec::new(), |mut acc, l| {
+                    let l = capped(l, MAX_LABEL_BYTES / 4);
+                    if !acc.contains(&l) {
+                        acc.push(l);
+                    }
+                    acc
+                });
+            if c.level == Level::Help && others.len() > 1 {
+                let shown_labels = others
+                    .iter()
+                    .take(MAX_CHILD_LABELS)
+                    .cloned()
+                    .collect::<Vec<_>>();
+                text.push_str(": ");
+                text.push_str(&shown_labels.join("; "));
+                if others.len() > MAX_CHILD_LABELS {
+                    text.push_str(&format!(" (and {} more)", others.len() - MAX_CHILD_LABELS));
+                }
+            }
             let has_edit = edit_is_applicable(&c.suggestion_spans());
             if let Some((span, _)) = anchor_of(c).filter(|_| !has_edit) {
                 if let Some(m) = span.marigold {
+                    let tilde = match span.precision {
+                        Precision::Segment => "~",
+                        Precision::Expression => "~~",
+                        _ => "",
+                    };
+                    approx |= !tilde.is_empty();
                     text.push_str(&format!(
-                        " (at {}:{}:{})",
+                        " (at {}:{}:{}{tilde})",
                         self.name_for_display(),
                         m.start.line,
                         m.start.column
@@ -1678,8 +2268,7 @@ impl<'a> Report<'a> {
                 }
             }
             let indent = "  ".repeat(depth);
-            let (t, cut) = truncate_bytes(&text, MAX_MESSAGE_BYTES);
-            let t = if cut { format!("{t} [truncated]") } else { t };
+            let t = text;
             let lbl = format!("{indent}{label}");
             out.extend(self.note_lines(pad, style, &lbl, &t, width));
             out.extend(self.suggestion_lines(c, pad, width));
@@ -1693,7 +2282,7 @@ impl<'a> Report<'a> {
                 width,
             ));
         }
-        out
+        (out, approx)
     }
 
     /// The edit of a help child: exact Marigold ranges when proven, else a refusal.
@@ -1712,6 +2301,7 @@ impl<'a> Report<'a> {
             );
         }
         let parts = spans.len();
+        let mut literal = true;
         let mut text = if parts > 1 {
             format!("one edit with {parts} parts, apply all or none:")
         } else {
@@ -1721,28 +2311,30 @@ impl<'a> Report<'a> {
             let (Some(m), Some(g)) = (s.marigold, s.suggestion.as_ref()) else {
                 continue;
             };
-            let old = self
+            let old_text = self
                 .ctx
                 .source
                 .get(m.range.start..m.range.end)
                 .unwrap_or("");
-            let repl = truncate_cols(&sanitize(&g.replacement), 40);
             let at = format!("{}:{}", m.start.line, m.start.column);
-            let step = if old.is_empty() {
-                format!("insert `{repl}` at {at}")
+            let (new, new_literal) = describe_text(&g.replacement);
+            let (old, old_literal) = describe_text(old_text);
+            literal &= new_literal && old_literal;
+            let step = if old_text.is_empty() {
+                format!("insert {new} at {at}")
             } else if g.replacement.is_empty() {
-                format!("delete `{}` at {at}", truncate_cols(&sanitize(old), 40))
+                format!("delete {old} at {at}")
             } else {
-                format!(
-                    "replace `{}` at {at} with `{repl}`",
-                    truncate_cols(&sanitize(old), 40)
-                )
+                format!("replace {old} at {at} with {new}")
             };
             if parts > 1 {
                 text.push_str(&format!(" ({}) {step};", n + 1));
             } else {
                 text.push_str(&format!(" {step}"));
             }
+        }
+        if !literal {
+            text.push_str(" (the full text is in the JSON output)");
         }
         self.note_lines(pad, Style::Help, "edit", &text, width)
     }
@@ -1804,7 +2396,7 @@ impl<'a> Report<'a> {
             .to_string()
             .len()
             .max(pad.len());
-        let rows = snippet_rows(
+        let (rows, _) = snippet_rows(
             rust,
             &self.gen_index,
             self.prefix_newlines,
@@ -1892,7 +2484,7 @@ impl<'a> Report<'a> {
     }
 
     /// The snippet rows and the gutter width for a diagnostic.
-    fn snippet_for(&self, e: &Entry<'_>, width: usize) -> (usize, Vec<Line>) {
+    fn snippet_for(&self, e: &Entry<'_>, width: usize) -> (usize, Vec<Line>, bool) {
         let anns: Vec<Ann> = self
             .annotations(e)
             .into_iter()
@@ -1908,12 +2500,12 @@ impl<'a> Report<'a> {
                         .label
                         .as_ref()
                         .filter(|l| !l.is_empty())
-                        .map(|l| oneline(l)),
+                        .map(|l| oneline(&capped(l, MAX_LABEL_BYTES))),
                 })
             })
             .collect();
         if anns.is_empty() {
-            return (1, Vec::new());
+            return (1, Vec::new(), false);
         }
         #[cfg(test)]
         bump(&SNIPPETS, 1);
@@ -1927,7 +2519,7 @@ impl<'a> Report<'a> {
             .max()
             .unwrap_or(1);
         let w = max_line.to_string().len();
-        let rows = snippet_rows(
+        let (rows, approx) = snippet_rows(
             self.ctx.source,
             &self.index,
             0,
@@ -1936,7 +2528,7 @@ impl<'a> Report<'a> {
             w,
             level_style(&e.d.level),
         );
-        (w, rows)
+        (w, rows, approx)
     }
 
     /// The constructs a segment is part of, innermost first, with a sentence that names them.
@@ -2091,47 +2683,61 @@ fn reason_words(r: UnmappedReason) -> &'static str {
     }
 }
 
-/// Greedy word wrap; words wider than the line are split.
+/// The bytes and columns of the first unit of `s`: a `\\u{hex}` escape as written by
+/// [`sanitize`], which is never split, or one character.
+fn unit_of(s: &str) -> (usize, usize) {
+    if let Some(body) = s.strip_prefix("\\u{") {
+        if let Some(end) = body.bytes().take(9).position(|b| b == b'}') {
+            if end > 0 && body.as_bytes()[..end].iter().all(u8::is_ascii_hexdigit) {
+                return (end + 4, end + 4);
+            }
+        }
+    }
+    let c = s.chars().next().unwrap_or(' ');
+    (c.len_utf8(), char_cols(c))
+}
+
+/// Greedy word wrap; words wider than the line are split. The work is linear in the text.
 fn wrap(text: &str, width: usize) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for para in text.split('\n') {
         let mut cur = String::new();
         let mut cur_cols = 0;
         for word in para.split(' ') {
-            let mut word = word.to_string();
-            while cols(&word) > width {
-                if !cur.is_empty() {
+            #[cfg(test)]
+            bump(&WRAPPED, word.chars().count() + 1);
+            let word_cols = cols(word);
+            if word_cols <= width {
+                if cur.is_empty() {
+                    cur.push_str(word);
+                    cur_cols = word_cols;
+                } else if cur_cols + 1 + word_cols <= width {
+                    cur.push(' ');
+                    cur.push_str(word);
+                    cur_cols += 1 + word_cols;
+                } else {
                     lines.push(std::mem::take(&mut cur));
-                    cur_cols = 0;
+                    cur.push_str(word);
+                    cur_cols = word_cols;
                 }
-                let mut head = String::new();
-                let mut used = 0;
-                for c in word.chars() {
-                    if used + char_cols(c) > width {
-                        break;
-                    }
-                    head.push(c);
-                    used += char_cols(c);
-                }
-                if head.is_empty() {
-                    break;
-                }
-                word = word[head.len()..].to_string();
-                lines.push(head);
+                continue;
             }
-            let wc = cols(&word);
-            if cur.is_empty() {
-                cur = word;
-                cur_cols = wc;
-            } else if cur_cols + 1 + wc <= width {
-                cur.push(' ');
-                cur.push_str(&word);
-                cur_cols += 1 + wc;
-            } else {
+            if !cur.is_empty() {
                 lines.push(std::mem::take(&mut cur));
-                cur = word;
-                cur_cols = wc;
             }
+            let mut used = 0;
+            let mut rest = word;
+            while !rest.is_empty() {
+                let (n, w) = unit_of(rest);
+                if used + w > width && !cur.is_empty() {
+                    lines.push(std::mem::take(&mut cur));
+                    used = 0;
+                }
+                cur.push_str(&rest[..n]);
+                used += w;
+                rest = &rest[n..];
+            }
+            cur_cols = used;
         }
         lines.push(cur);
     }
@@ -2285,6 +2891,7 @@ fn total_cols(text: &str, range: ByteRange) -> usize {
 struct PortionAnn {
     c0: usize,
     c1: usize,
+    start: usize,
     primary: bool,
     approx: bool,
     label: Option<String>,
@@ -2295,9 +2902,15 @@ struct Window {
     start: usize,
     end: usize,
     cut_left: bool,
+    cut_right: bool,
 }
 
 impl Window {
+    /// Whether an annotation lies entirely outside the shown part of a cut line.
+    fn hides(&self, p: &PortionAnn) -> bool {
+        (self.cut_left && p.c1 <= self.start) || (self.cut_right && p.c0 >= self.end)
+    }
+
     /// Column in the shown row of a column of the full line.
     fn offset(&self, column: usize) -> usize {
         column.saturating_sub(self.start) + if self.cut_left { 3 } else { 0 }
@@ -2313,6 +2926,15 @@ impl Window {
     }
 }
 
+/// The largest character boundary of `text` that is at most `at`.
+fn snap(text: &str, at: usize) -> usize {
+    let mut at = at.min(text.len());
+    while !text.is_char_boundary(at) {
+        at -= 1;
+    }
+    at
+}
+
 /// Splits every annotation into the pieces that lie on each line, trimmed of blanks.
 ///
 /// The result maps a 1-based line number to `(annotation index, start byte, end byte)`. An
@@ -2324,8 +2946,8 @@ fn portions_per_line(
 ) -> BTreeMap<usize, Vec<(usize, usize, usize)>> {
     let mut per_line: BTreeMap<usize, Vec<(usize, usize, usize)>> = BTreeMap::new();
     for (ai, a) in anns.iter().enumerate() {
-        let s = a.start.min(text.len());
-        let e = a.end.max(a.start).min(text.len());
+        let s = snap(text, a.start);
+        let e = snap(text, a.end.max(a.start));
         let first = index.line_col(s, ColumnUnit::Chars).line;
         let last = if e > s {
             index.line_col(e - 1, ColumnUnit::Chars).line
@@ -2341,9 +2963,9 @@ fn portions_per_line(
             let lr = index
                 .line_range(l)
                 .unwrap_or(ByteRange { start: 0, end: 0 });
-            let mut ps = if l == first { s } else { lr.start };
-            let mut pe = if l == last { e } else { lr.end };
-            let seg = &text[ps.min(text.len())..pe.min(text.len()).max(ps.min(text.len()))];
+            let mut ps = if l == first { s } else { snap(text, lr.start) };
+            let mut pe = if l == last { e } else { snap(text, lr.end) };
+            let seg = &text[ps..pe.max(ps)];
             if l != first {
                 let lead = seg.len() - seg.trim_start().len();
                 ps += lead;
@@ -2356,6 +2978,35 @@ fn portions_per_line(
         }
     }
     per_line
+}
+
+/// The columns to keep in view on a long line: the primary marks first, then every other
+/// annotation that still fits next to them, nearest first.
+fn focus(pas: &[PortionAnn], avail: usize) -> (usize, usize) {
+    let room = avail.saturating_sub(6);
+    let seeds: Vec<usize> = if pas.iter().any(|p| p.primary) {
+        (0..pas.len()).filter(|&i| pas[i].primary).collect()
+    } else {
+        (0..pas.len())
+            .min_by_key(|&i| (pas[i].c0, i))
+            .into_iter()
+            .collect()
+    };
+    let Some(&first) = seeds.first() else {
+        return (0, 0);
+    };
+    let mut lo = pas[first].c0;
+    let mut hi = pas[first].c1;
+    let mut order: Vec<usize> = (0..pas.len()).filter(|i| *i != first).collect();
+    order.sort_by_key(|&i| (!pas[i].primary, pas[i].c0.abs_diff(pas[first].c0), i));
+    for i in order {
+        let (l, h) = (lo.min(pas[i].c0), hi.max(pas[i].c1));
+        if h - l <= room {
+            lo = l;
+            hi = h;
+        }
+    }
+    (lo, hi.min(lo + room.max(1)).max(lo + 1))
 }
 
 /// The window of a long line that keeps the annotated columns `lo..hi` in view.
@@ -2413,6 +3064,7 @@ struct LineRows<'t> {
     width: usize,
     gw: usize,
     primary_style: Style,
+    approx: std::cell::Cell<bool>,
 }
 
 impl LineRows<'_> {
@@ -2432,8 +3084,10 @@ impl LineRows<'_> {
         let lr = index
             .line_range(l)
             .unwrap_or(ByteRange { start: 0, end: 0 });
-        let pas = self.portions(index, l, lr, parts);
-        let (window, source_row) = self.source_row(lr, l, avail, &pas);
+        let all = self.portions(index, l, lr, parts);
+        let (window, source_row) = self.source_row(lr, l, avail, &all);
+        let (pas, hidden): (Vec<PortionAnn>, Vec<PortionAnn>) =
+            all.into_iter().partition(|p| !window.hides(p));
         let mut rows = vec![source_row];
         let labelled: Vec<usize> = (0..pas.len()).filter(|&i| pas[i].label.is_some()).collect();
         let owner = labelled
@@ -2453,6 +3107,40 @@ impl LineRows<'_> {
         pending.sort_by_key(|&i| (window.shift(&pas[i]).0, i));
         if !pending.is_empty() {
             rows.extend(self.label_rows(&window, &pas, &pending, owner, avail));
+        }
+        rows.extend(self.hidden_rows(index, &hidden));
+        rows
+    }
+
+    /// One `= also: at column N: label` row for each annotation that is out of view on a cut line.
+    fn hidden_rows(&self, index: &LineIndex<'_>, hidden: &[PortionAnn]) -> Vec<Line> {
+        let mut rows = Vec::new();
+        for p in hidden.iter().take(MAX_HIDDEN_ROWS) {
+            let column = index.line_col(p.start, ColumnUnit::Chars).column;
+            let mut text = format!("at column {column}");
+            if let Some(label) = p.label.as_deref() {
+                text.push_str(": ");
+                text.push_str(label);
+            }
+            let room = self.width.saturating_sub(self.gw + 9).max(10);
+            let mut row = Line::default();
+            row.push(&format!("{} ", self.gutter()), None);
+            row.push("=", Some(Style::Gutter));
+            row.push(" ", None);
+            row.push("also:", Some(Style::Note));
+            row.push(" ", None);
+            row.push(&truncate_cols(&text, room), None);
+            rows.push(fit(row, self.width));
+        }
+        if hidden.len() > MAX_HIDDEN_ROWS {
+            let more = hidden.len() - MAX_HIDDEN_ROWS;
+            rows.push(fit(
+                Line::plain(format!(
+                    "{} = also: and {more} more out of view",
+                    self.gutter()
+                )),
+                self.width,
+            ));
         }
         rows
     }
@@ -2482,6 +3170,7 @@ impl LineRows<'_> {
                 PortionAnn {
                     c0,
                     c1,
+                    start: ps,
                     primary: a.primary,
                     approx: a.approx,
                     label: if last_line == l {
@@ -2503,8 +3192,7 @@ impl LineRows<'_> {
         pas: &[PortionAnn],
     ) -> (Window, Line) {
         let total = total_cols(self.text, lr);
-        let lo = pas.iter().map(|p| p.c0).min().unwrap_or(0);
-        let hi = pas.iter().map(|p| p.c1).max().unwrap_or(0);
+        let (lo, hi) = focus(pas, avail);
         let (w0, w1) = choose_window(total, avail, lo, hi);
         let (cells, first, last) = window_cells(self.text, lr, w0, w1);
         let start = if w0 == 0 { 0 } else { first };
@@ -2512,6 +3200,7 @@ impl LineRows<'_> {
             start,
             end: last,
             cut_left: start > 0,
+            cut_right: last < total,
         };
         let mut shown = String::new();
         if window.cut_left {
@@ -2551,6 +3240,9 @@ impl LineRows<'_> {
             for slot in buf.iter_mut().take(b).skip(a) {
                 *slot = Some((ch, st));
             }
+        }
+        if buf.iter().any(|c| matches!(c, Some(('~', _)))) {
+            self.approx.set(true);
         }
         let mut body = Line::default();
         for slot in &buf {
@@ -2648,7 +3340,7 @@ fn snippet_rows(
     width: usize,
     gw: usize,
     primary_style: Style,
-) -> Vec<Line> {
+) -> (Vec<Line>, bool) {
     let per_line = portions_per_line(text, index, anns);
     let renderer = LineRows {
         text,
@@ -2657,6 +3349,7 @@ fn snippet_rows(
         width,
         gw,
         primary_style,
+        approx: std::cell::Cell::new(false),
     };
     let avail = width.saturating_sub(gw + 3).max(10);
     let mut rows: Vec<Line> = Vec::new();
@@ -2678,7 +3371,7 @@ fn snippet_rows(
         prev = Some(*l);
         rows.extend(renderer.rows_for_line(index, *l, parts, avail));
     }
-    rows
+    (rows, renderer.approx.get())
 }
 
 /// Removes trailing blanks, keeping the colour runs inside the remaining text.
@@ -2822,6 +3515,10 @@ struct DiagJson {
 struct SnippetLine {
     line: usize,
     text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text_start_column: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text_end_column: Option<usize>,
     annotations: Vec<AnnJson>,
 }
 
@@ -2957,12 +3654,7 @@ impl<'a> Report<'a> {
         let mut out = Vec::new();
         let mut next = from.deeper();
         while let Some(d) = next {
-            let args = vec![
-                flags::ONLY.to_string(),
-                e.id.clone(),
-                flags::DETAIL.to_string(),
-                d.name().to_string(),
-            ];
+            let args = hint_args(std::slice::from_ref(&e.id), Some(d), None, false);
             out.push(Hint {
                 why: "expand",
                 detail: Some(d.number()),
@@ -3005,7 +3697,7 @@ impl<'a> Report<'a> {
         let counts = self.counts();
         let mut next = Vec::new();
         if !sel.hidden_noise.is_empty() || !sel.hidden_echo.is_empty() {
-            let args = vec![flags::SHOW_NOISE.to_string()];
+            let args = hint_args(&opts.only, kept_detail(opts), kept_limit(opts), true);
             next.push(Hint {
                 why: "show_hidden",
                 detail: None,
@@ -3019,12 +3711,29 @@ impl<'a> Report<'a> {
             && sel.expanded.len() < sel.visible.len()
             && opts.detail != Detail::Summary
         {
-            let args = vec![flags::LIMIT.to_string(), (opts.limit + 3).to_string()];
+            let args = hint_args(
+                &[],
+                kept_detail(opts),
+                Some(opts.limit + 3),
+                opts.show_noise,
+            );
             next.push(Hint {
                 why: "expand_more",
                 detail: None,
                 detail_name: None,
                 adds: vec!["more_diagnostics"],
+                command: self.command(opts, &args),
+                args,
+            });
+        }
+        if opts.only.is_empty() && sel.omitted > 0 {
+            let total = sel.omitted + sel.collapsed.len() + sel.expanded.len();
+            let args = hint_args(&[], Some(Detail::Summary), Some(total), opts.show_noise);
+            next.push(Hint {
+                why: "list_omitted",
+                detail: Some(Detail::Summary.number()),
+                detail_name: Some(Detail::Summary.name()),
+                adds: vec!["omitted_diagnostics"],
                 command: self.command(opts, &args),
                 args,
             });
@@ -3069,7 +3778,7 @@ impl<'a> Report<'a> {
             id: e.id.clone(),
             level: e.d.level.as_str().to_string(),
             code: e.d.code.clone(),
-            title: self.title(e),
+            title: self.title_full(e),
             rustc_message: e.d.message.clone(),
             unmapped: if location.is_none() {
                 Some(
@@ -3252,21 +3961,46 @@ impl<'a> Report<'a> {
         by_line
             .into_iter()
             .map(|(line, annotations)| {
-                let text = self
+                let full = self
                     .index
                     .line_range(line)
                     .and_then(|r| self.ctx.source.get(r.start..r.end))
                     .unwrap_or("")
-                    .trim_end_matches('\r')
-                    .to_string();
+                    .trim_end_matches('\r');
+                let (text, window) = json_line_text(full, &annotations);
                 SnippetLine {
                     line,
                     text,
+                    text_start_column: window.map(|w| w.0),
+                    text_end_column: window.map(|w| w.1),
                     annotations,
                 }
             })
             .collect()
     }
+}
+
+/// The text of a snippet line for the JSON document: the whole line, or for a very long line
+/// the columns around its annotations, with the 1-based first column and one past the last.
+fn json_line_text(full: &str, anns: &[AnnJson]) -> (String, Option<(usize, usize)>) {
+    if full.len() <= MAX_JSON_LINE_COLS {
+        return (full.to_string(), None);
+    }
+    let total = full.chars().count();
+    if total <= MAX_JSON_LINE_COLS {
+        return (full.to_string(), None);
+    }
+    let first = anns
+        .iter()
+        .map(|a| a.start_column.saturating_sub(1))
+        .min()
+        .unwrap_or(0);
+    let from = first
+        .saturating_sub(JSON_LINE_LEAD)
+        .min(total.saturating_sub(MAX_JSON_LINE_COLS));
+    let to = (from + MAX_JSON_LINE_COLS).min(total);
+    let text: String = full.chars().skip(from).take(to - from).collect();
+    (text, Some((from + 1, to + 1)))
 }
 
 /// Columns taken by `error[CODE]: `.
@@ -3398,9 +4132,9 @@ mod tests {
                 "{width}: {} cells materialised",
                 read(&CELLS)
             );
-            assert!(h
-                .lines()
-                .all(|l| cols(l) <= width || l.trim_start().starts_with("= more:")));
+            assert!(h.lines().all(|l| cols(l) <= width
+                || l.trim_start().starts_with("= more:")
+                || l.starts_with("more: ")));
         }
     }
 

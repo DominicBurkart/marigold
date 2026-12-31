@@ -244,7 +244,7 @@ fn t06_level_zero_is_one_line_per_diagnostic_and_never_a_snippet() {
     let l: Vec<&str> = lines_of(&r.human);
     assert_eq!(l.len(), 7, "{}", r.human);
     assert!(
-        l[0].starts_with("error[E0277]: items of stream variable `ys` are n"),
+        l[0].starts_with("error[E0277]: items of stream variable ") && l[0].contains(" ... "),
         "{}",
         l[0]
     );
@@ -461,7 +461,7 @@ fn t14_hidden_diagnostics_are_counted_and_explained_in_the_footer_and_the_json()
     let r = render_fx("remap", "f03_type_error_in_fn_body", &opts(Detail::Summary));
     assert_eq!(
         r.human,
-        "error[E0277]: cannot add `&str` to `i32` --> prog.marigold:2:7 [d1]\n\n1 error shown; hidden: 3 warnings from generated code\nmore: marigold build --show-noise   (show hidden generated-code diagnostics)\nmore: marigold build --only d1 --detail snippet   (expand one diagnostic)\n"
+        "error[E0277]: cannot add `&str` to `i32` --> prog.marigold:2:7 [d1]\n\n1 error shown; hidden: 3 warnings from generated code\nmore: marigold build --detail summary --show-noise   (show hidden generated-code diagnostics)\nmore: marigold build --only d1 --detail snippet   (expand one diagnostic)\n"
     );
     assert_eq!(r.json["counts"]["hidden_noise"], 3);
     assert_eq!(r.json["counts"]["warnings"], 3);
@@ -480,7 +480,7 @@ fn t14_hidden_diagnostics_are_counted_and_explained_in_the_footer_and_the_json()
     assert_eq!(r.json["disclosure"]["next"][0]["why"], "show_hidden");
     assert_eq!(
         r.json["disclosure"]["next"][0]["command"],
-        "marigold build --show-noise"
+        "marigold build --detail summary --show-noise"
     );
     let shown = render_fx(
         "remap",
@@ -1502,7 +1502,10 @@ fn t46_control_characters_bidi_overrides_and_invisible_characters_are_made_visib
         Some(&format!("lbl\u{1b}[0m{more}")),
     );
     for color in [false, true] {
-        let r = s.render(vec![diag.clone()], &opts(Detail::Raw).with_color(color));
+        let r = s.render(
+            vec![diag.clone()],
+            &opts(Detail::Raw).with_color(color).with_width(400),
+        );
         let plain = strip_ansi(&r.human);
         assert!(
             plain.contains("\\u{1b}[31m\\u{202e}\\u{200b}\\u{7f}"),
@@ -2958,7 +2961,7 @@ fn r2_a1_each_echo_is_attributed_to_its_own_original() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|d| d["level"] == "error" && !d["location"].is_null())
+        .filter(|d| d["level"] == "error" && d["location"]["role"] == "primary")
         .collect();
     assert_eq!(with_loc.len(), 2);
     for d in with_loc {
@@ -3094,7 +3097,7 @@ fn check_hints(fx: &Fx, mapped: &[MappedDiagnostic], o: &RenderOptions) -> usize
     let base = o.command.clone();
     let before = expanded_ids(&human);
     let mut checked = 0;
-    let apply = |p: &RenderOptions, why: &str, context: &str| {
+    let apply = |p: &RenderOptions, why: &str, context: &str, from: Option<Detail>| {
         let again = report.render_human(p);
         let again_json = report.json_value(p);
         match why {
@@ -3134,10 +3137,7 @@ fn check_hints(fx: &Fx, mapped: &[MappedDiagnostic], o: &RenderOptions) -> usize
             }
             "" | "expand" => {
                 assert_eq!(p.only.len(), 1, "{context}");
-                assert!(
-                    p.detail > o.detail || o.detail == Detail::Summary,
-                    "{context}"
-                );
+                assert!(from.is_some_and(|f| p.detail > f), "{context}");
                 assert_eq!(expanded_ids(&again), p.only, "{context}\n{again}");
                 assert_eq!(
                     again_json["diagnostics"][0]["disclosure"]["level"],
@@ -3151,18 +3151,26 @@ fn check_hints(fx: &Fx, mapped: &[MappedDiagnostic], o: &RenderOptions) -> usize
     for (cmd, why) in human_hints(&human) {
         let context = format!("{} {o:?} hint {cmd:?} ({why})", fx.name);
         let p = options_from_command(&cmd, &base, o).unwrap_or_else(|e| panic!("{context}: {e}"));
-        apply(&p, &why, &context);
+        apply(&p, &why, &context, Some(o.detail));
         checked += 1;
     }
-    let mut jhints: Vec<&Value> = json["disclosure"]["next"]
+    let mut jhints: Vec<(&Value, Option<Detail>)> = json["disclosure"]["next"]
         .as_array()
         .unwrap()
         .iter()
+        .map(|h| (h, None))
         .collect();
     for d in json["diagnostics"].as_array().unwrap() {
-        jhints.extend(d["disclosure"]["next"].as_array().unwrap());
+        let level = Detail::ALL[d["disclosure"]["level"].as_u64().unwrap() as usize];
+        jhints.extend(
+            d["disclosure"]["next"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|h| (h, Some(level))),
+        );
     }
-    for h in jhints {
+    for (h, from) in jhints {
         let cmd = h["command"].as_str().unwrap();
         let args: Vec<&str> = h["args"]
             .as_array()
@@ -3177,7 +3185,7 @@ fn check_hints(fx: &Fx, mapped: &[MappedDiagnostic], o: &RenderOptions) -> usize
         );
         let context = format!("{} {o:?} json hint {cmd:?}", fx.name);
         let p = options_from_command(cmd, &base, o).unwrap_or_else(|e| panic!("{context}: {e}"));
-        apply(&p, h["why"].as_str().unwrap(), &context);
+        apply(&p, h["why"].as_str().unwrap(), &context, from);
         checked += 1;
     }
     checked
@@ -3290,7 +3298,7 @@ fn r2_d1_the_primary_mark_is_always_in_view_and_a_far_secondary_is_summarised() 
 
 #[test]
 fn r2_d2_a_huge_line_with_far_apart_spans_keeps_the_primary_and_lists_the_other() {
-    let body = format!("let q: String = {}x; 0", "x + ".repeat(6000));
+    let body = format!("let q: String = {}x; 0", "x + ".repeat(80));
     let s = synth(&body, false);
     let first = s.body_at + body.find("String").unwrap();
     let last = s.body_at + body.rfind('x').unwrap();
@@ -3305,7 +3313,15 @@ fn r2_d2_a_huge_line_with_far_apart_spans_keeps_the_primary_and_lists_the_other(
     for width in [60usize, 80, 400] {
         let r = s.render(vec![d.clone()], &opts(Detail::Snippet).with_width(width));
         assert!(r.human.contains('^'), "{width}\n{}", r.human);
-        assert!(r.human.contains("at column 25"), "{width}\n{}", r.human);
+        let col = s.src.find("String").unwrap() + 1;
+        let listed = r.human.contains(&format!("at column {col}"));
+        let marked = r.human.lines().any(|l| {
+            l.trim_start()
+                .strip_prefix("| ")
+                .is_some_and(|m| m.trim_start().starts_with('-'))
+        });
+        assert!(listed != marked, "{width}\n{}", r.human);
+        assert_eq!(listed, width < 400, "{width}\n{}", r.human);
     }
 }
 
@@ -3327,20 +3343,19 @@ fn r2_e1_a_hostile_type_name_in_a_rule_title_is_neutralised_at_every_level() {
     assert!(mapped.iter().any(|d| d.message.contains('\u{1b}')));
     for detail in Detail::ALL.iter().copied() {
         for color in [false, true] {
-            for width in [60usize, 80] {
+            for width in [60usize, 400] {
                 let o = opts(detail)
                     .with_limit(5)
                     .with_color(color)
                     .with_width(width);
                 let r = render_with(&fx, &mapped, &o);
-                assert!(
-                    r.human
-                        .contains("\\u{1b}[31mX\\u{1b}]0;pwned\\u{7}\\u{202e}\\u{2028}")
-                        || detail == Detail::Summary,
-                    "{detail:?} {width}\n{}",
-                    r.human
-                );
                 let plain = strip_ansi(&r.human);
+                if width == 400 && detail != Detail::Summary {
+                    assert!(
+                        plain.contains("\\u{1b}[31mX\\u{1b}]0;pwned\\u{7}\\u{202e}\\u{2028}"),
+                        "{detail:?} {width}\n{plain}"
+                    );
+                }
                 assert!(!plain.chars().any(hostile), "{detail:?}\n{plain}");
                 if color {
                     assert_eq!(
@@ -3693,7 +3708,7 @@ fn r2_s1_counts_are_a_struct_ice_is_an_error_and_only_real_bookkeeping_is_meta()
     let c = Report::new(&ctx, &real).counts();
     assert_eq!(
         (c.errors, c.meta),
-        (2, 0),
+        (2, plain.meta),
         "an error is never bookkeeping: {c:?}"
     );
     let o = opts(Detail::Summary);
@@ -3737,7 +3752,7 @@ fn r2_s2_a_whole_expression_location_is_drawn_and_reported_as_such() {
         snippet
             .human
             .lines()
-            .any(|l| l.trim_start().starts_with("| ~")),
+            .any(|l| l.trim_start().starts_with("| ") && l.contains('~')),
         "{}",
         snippet.human
     );

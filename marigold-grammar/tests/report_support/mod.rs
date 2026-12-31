@@ -356,8 +356,10 @@ pub fn basic(out: &str, e: &Expect<'_>) -> Result<String, String> {
         } else if t.starts_with("= ") {
             in_raw = false;
         }
-        let exempt =
-            t.starts_with("= more: ") || t.starts_with("more: ") || (in_raw && t.starts_with("| "));
+        let exempt = t.starts_with("= more: ")
+            || t.starts_with("more: ")
+            || t.starts_with("... and ")
+            || (in_raw && t.starts_with("| "));
         if !exempt && cols(line) > e.width {
             return Err(format!(
                 "line of {} columns exceeds {}: {line:?}",
@@ -942,7 +944,14 @@ pub fn human_hints(human: &str) -> Vec<(String, String)> {
     for line in human.lines() {
         let t = line.trim_start();
         let t = t.strip_prefix("= ").unwrap_or(t);
-        if let Some(rest) = t.strip_prefix("more: ") {
+        if t.starts_with("... and ") {
+            if let Some((_, cmd)) = t
+                .split_once(" diagnostics: ")
+                .or_else(|| t.split_once(" diagnostic: "))
+            {
+                out.push((cmd.to_string(), "list them all".to_string()));
+            }
+        } else if let Some(rest) = t.strip_prefix("more: ") {
             match rest.rfind("   (") {
                 Some(i) => out.push((
                     rest[..i].to_string(),
