@@ -216,9 +216,13 @@ pub fn marigold_parse_instrumented(
 /// `write_file` regions, a function's signature and body, struct fields, enum variants), with
 /// the same source ranges, [`source_map::Segment::ident`]s and kinds. A part's generated range is
 /// the same bytes as in the plain code; only the code around it differs: the instrumentation
-/// wraps the input and every stream function in adapter calls, so consecutive parts of a chain
-/// are separated by `, <node>), <next node>).` instead of `.`. A `return` generates no code of its
-/// own, so it has no part (the adapters that name its node are in the statement).
+/// wraps the input and every stream function in adapter calls that name the nodes, so
+/// consecutive parts of a chain are separated by those adapter calls instead of `.`. Do not rely
+/// on adjacency: the adapters around `write_file`'s two regions differ, and in a named stream
+/// that collects its whole input (`digits = range(0, 5)` then `digits.permutations(2).return`)
+/// the input part `digits.get()` is outside the adapters of its own node. Join a part to a node
+/// by node id, or by the part's ordinal in the chain and its source range. A `return` generates
+/// no code of its own, so it has no part (the adapters that name its node are in the statement).
 ///
 /// The adapters carry the node ids of [`marigold_node_ids`], which is how a span or metric that
 /// has a `marigold.node_id` finds its generated code.

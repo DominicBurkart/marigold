@@ -406,8 +406,11 @@ mod tests {
         subspan_steps()
     }
 
+    /// Pairing the parts with the pest skeleton is linear in the chain. The counter does not see
+    /// the shifting of already recorded pieces when an `Emit` is spliced into its wrapper, which
+    /// is quadratic in the chain length (as is the copying of the nested adapter text).
     #[test]
-    fn mapped_work_is_linear_in_the_chain() {
+    fn pairing_work_is_linear_in_the_chain() {
         let (small, big) = (mapped_steps(100), mapped_steps(400));
         assert!(small >= 100, "the counter sees every part: {small}");
         assert!(big >= 400, "{big}");
