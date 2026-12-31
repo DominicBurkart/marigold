@@ -4479,4 +4479,277 @@ mod tests {
         );
         assert_eq!(wrap("a \\u{zz} b", 20), vec!["a \\u{zz} b"]);
     }
+
+    fn pa(c0: usize, c1: usize, primary: bool) -> PortionAnn {
+        PortionAnn {
+            c0,
+            c1,
+            start: c0,
+            primary,
+            approx: false,
+            label: None,
+        }
+    }
+
+    fn ann(start: usize, end: usize, primary: bool, label: Option<&str>) -> Ann {
+        Ann {
+            start,
+            end,
+            primary,
+            approx: false,
+            label: label.map(str::to_string),
+        }
+    }
+
+    fn rows_of(text: &str, anns: &[Ann], width: usize) -> Vec<String> {
+        let index = LineIndex::new(text);
+        let (rows, _) = snippet_rows(text, &index, 0, anns, width, 1, Style::Error);
+        rows.into_iter().map(|l| l.text).collect()
+    }
+
+    #[test]
+    fn the_focus_of_a_long_line_seeds_on_the_primary_and_adds_the_nearest_that_fit() {
+        assert_eq!(focus(&[pa(100, 101, false), pa(3, 4, false)], 36), (3, 4));
+        assert_eq!(
+            focus(
+                &[pa(100, 101, true), pa(125, 126, true), pa(90, 91, false)],
+                36
+            ),
+            (100, 126)
+        );
+        assert_eq!(
+            focus(
+                &[pa(100, 101, true), pa(92, 93, false), pa(114, 115, false)],
+                21
+            ),
+            (92, 101)
+        );
+        assert_eq!(
+            focus(&[pa(100, 101, true), pa(110, 111, false)], 21),
+            (100, 111)
+        );
+        assert_eq!(
+            focus(&[pa(100, 101, true), pa(115, 116, false)], 21),
+            (100, 101)
+        );
+        assert_eq!(focus(&[], 36), (0, 0));
+    }
+
+    #[test]
+    fn a_window_keeps_the_marked_columns_and_centres_them_in_the_room() {
+        assert_eq!(choose_window(100, 200, 10, 20), (0, 100));
+        assert_eq!(choose_window(100, 40, 50, 60), (38, 72));
+        assert_eq!(choose_window(100, 40, 50, 90), (50, 84));
+        assert_eq!(choose_window(100, 40, 50, 84), (50, 84));
+        assert_eq!(choose_window(100, 40, 50, 83), (50, 84));
+    }
+
+    #[test]
+    fn an_annotation_is_hidden_exactly_when_it_ends_before_or_starts_after_the_shown_columns() {
+        let both = Window {
+            start: 10,
+            end: 50,
+            cut_left: true,
+            cut_right: true,
+        };
+        assert!(both.hides(&pa(8, 10, false)));
+        assert!(!both.hides(&pa(8, 11, false)));
+        assert!(both.hides(&pa(50, 51, false)));
+        assert!(!both.hides(&pa(49, 51, false)));
+        let none = Window {
+            start: 10,
+            end: 50,
+            cut_left: false,
+            cut_right: false,
+        };
+        assert!(!none.hides(&pa(8, 10, false)));
+        assert!(!none.hides(&pa(50, 51, false)));
+    }
+
+    #[test]
+    fn a_zero_width_annotation_is_one_column_wide_and_multi_line_pieces_are_trimmed() {
+        let text = "abc def\nxyz";
+        let index = LineIndex::new(text);
+        let anns = [ann(4, 4, true, None)];
+        let rows = LineRows {
+            text,
+            line_base: 0,
+            anns: &anns,
+            width: 80,
+            gw: 1,
+            primary_style: Style::Error,
+            approx: std::cell::Cell::new(false),
+        };
+        let lr = index.line_range(1).unwrap();
+        let p = rows.portions(&index, 1, lr, &[(0, 4, 4)]);
+        assert_eq!((p[0].c0, p[0].c1), (4, 5));
+        let text = "ab   \n   cd";
+        let index = LineIndex::new(text);
+        let pieces = portions_per_line(text, &index, &[ann(0, 11, true, None)]);
+        assert_eq!(pieces[&1], vec![(0, 0, 2)]);
+        assert_eq!(pieces[&2], vec![(0, 9, 11)]);
+    }
+
+    #[test]
+    fn marks_are_drawn_secondary_first_so_the_primary_stays_visible() {
+        let text = "let a = foo(bar);";
+        let rows = rows_of(
+            text,
+            &[
+                ann(9, 17, false, Some("outer")),
+                ann(13, 16, true, Some("inner")),
+            ],
+            60,
+        );
+        assert_eq!(
+            rows,
+            vec![
+                "1 | let a = foo(bar);",
+                "  |          ----^^^- outer",
+                "  |              |",
+                "  |              inner",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_label_stays_inline_exactly_when_it_fits_the_width() {
+        let text = "abcdefghijklmnopqrstuvwxyzabcdefghijklmn";
+        let a = [ann(0, 3, true, Some("0123456789012345678901"))];
+        assert_eq!(
+            rows_of(text, &a, 30),
+            vec![
+                "1 | abcdefghijklmnopqrst...",
+                "  | ^^^ 0123456789012345678901",
+            ]
+        );
+        assert_eq!(
+            rows_of(text, &a, 29),
+            vec![
+                "1 | abcdefghijklmnopqrs...",
+                "  | ^^^",
+                "  | 0123456789012345678901",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_stacked_label_starts_at_most_twenty_columns_before_the_right_edge() {
+        let text = "0123456789".repeat(10);
+        let rows = rows_of(
+            &text,
+            &[
+                ann(10, 12, false, Some("first")),
+                ann(45, 47, true, Some("this is a rather long label for it")),
+            ],
+            60,
+        );
+        assert_eq!(
+            rows,
+            vec![
+                "1 | ...45678901234567890123456789012345678901234567890123...",
+                "  |          --                                 ^^",
+                "  |          |                                  |",
+                "  |          |                          this is a rather",
+                "  |          |                          long label for it",
+                "  |          first",
+            ]
+        );
+    }
+
+    #[test]
+    fn every_class_of_invisible_character_is_escaped_and_the_joiners_are_not() {
+        for code in [
+            0x00u32, 0x1B, 0x7F, 0x80, 0x85, 0x9F, 0xAD, 0x600, 0x605, 0x61C, 0x6DD, 0x70F, 0x890,
+            0x891, 0x8E2, 0x180E, 0x200B, 0x200E, 0x200F, 0x2028, 0x2029, 0x202A, 0x202E, 0x2060,
+            0x2064, 0x2065, 0x2066, 0x2069, 0x206A, 0x206F, 0xE000, 0xF8FF, 0xFEFF, 0xFFF9, 0xFFFA,
+            0xFFFB, 0x110BD, 0x110CD, 0x13430, 0x1343F, 0x1BCA0, 0x1BCA3, 0x1D173, 0x1D17A,
+            0xE0001, 0xE0020, 0xE007F, 0xF0000, 0xFFFFD, 0x100000, 0x10FFFD,
+        ] {
+            let c = char::from_u32(code).unwrap();
+            assert!(needs_escape(c), "U+{code:X}");
+        }
+        for code in [
+            0x20u32, 0x41, 0xA0, 0xE9, 0x200C, 0x200D, 0x2010, 0x2027, 0x202F, 0x205F, 0x3000,
+            0xFE0F, 0xFFFC, 0xE0100, 0xE01EF, 0x1F600,
+        ] {
+            let c = char::from_u32(code).unwrap();
+            assert!(!needs_escape(c), "U+{code:X}");
+        }
+    }
+
+    #[test]
+    fn combining_marks_of_every_script_take_no_column() {
+        for code in [
+            0x300u32, 0x483, 0x489, 0x591, 0x5BD, 0x610, 0x64B, 0x65F, 0x670, 0x900, 0x93C, 0xE31,
+            0xE47, 0x1AB0, 0x1DC0, 0x20D0, 0x3099, 0xFE20, 0x1D167, 0xE0100,
+        ] {
+            let c = char::from_u32(code).unwrap();
+            assert_eq!(char_cols(c), 0, "U+{code:X}");
+        }
+        for code in [0x5BE, 0x5D0, 0x627, 0x905, 0xE01, 0x3042, 0x1F600] {
+            let c = char::from_u32(code).unwrap();
+            assert!(char_cols(c) >= 1, "U+{code:X}");
+        }
+    }
+
+    #[test]
+    fn a_stage_function_is_read_from_a_call_that_is_not_part_of_a_longer_name() {
+        let src = "fn f(x: i32) -> i32 { x + 1 }\nrange(0, 2).map(f).return";
+        let program = marigold_generate(src).unwrap();
+        let at = program.rust.find("x + 1").unwrap();
+        let mapped = mapped_many(src, &program, 1, at, 1);
+        let ctx = ReportContext::new(src, "p.marigold", &program, "");
+        let report = Report::new(&ctx, &mapped);
+        let span = mapped[0].primary.as_ref().unwrap();
+        let name = |text: &str, kind| report.stage_function(span, text, kind);
+        assert_eq!(
+            name("xmap(h).map(g)", SegmentKind::StreamMap).as_deref(),
+            Some("g")
+        );
+        assert_eq!(
+            name("range(0, 3).filter_map(g).map(f)", SegmentKind::StreamMap).as_deref(),
+            Some("f")
+        );
+        assert_eq!(
+            name(".filter_map( g )", SegmentKind::StreamFilterMap).as_deref(),
+            Some("g")
+        );
+        assert_eq!(name("  f ", SegmentKind::StreamMap).as_deref(), Some("f"));
+        assert_eq!(name(".map(f, g)", SegmentKind::StreamMap), None);
+    }
+
+    #[test]
+    fn an_escape_is_one_unit_of_up_to_eight_hex_digits_and_is_never_split() {
+        assert_eq!(unit_of("\\u{e0041}x"), (9, 9));
+        assert_eq!(unit_of("\\u{10ffff}x"), (10, 10));
+        assert_eq!(unit_of("\\u{12345678}x"), (12, 12));
+        assert_eq!(unit_of("\\u{123456789}x"), (1, 1));
+        assert_eq!(unit_of("\\u{}x"), (1, 1));
+        assert_eq!(unit_of("\\u{1g}x"), (1, 1));
+        assert_eq!(unit_of("日x"), (3, 2));
+        assert_eq!(
+            wrap("aaaa\\u{e0041}", 10),
+            vec!["aaaa".to_string(), "\\u{e0041}".to_string()]
+        );
+        assert_eq!(
+            wrap("ab\\u{10ffff}cd", 9),
+            vec![
+                "ab".to_string(),
+                "\\u{10ffff}".to_string(),
+                "cd".to_string()
+            ]
+        );
+        assert_eq!(wrap("\\u{12345678}", 5), vec!["\\u{12345678}".to_string()]);
+        for width in 1..=14 {
+            let text = "x\\u{e0041}y\\u{1b}z\\u{10ffff}w".repeat(3);
+            let lines = wrap(&text, width);
+            assert_eq!(lines.concat(), text, "{width}");
+            for line in &lines {
+                let opens = line.matches("\\u{").count();
+                let closes = line.matches('}').count();
+                assert_eq!(opens, closes, "{width}: {line:?} in {lines:?}");
+            }
+        }
+    }
 }
