@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-{SCRIPT_HASH}'; style-src 'sha256-{STYLE_HASH}'; img-src 'none'; connect-src 'none'; font-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>Marigold source map</title>
+<style>{STYLE}</style>
+</head>
+<body>
+<noscript><p class="mv-banner">This viewer needs JavaScript. The Marigold program, the generated Rust and the source map are embedded in this file as JSON (script element marigold-document).</p></noscript>
+<a class="mv-skip" href="#mv-panes">Skip to the code panes</a>
+<header class="mv-header">
+<h1 id="mv-title">Marigold source and generated Rust</h1>
+<p id="mv-meta" class="mv-meta"></p>
+<div class="mv-toolbar" role="toolbar" aria-label="Viewer actions">
+<button type="button" id="mv-copy">Copy link</button>
+<button type="button" id="mv-clear">Clear selection</button>
+<button type="button" id="mv-wrap" aria-pressed="false">Wrap lines</button>
+<button type="button" id="mv-theme">Theme: auto</button>
+</div>
+<p id="mv-readout" class="mv-readout"></p>
+<p id="mv-status" class="mv-status" role="status" aria-live="polite" aria-atomic="true"></p>
+<div id="mv-banner" class="mv-banner" hidden></div>
+</header>
+<main class="mv-main">
+<nav class="mv-outline" aria-labelledby="mv-h-outline"><h2 id="mv-h-outline">Segments</h2><div id="mv-outline-tree"></div></nav>
+<div id="mv-panes" class="mv-panes">
+<section class="mv-pane"><h2 id="mv-h-src">Marigold source</h2><div id="mv-source" class="mv-scroll" role="region" aria-label="Marigold source code"></div></section>
+<section class="mv-pane"><h2 id="mv-h-rust">Generated Rust</h2><div id="mv-rust" class="mv-scroll" role="region" aria-label="Generated Rust code"></div></section>
+<section id="mv-asm" class="mv-pane" hidden><h2 id="mv-h-asm">Assembly</h2><div id="mv-asm-body" class="mv-scroll" role="region" aria-label="Assembly"></div></section>
+</div>
+</main>
+<script type="application/json" id="marigold-document"></script>
+<script>{SCRIPT}</script>
+</body>
+</html>

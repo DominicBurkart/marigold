@@ -26,6 +26,7 @@ serde_json = "1"
 
 [dev-dependencies]
 tempfile = "3"
+proc-macro2 = "1"
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 criterion = { version = "0.5", features = ["html_reports"] }

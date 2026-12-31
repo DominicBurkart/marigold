@@ -98,6 +98,7 @@ mod sub_spans;
 pub mod symbol_table;
 pub mod symbols;
 mod type_aggregation;
+pub mod viewer;
 
 pub mod pest_ast_builder;
 pub mod source_map;
