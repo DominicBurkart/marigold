@@ -607,19 +607,18 @@ fn check_block(lines: &[&str], arrow: usize, d: &Value, src_lines: &[&str]) -> R
                 } else {
                     vec![0]
                 };
+                let located = d["location"]
+                    .as_object()
+                    .filter(|l| l["range"]["start_line"] == n);
                 let primary_cols: Vec<std::collections::BTreeSet<usize>> = anns
                     .iter()
-                    .filter(|a| a["role"] == "primary")
-                    .filter(|a| {
-                        d["location"]
-                            .as_object()
-                            .filter(|l| l["role"] == "primary")
-                            .is_none_or(|l| {
-                                let r = &l["range"];
-                                r["start_line"] == n
-                                    && a["start_column"] == r["start_column"]
-                                    && a["end_column"] == r["end_column"]
-                            })
+                    .filter(|a| match (&located, d["location"].is_object()) {
+                        (Some(l), _) => {
+                            a["start_column"] == l["range"]["start_column"]
+                                && a["end_column"] == l["range"]["end_column"]
+                        }
+                        (None, true) => false,
+                        (None, false) => a["role"] == "primary",
                     })
                     .map(|a| {
                         let sc = a["start_column"].as_u64().unwrap() as usize;

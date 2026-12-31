@@ -1072,9 +1072,7 @@ fn stage_kind(k: SegmentKind) -> bool {
 /// and printable, else how many characters it has. The flag tells whether it is the text itself.
 fn describe_text(text: &str) -> (String, bool) {
     let n = text.chars().count();
-    let plain = !text
-        .chars()
-        .any(|c| c == '\t' || c == '\n' || needs_escape(c));
+    let plain = !text.chars().any(needs_escape);
     if plain && cols(text) <= MAX_EDIT_COLS {
         (format!("`{text}`"), true)
     } else if n == 1 {
@@ -4429,7 +4427,7 @@ mod tests {
         };
         let deepest = (0..segs.len()).max_by_key(|&i| depth(i)).unwrap();
         assert!(
-            depth(deepest) > MAX_STEPS + 2,
+            depth(deepest) > 10,
             "the program must be deeper than the cap"
         );
         let ctx = ReportContext::new(&src, "p.marigold", &program, "");
@@ -4440,13 +4438,11 @@ mod tests {
             expr_index: 0,
             name: None,
         };
-        assert_eq!(report.construct(&seg(deepest)).steps.len(), MAX_STEPS);
-        let shallow = (0..segs.len()).find(|&i| depth(i) == MAX_STEPS).unwrap();
-        assert_eq!(report.construct(&seg(shallow)).steps.len(), MAX_STEPS);
-        let shorter = (0..segs.len())
-            .find(|&i| depth(i) == MAX_STEPS - 1)
-            .unwrap();
-        assert_eq!(report.construct(&seg(shorter)).steps.len(), MAX_STEPS - 1);
+        assert_eq!(report.construct(&seg(deepest)).steps.len(), 8);
+        let shallow = (0..segs.len()).find(|&i| depth(i) == 8).unwrap();
+        assert_eq!(report.construct(&seg(shallow)).steps.len(), 8);
+        let shorter = (0..segs.len()).find(|&i| depth(i) == 7).unwrap();
+        assert_eq!(report.construct(&seg(shorter)).steps.len(), 7);
     }
 
     #[test]

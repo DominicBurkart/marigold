@@ -1789,8 +1789,15 @@ fn arb_options() -> impl Strategy<Value = RenderOptions> {
         })
 }
 
+fn proptest_cases() -> u32 {
+    std::env::var("PROPTEST_CASES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(96)
+}
+
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 96, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { cases: proptest_cases(), ..ProptestConfig::default() })]
 
     #[test]
     fn p01_any_diagnostics_over_any_function_text_render_valid_output(
@@ -4672,11 +4679,11 @@ fn r3_r24_a_title_with_one_long_word_is_cut_inside_the_word_not_at_the_first_spa
         None,
         "error",
         None,
-        &format!("ab {long}"),
+        &format!("abcdefghij {long}"),
     );
     let r = s.render(vec![d], &opts(Detail::Summary));
     let first = r.human.lines().next().unwrap();
-    assert!(first.starts_with("error: ab xxxxxxxxxx"), "{first}");
+    assert!(first.starts_with("error: abcdefghij xxxxxx"), "{first}");
     assert!(first.contains("..."), "{first}");
 }
 
@@ -4842,6 +4849,18 @@ fn r3_r57_r59_bookkeeping_needs_the_right_level_and_a_bare_diagnostic() {
     located_abort.message = "aborting due to 2 previous errors".to_string();
     located_abort.code = None;
     located_abort.rendered = None;
+    let mut located_error = like.clone();
+    located_error.message = "aborting due to 2 previous errors".to_string();
+    located_error.code = None;
+    located_error.rendered = None;
+    let mut all = base.clone();
+    all.push(located_error);
+    let c = Report::new(&ctx, &all).counts();
+    assert_eq!(
+        (c.errors, c.meta),
+        (plain.errors + 1, plain.meta),
+        "a located error is never bookkeeping: {c:?}"
+    );
     for (name, extra, other) in [
         ("a located warning that says emitted", with_primary, 1usize),
         ("a located warning that says aborting", located_abort, 1),
@@ -4866,4 +4885,218 @@ fn r3_r57_r59_bookkeeping_needs_the_right_level_and_a_bare_diagnostic() {
             "{name}: {c:?}"
         );
     }
+}
+
+fn call_end(text: &str, start: usize) -> usize {
+    let mut depth = 0usize;
+    for (i, c) in text[start..].char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return start + i + 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    panic!("unbalanced");
+}
+
+#[test]
+fn r3_n50_one_cause_per_stream_variable_not_one_for_the_rule() {
+    let src = "fn name(x: i32) -> String { x.to_string() }\nys = range(0, 3).map(name)\nzs = range(0, 3).map(name)\nys.return\nys.return\nzs.return\nzs.return";
+    let program = marigold_generate(src).unwrap();
+    let needle = "MultiConsumerStream::new(";
+    let starts: Vec<usize> = program.rust.match_indices(needle).map(|(i, _)| i).collect();
+    assert_eq!(starts.len(), 2, "{}", program.rust);
+    let mut diags = Vec::new();
+    for start in &starts {
+        let from = program.rust[..*start].rfind("::marigold").unwrap_or(*start);
+        let end = call_end(&program.rust, *start + needle.len() - 1);
+        diags.push(
+            serde_json::from_value::<RustcDiagnostic>(json!({
+                "message": "the trait bound `String: std::marker::Copy` is not satisfied",
+                "code": {"code": "E0277"}, "level": "error",
+                "spans": [{"file_name": "gen.rs", "byte_start": from, "byte_end": end, "is_primary": true,
+                           "label": "the trait `std::marker::Copy` is not implemented for `String`"}],
+                "children": [], "rendered": null
+            }))
+            .unwrap(),
+        );
+    }
+    let is_gen = |f: &str| f == "gen.rs";
+    let remapper = Remapper::new(&program, src, &is_gen);
+    let mapped: Vec<MappedDiagnostic> = diags.iter().map(|d| remapper.remap(d)).collect();
+    let ctx = ReportContext::new(src, NAME, &program, "");
+    let report = Report::new(&ctx, &mapped);
+    let j = report.json_value(&opts(Detail::Context).with_limit(5));
+    let titles: Vec<&str> = j["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            "items of stream variable `ys` are not Copy: `String`",
+            "items of stream variable `zs` are not Copy: `String`"
+        ],
+        "{}",
+        report.render_human(&opts(Detail::Context))
+    );
+    assert!(
+        j["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|d| d["same_cause_as"].is_null()),
+        "different variables are different causes"
+    );
+}
+
+#[test]
+fn r3_r19_a_tilde_that_is_only_in_a_child_note_still_gets_the_legend() {
+    let s = synth("let b: u8 = \"y\"; b", false);
+    let at = s.body_at + 12;
+    let stage = s.program.rust.find(".map(").unwrap();
+    let d: RustcDiagnostic = serde_json::from_value(json!({
+        "message": "mismatched types", "code": {"code": "E0308"}, "level": "error",
+        "spans": [{"file_name": "gen.rs", "byte_start": at, "byte_end": at + 3, "is_primary": true, "label": "here"}],
+        "children": [{"message": "see the stage", "level": "note", "code": null,
+            "spans": [{"file_name": "gen.rs", "byte_start": stage, "byte_end": stage + 5, "is_primary": true, "label": null}],
+            "children": []}],
+        "rendered": null
+    }))
+    .unwrap();
+    let mapped = synth_map(&s, &[d]);
+    let snippet = render_with(&synth_fx(&s), &mapped, &opts(Detail::Snippet));
+    assert!(
+        !snippet.human.contains('~'),
+        "no approximate mark above the context level\n{}",
+        snippet.human
+    );
+    let context = render_with(
+        &synth_fx(&s),
+        &mapped,
+        &opts(Detail::Context).with_width(120),
+    );
+    assert!(
+        context.human.contains("~)"),
+        "the child note is approximate\n{}",
+        context.human
+    );
+    assert!(
+        context
+            .human
+            .lines()
+            .any(|l| l.starts_with("~ marks an approximate position")),
+        "{}",
+        context.human
+    );
+}
+
+fn set_replacement(mapped: &mut [MappedDiagnostic], text: &str) {
+    let mut n = 0;
+    for d in mapped.iter_mut() {
+        for c in &mut d.children {
+            for s in c.primary.iter_mut().chain(c.secondary.iter_mut()) {
+                if let Some(g) = s.suggestion.as_mut() {
+                    g.replacement = text.to_string();
+                    n += 1;
+                }
+            }
+        }
+    }
+    assert!(n > 0);
+}
+
+#[test]
+fn r3_r25_r28_an_edit_is_quoted_up_to_forty_columns_and_counted_beyond() {
+    let fx = load("remap", "f12_moved_value_clone_suggestion");
+    let flat = |mapped: &[MappedDiagnostic]| {
+        let r = render_with(&fx, mapped, &opts(Detail::Context).with_width(200));
+        r.human.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    for (text, expect) in [
+        ("x".repeat(40), format!("`{}`", "x".repeat(40))),
+        ("x".repeat(41), "41 characters".to_string()),
+        ("日".repeat(20), format!("`{}`", "日".repeat(20))),
+        ("日".repeat(21), "21 characters".to_string()),
+        ("\u{7}".to_string(), "1 character".to_string()),
+    ] {
+        let mut mapped = remap_all(&fx);
+        set_replacement(&mut mapped, &text);
+        let human = flat(&mapped);
+        assert!(human.contains(&expect), "{text:?}\n{human}");
+        assert!(!human.contains(" 1 characters"), "{human}");
+    }
+}
+
+#[test]
+fn r3_r31_a_quoted_type_is_kept_up_to_120_bytes() {
+    for (len, quoted) in [(120usize, true), (121, false)] {
+        let ty = "T".repeat(len);
+        let fx = fx_with_diags("report", "n06_copy_item_type", |raw| {
+            raw.replace(
+                "String: std::marker::Copy",
+                &format!("{ty}: std::marker::Copy"),
+            )
+        });
+        let mapped = remap_all(&fx);
+        let r = render_with(&fx, &mapped, &opts(Detail::Snippet).with_width(200));
+        let title = r.json["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["explanation"]["rule"] == "stream-variable-item-not-copy")
+            .map(|d| d["title"].as_str().unwrap().to_string())
+            .unwrap_or_else(|| panic!("{}", r.human));
+        assert_eq!(title.contains(&ty), quoted, "{len}: {title}");
+    }
+}
+
+#[test]
+fn r3_r37_n58_children_belong_to_the_context_level_and_unmapped_labels_are_capped_at_four() {
+    let s = synth("let b: u8 = \"y\"; b", false);
+    let at = s.body_at + 12;
+    let spans: Vec<Value> = (0..7)
+        .map(|i| json!({"file_name": "lib.rs", "byte_start": 0, "byte_end": 1, "is_primary": i == 0, "label": format!("type {i}")}))
+        .collect();
+    let d: RustcDiagnostic = serde_json::from_value(json!({
+        "message": "mismatched types", "code": {"code": "E0308"}, "level": "error",
+        "spans": [{"file_name": "gen.rs", "byte_start": at, "byte_end": at + 3, "is_primary": true, "label": "here"}],
+        "children": [{"message": "these types implement it", "level": "help", "code": null, "spans": spans, "children": []}],
+        "rendered": null
+    }))
+    .unwrap();
+    let mapped = synth_map(&s, &[d]);
+    let snippet = render_with(
+        &synth_fx(&s),
+        &mapped,
+        &opts(Detail::Snippet).with_width(200),
+    );
+    assert!(!snippet.human.contains("these types"), "{}", snippet.human);
+    assert!(
+        !snippet.human.contains("= generated Rust"),
+        "{}",
+        snippet.human
+    );
+    let context = render_with(
+        &synth_fx(&s),
+        &mapped,
+        &opts(Detail::Context).with_width(200),
+    );
+    let flat = context
+        .human
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        flat.contains("these types implement it: type 0; type 1; type 2; type 3 (and 3 more)"),
+        "{}",
+        context.human
+    );
 }
