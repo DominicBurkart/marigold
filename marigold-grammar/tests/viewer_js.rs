@@ -12,7 +12,9 @@ mod viewer_common;
 
 use std::path::Path;
 use std::process::Command;
-use viewer_common::{node_or_skip, run_with_hang_guard, scratch_dir, write_fixtures};
+use viewer_common::{
+    node_or_skip, node_required, run_with_hang_guard, rust_corpus_files, scratch_dir, write_fixtures,
+};
 
 #[test]
 fn the_viewer_script_passes_its_node_tests() {
@@ -41,9 +43,93 @@ fn the_viewer_script_passes_its_node_tests() {
                 .unwrap_or_else(|_| root.join("src/viewer").display().to_string()),
         )
         .env("MARIGOLD_PEST", root.join("src/marigold.pest"));
-    let (ok, output) = run_with_hang_guard(command, 120);
+    let (ok, output) = run_with_hang_guard(command, 60);
     if keep.is_none() {
         let _ = std::fs::remove_dir_all(&fixtures);
     }
     assert!(ok, "node tests failed:\n{output}");
+}
+
+fn env_of(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
+    move |name| {
+        pairs
+            .iter()
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| v.to_string())
+    }
+}
+
+#[test]
+fn a_missing_node_is_a_failure_when_requested_explicitly_or_in_ci() {
+    assert!(!node_required(env_of(&[])));
+    assert!(node_required(env_of(&[("MARIGOLD_REQUIRE_NODE", "1")])));
+    assert!(node_required(env_of(&[("MARIGOLD_REQUIRE_NODE", "yes")])));
+    assert!(node_required(env_of(&[("CI", "true")])));
+    assert!(node_required(env_of(&[("GITHUB_ACTIONS", "true")])));
+    assert!(node_required(env_of(&[
+        ("CI", "true"),
+        ("MARIGOLD_REQUIRE_NODE", "1")
+    ])));
+}
+
+#[test]
+fn falsy_values_do_not_count_as_set() {
+    for falsy in ["", "0", "false", "FALSE", "no", "off", " 0 "] {
+        let value: &'static str = Box::leak(falsy.to_string().into_boxed_str());
+        let pairs: &'static [(&'static str, &'static str)] =
+            Box::leak(vec![("MARIGOLD_REQUIRE_NODE", value)].into_boxed_slice());
+        assert!(!node_required(env_of(pairs)), "{falsy:?}");
+    }
+    assert!(!node_required(env_of(&[("CI", "false")])));
+    assert!(!node_required(env_of(&[("CI", "")])));
+    assert!(
+        !node_required(env_of(&[("CI", "true"), ("MARIGOLD_REQUIRE_NODE", "0")])),
+        "an explicit 0 turns the requirement off even in CI"
+    );
+}
+
+#[test]
+fn the_skip_notice_is_written_to_the_real_stderr_not_the_captured_one() {
+    let source = include_str!("common/viewer.rs");
+    let notice = source
+        .split("pub fn node_or_skip")
+        .nth(1)
+        .and_then(|rest| rest.split("pub fn run_with_hang_guard").next())
+        .unwrap();
+    assert!(notice.contains("std::io::stderr()"), "{notice}");
+    assert!(!notice.contains("eprintln!"), "libtest captures eprintln!");
+}
+
+#[test]
+fn the_rust_corpus_walk_stays_inside_its_root_and_is_bounded() {
+    let outer = scratch_dir("corpus");
+    let root = outer.join("crate");
+    std::fs::create_dir_all(root.join("src/deep")).unwrap();
+    std::fs::write(outer.join("outside.rs"), "fn outside() {}").unwrap();
+    std::fs::write(root.join("src/a.rs"), "fn a() {}").unwrap();
+    std::fs::write(root.join("src/deep/b.rs"), "fn b() {}").unwrap();
+    std::fs::write(root.join("src/notes.txt"), "not rust").unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&outer, root.join("src/up")).unwrap();
+        std::os::unix::fs::symlink(outer.join("outside.rs"), root.join("src/link.rs")).unwrap();
+    }
+    let files = rust_corpus_files(&root, 100, 1 << 20);
+    let names: Vec<_> = files
+        .iter()
+        .map(|p| p.strip_prefix(&root).unwrap().display().to_string())
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            std::path::Path::new("src").join("a.rs").display().to_string(),
+            std::path::Path::new("src/deep")
+                .join("b.rs")
+                .display()
+                .to_string()
+        ]
+    );
+    assert_eq!(rust_corpus_files(&root, 1, 1 << 20).len(), 1, "file cap");
+    assert_eq!(rust_corpus_files(&root, 100, 10).len(), 1, "byte cap");
+    let _ = std::fs::remove_dir_all(&outer);
 }

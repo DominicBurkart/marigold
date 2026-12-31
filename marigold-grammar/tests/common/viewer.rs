@@ -275,21 +275,38 @@ pub fn tool_available(program: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn requirement(var: &str) -> bool {
-    std::env::var(var)
-        .map(|v| !v.is_empty() && v != "0")
-        .unwrap_or(false)
+fn truthy(value: &str) -> bool {
+    !matches!(
+        value.trim().to_ascii_lowercase().as_str(),
+        "" | "0" | "false" | "no" | "off"
+    )
+}
+
+/// Whether a missing node is a failure. `MARIGOLD_REQUIRE_NODE` decides when it is set (a
+/// falsy value such as `0`, `false` or the empty string turns the requirement off, even in
+/// CI); otherwise `CI` or `GITHUB_ACTIONS` being truthy requires node.
+pub fn node_required(get: impl Fn(&str) -> Option<String>) -> bool {
+    if let Some(value) = get("MARIGOLD_REQUIRE_NODE") {
+        return truthy(&value);
+    }
+    ["CI", "GITHUB_ACTIONS"]
+        .iter()
+        .any(|name| get(name).is_some_and(|v| truthy(&v)))
 }
 
 pub fn node_or_skip() -> Option<String> {
+    use std::io::Write;
     let node = std::env::var("MARIGOLD_NODE").unwrap_or_else(|_| "node".to_string());
     if tool_available(&node) {
         return Some(node);
     }
-    if requirement("MARIGOLD_REQUIRE_NODE") {
-        panic!("MARIGOLD_REQUIRE_NODE is set but `{node}` cannot be run");
+    if node_required(|name| std::env::var(name).ok()) {
+        panic!("node is required (MARIGOLD_REQUIRE_NODE, CI or GITHUB_ACTIONS is set) but `{node}` cannot be run");
     }
-    eprintln!("\n*** SKIPPED: node is not installed, so the viewer script was NOT tested. Set MARIGOLD_REQUIRE_NODE=1 to make this a failure. ***\n");
+    let _ = writeln!(
+        std::io::stderr(),
+        "\n*** SKIPPED: node is not installed, so the viewer script was NOT tested. Set MARIGOLD_REQUIRE_NODE=1 to make this a failure. ***\n"
+    );
     None
 }
 
@@ -339,12 +356,12 @@ pub fn hostile_documents() -> Vec<(&'static str, EmitDocument)> {
     let markers = "@@CSP@@ @@TITLE@@ @@STYLE@@ @@DATA@@ @@SCRIPT@@";
     let mut named = document_for("struct S { a: u8 }\nrange(0, 3).return");
     named.segments[0].ident = None;
-    named.segments[0].name = Some("</script><img src=x onerror=alert(1)>".to_string());
+    named.segments[0].name = Some("</script><img src=x onerror=window.__pwned=1>".to_string());
     named.segments[1].ident = Some("<!--".to_string());
     vec![
         (
             "script_end",
-            text_document("</script><script>alert(1)</script>", "</SCRIPT >"),
+            text_document("</script><script>window.__pwned=1</script>", "</SCRIPT >"),
         ),
         (
             "comment_open",
@@ -379,6 +396,13 @@ pub fn hostile_documents() -> Vec<(&'static str, EmitDocument)> {
             "huge_line",
             text_document(&"x".repeat(1 << 20), &"</".repeat(1 << 18)),
         ),
+        (
+            "invisibles",
+            text_document(
+                "a\u{ad}b\u{34f}c\u{115f}\u{1160}d\u{17b4}\u{180b}e\u{2060}\u{2062}\u{2064}f\u{2800}g\u{3164}h\u{fe00}\u{fe0f}i\u{ffa0}j\u{fff9}\u{fffb}\u{fffc}k\u{1d173}l\u{e0001}\u{e0041}\u{e007f}m\u{e0100}n\u{85}o\u{200b}\u{200b}p\u{200d}q",
+                "x\u{206a}\u{206f}y\u{200c}z\r\r\r",
+            ),
+        ),
         ("hostile_names", named),
         ("empty", text_document("", "")),
     ]
@@ -392,6 +416,8 @@ pub fn write_e2e_pages(dir: &Path) {
     let page = |src: &str| render_html(&document_for(src));
     std::fs::write(dir.join("big.html"), page(&big_program(2000))).unwrap();
     std::fs::write(dir.join("nested.html"), page(&nested_program(120))).unwrap();
+    let pipeline = format!("range(0, 3){}.return", ".map(f)".repeat(60));
+    std::fs::write(dir.join("long_pipeline.html"), page(&pipeline)).unwrap();
     let base = page("range(0, 3).map(f).return");
     std::fs::write(
         dir.join("badversion.html"),
@@ -411,6 +437,11 @@ pub fn write_e2e_pages(dir: &Path) {
     let doc =
         document_for("x = range(0, 5)\nx.map(f).return\nrange(0, 2).write_file(\"o.csv\", csv)");
     let rust = doc.rust.clone();
+    let map = doc
+        .segments
+        .iter()
+        .find(|s| serde_json::to_value(s.kind).unwrap().as_str() == Some("stream_map"))
+        .expect("the program has a map");
     let asm: Vec<AsmLine> = doc
         .segments
         .iter()
@@ -426,6 +457,14 @@ pub fn write_e2e_pages(dir: &Path) {
         })
         .chain([
             AsmLine::new("  glue_without_source", None),
+            AsmLine::new(
+                "  touches_the_map_from_before",
+                Some(map.generated.start.saturating_sub(3)..map.generated.start),
+            ),
+            AsmLine::new(
+                "  touches_the_map_from_after",
+                Some(map.generated.end..map.generated.end + 3),
+            ),
             AsmLine::new(
                 "  glue_over_the_prelude",
                 Some(0..rust.find('\n').unwrap_or(1)),
@@ -464,28 +503,56 @@ fn significant_tokens(text: &str) -> Option<Vec<String>> {
     Some(out)
 }
 
+pub const CORPUS_MAX_FILES: usize = 400;
+pub const CORPUS_MAX_BYTES: u64 = 8 << 20;
+
+/// The `.rs` files below `root` (sorted), never following symbolic links and never leaving
+/// `root`, at most `max_files` files of `max_bytes` bytes in total.
+pub fn rust_corpus_files(root: &Path, max_files: usize, max_bytes: u64) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    let mut total = 0u64;
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut entries: Vec<_> = entries.flatten().collect();
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            let path = entry.path();
+            if kind.is_symlink() {
+                continue;
+            }
+            if kind.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                if files.len() >= max_files || total + size > max_bytes {
+                    continue;
+                }
+                total += size;
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
 pub fn write_rust_lexer_corpus(dir: &Path, generated: &[(String, String)]) {
     let mut texts: Vec<(String, String)> = generated
         .iter()
         .map(|(n, r)| (format!("generated:{n}"), r.clone()))
         .collect();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let mut stack = vec![root];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if path.is_dir() {
-                if !["target", ".git", "node_modules"].contains(&name.as_str()) {
-                    stack.push(path);
-                }
-            } else if name.ends_with(".rs") {
-                if let Ok(text) = std::fs::read_to_string(&path) {
-                    texts.push((path.display().to_string(), text));
-                }
+    let crate_root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for sub in ["src", "tests", "benches"] {
+        for path in rust_corpus_files(&crate_root.join(sub), CORPUS_MAX_FILES, CORPUS_MAX_BYTES) {
+            if let Ok(text) = std::fs::read_to_string(&path) {
+                let name = path.strip_prefix(crate_root).unwrap_or(&path);
+                texts.push((name.display().to_string(), text));
             }
         }
     }

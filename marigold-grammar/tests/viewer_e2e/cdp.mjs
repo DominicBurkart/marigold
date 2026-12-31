@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -27,7 +27,9 @@ export async function launch() {
   let bin = null;
   for (const c of findChrome()) { if (await runs(c)) { bin = c; break; } }
   if (!bin) { throw new Error('no Chrome or Chromium found (set MARIGOLD_CHROME)'); }
-  const profile = mkdtempSync(join(tmpdir(), 'marigold-viewer-chrome-'));
+  const given = process.env.MARIGOLD_CHROME_PROFILE;
+  const profile = given || mkdtempSync(join(tmpdir(), 'marigold-viewer-chrome-'));
+  if (given) { mkdirSync(given, { recursive: true }); }
   const args = ['--headless=new', '--disable-gpu', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-component-update', '--disable-background-networking', '--disable-sync', '--disable-extensions', '--mute-audio', 'about:blank'];
   if (typeof process.getuid === 'function' && process.getuid() === 0) { args.unshift('--no-sandbox'); }
   const child = spawn(bin, args, { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
