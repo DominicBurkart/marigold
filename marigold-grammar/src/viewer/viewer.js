@@ -1154,8 +1154,8 @@ function createApp(doc, env) {
     state.pinned = focus;
     state.selection = null;
     state.link = null;
-    render();
     if (announceIt) { announce(focus); }
+    render();
     var src = focusRanges(ix, focus, 'source');
     var gen = focusRanges(ix, focus, 'rust');
     if (focus.origin !== 'source') { scrollTo(panes.source, src.primary); }
@@ -1461,8 +1461,8 @@ function createApp(doc, env) {
     f.userRange = { pane: which, a: a, b: b };
     state.pinned = f;
     state.selection = null;
-    render();
     announce(f);
+    render();
     scrollTo(panes[which], [[a, b]]);
     scrollTo(panes[which === 'source' ? 'rust' : 'source'], focusRanges(ix, f, which === 'source' ? 'rust' : 'source').primary);
   }
