@@ -242,7 +242,10 @@ fn the_page_structure_is_what_the_script_expects() {
         page.contains("id=\"mv-banner\" class=\"mv-banner\" role=\"alert\" hidden"),
         "the invariant banner is an alert"
     );
-    assert!(page.contains("<body class=\"mv-wrap\">"), "lines wrap by default");
+    assert!(
+        page.contains("<body class=\"mv-wrap\">"),
+        "lines wrap by default"
+    );
     assert!(page.contains("id=\"mv-wrap\" aria-pressed=\"true\""));
     assert!(page.contains("name=\"viewport\"") && page.contains("name=\"color-scheme\""));
     assert!(page.contains("<noscript>"));

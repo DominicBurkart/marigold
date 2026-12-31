@@ -13,7 +13,8 @@ mod viewer_common;
 use std::path::Path;
 use std::process::Command;
 use viewer_common::{
-    node_or_skip, node_required, run_with_hang_guard, rust_corpus_files, scratch_dir, write_fixtures,
+    node_or_skip, node_required, run_with_hang_guard, rust_corpus_files, scratch_dir,
+    write_fixtures,
 };
 
 #[test]
@@ -122,7 +123,10 @@ fn the_rust_corpus_walk_stays_inside_its_root_and_is_bounded() {
     assert_eq!(
         names,
         vec![
-            std::path::Path::new("src").join("a.rs").display().to_string(),
+            std::path::Path::new("src")
+                .join("a.rs")
+                .display()
+                .to_string(),
             std::path::Path::new("src/deep")
                 .join("b.rs")
                 .display()

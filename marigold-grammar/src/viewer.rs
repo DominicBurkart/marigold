@@ -23,6 +23,15 @@
 //!   the source or a range of the generated code. The ranges are UTF-8 byte offsets, like
 //!   the document.
 //!
+//! # The assembly column
+//!
+//! [`render_html_with`] with [`ViewerOptions::with_asm`] adds a third pane of assembly lines,
+//! each with the range of generated Rust it came from ([`AsmLine`]). Nothing in `marigold
+//! emit` produces assembly: the planned `marigold asm --format html` is the caller that
+//! compiles the generated code, maps the output back to byte ranges of
+//! [`EmitDocument::rust`], and passes the lines here. A line is marked when its range
+//! overlaps the focused segment's generated range; ranges that only touch do not overlap.
+//!
 //! ```
 //! use marigold_grammar::{emit::EmitDocument, marigold_generate, viewer::render_html};
 //!
@@ -86,8 +95,7 @@ pub struct AsmRange {
 impl AsmRange {
     /// The range `start..end` of bytes.
     pub fn new(start: usize, end: usize) -> AsmRange {
-        let _ = (start, end);
-        AsmRange { start: 0, end: 0 }
+        AsmRange { start, end }
     }
 }
 
@@ -98,14 +106,12 @@ impl From<std::ops::Range<usize>> for AsmRange {
 }
 
 impl AsmLine {
-    /// A line of assembly that came from `generated` bytes of the Rust code, if known.
+    /// A line of assembly that came from `generated` bytes of the Rust code, if known. The
+    /// range is a plain `start..end`; [`AsmRange`] is what ends up in the document.
     pub fn new(text: impl Into<String>, generated: Option<std::ops::Range<usize>>) -> AsmLine {
         AsmLine {
             text: text.into(),
-            generated: generated.map(|r| AsmRange {
-                start: r.start,
-                end: r.end,
-            }),
+            generated: generated.map(AsmRange::from),
         }
     }
 }
@@ -194,15 +200,18 @@ fn render_with_assets(
     let json = serde_json::to_string(&payload).unwrap_or_else(|_| String::from("null"));
     let data = escape_json_for_script(&json);
     let title = escape_html(options.title.as_deref().unwrap_or(DEFAULT_TITLE));
-    let csp = policy_for(assets.script, assets.style);
+    let page = lf(assets.page);
+    let style = lf(assets.style);
+    let script = lf(assets.script);
+    let csp = policy_for(&script, &style);
     fill(
-        assets.page,
+        &page,
         &[
             (MARKER_CSP, &csp),
             (MARKER_TITLE, &title),
-            (MARKER_STYLE, assets.style),
+            (MARKER_STYLE, &style),
             (MARKER_DATA, &data),
-            (MARKER_SCRIPT, assets.script),
+            (MARKER_SCRIPT, &script),
         ],
     )
 }
@@ -219,7 +228,18 @@ pub fn content_security_policy() -> String {
     policy_for(SCRIPT, STYLE)
 }
 
+/// `text` with every `\r\n` turned into `\n`: a checkout that converts line endings must not
+/// change the page or the hashes in its policy.
+fn lf(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.contains('\r') {
+        std::borrow::Cow::Owned(text.replace("\r\n", "\n"))
+    } else {
+        std::borrow::Cow::Borrowed(text)
+    }
+}
+
 fn policy_for(script: &str, style: &str) -> String {
+    let (script, style) = (lf(script), lf(style));
     format!(
         "default-src 'none'; script-src 'sha256-{}'; style-src 'sha256-{}'; img-src 'none'; \
          connect-src 'none'; font-src 'none'; frame-src 'none'; object-src 'none'; \
@@ -496,7 +516,11 @@ mod tests {
 
     #[test]
     fn assets_checked_out_with_crlf_line_endings_give_the_same_page_and_hashes() {
-        let doc = EmitDocument::new("range(0, 1).return", "fn x() {}", &crate::source_map::SourceMap::new(Vec::new()));
+        let doc = EmitDocument::new(
+            "range(0, 1).return",
+            "fn x() {}",
+            &crate::source_map::SourceMap::new(Vec::new()),
+        );
         let options = ViewerOptions::new();
         let lf = render_with_assets(&doc, &options, &Assets::shipped());
         let page = crlf(PAGE);

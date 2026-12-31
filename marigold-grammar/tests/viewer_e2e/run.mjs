@@ -28,7 +28,7 @@ window.__t = {
       if (ri > 0) { off += 1; }
       row.querySelectorAll('[data-a]').forEach((el) => {
         const ctl = el.hasAttribute('data-ctl');
-        const len = ctl ? 1 : el.textContent.length;
+        const len = ctl ? Number(el.getAttribute('data-len')) : el.textContent.length;
         out.push({ s: off, e: off + len, cls: [...el.classList], ctl, text: el.textContent, row: ri });
         off += len;
       });
@@ -41,7 +41,7 @@ window.__t = {
   center(id, index) {
     const el = document.getElementById(id).querySelectorAll('[data-a]')[index];
     el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-    const r = el.getBoundingClientRect();
+    const r = el.getClientRects()[0] || el.getBoundingClientRect();
     return [r.left + r.width / 2, r.top + r.height / 2];
   },
   point(id, offset) {
@@ -52,7 +52,7 @@ window.__t = {
       if (ri > 0) { off += 1; }
       for (const el of rows[ri].querySelectorAll('[data-a]')) {
         const ctl = el.hasAttribute('data-ctl');
-        const len = ctl ? 1 : el.textContent.length;
+        const len = ctl ? Number(el.getAttribute('data-len')) : el.textContent.length;
         if (offset >= off && offset <= off + len) {
           return ctl ? [el, offset > off ? 1 : 0] : [el.firstChild, offset - off];
         }
@@ -627,7 +627,7 @@ async function main() {
   await t('reduced motion: no smooth scrolling is requested', async () => {
     for (const [reduced, want] of [[true, 'auto'], [false, 'smooth']]) {
       const page = await open('g21_all_stream_fns', { reduced });
-      await page.eval(`window.__behaviors = []; const orig = Element.prototype.scrollIntoView; Element.prototype.scrollIntoView = function (o) { window.__behaviors.push(o && o.behavior); return orig.call(this, o); };`);
+      await page.eval(`window.__behaviors = []; for (const name of ['scrollIntoView', 'scrollTo']) { const orig = Element.prototype[name]; Element.prototype[name] = function (o) { window.__behaviors.push(o && o.behavior); return orig.apply(this, arguments); }; }`);
       await page.eval(`location.hash = '#seg=2'`);
       await page.eval('__t.frame()');
       const seen = await page.eval('window.__behaviors');
@@ -822,7 +822,7 @@ async function main() {
     const name = synth('partial', textDoc('a'.repeat(20) + '\n', 'b'.repeat(20) + '\n', [seg(0, 10, 0, 10), seg(5, 15, 10, 20)]));
     const page = await open(name);
     assert.equal(await page.eval(`document.getElementById('mv-banner').hidden`), false);
-    assert.match(await page.eval(`document.getElementById('mv-banner').textContent`), /segment 1 partly overlaps another source range; cross-highlighting is disabled/);
+    assert.match(await page.eval(`document.getElementById('mv-banner').textContent`), /\(segment 1 partly overlaps another source range\); cross-highlighting is disabled\./);
     assert.equal(await page.eval(`document.getElementById('mv-banner').getAttribute('role')`), 'alert');
     const painted = `document.querySelectorAll('.mv-pri, .mv-twin, .mv-ctx, .mv-link').length`;
     for (const id of ['mv-source', 'mv-rust']) {
@@ -853,7 +853,7 @@ async function main() {
     for (const [what, segments] of [['source end', [seg(0, 1e9, 0, 5)]], ['generated end', [seg(0, 5, 0, 1e9)]], ['2^53', [seg(0, 5, 0, 5), seg(10, 2 ** 53, 6, 8)]]]) {
       const page = await open(synth('beyond', textDoc('abcdefghij\n'.repeat(3), 'klmnopqrst\n'.repeat(3), segments)));
       assert.equal(await page.eval(`document.getElementById('mv-banner').hidden`), false, what);
-      assert.match(await page.eval(`document.getElementById('mv-banner').textContent`), /has an offset outside its text; cross-highlighting is disabled/, what);
+      assert.match(await page.eval(`document.getElementById('mv-banner').textContent`), /has an offset outside its text\); cross-highlighting is disabled\./, what);
       await hashTo(page, '#seg=0');
       assert.equal(await page.eval(`document.querySelectorAll('.mv-pri').length`), 0, what);
       const [x, y] = await page.eval(`__t.center('mv-source', 0)`);
@@ -1101,8 +1101,14 @@ async function main() {
     const or = oracleFor('g21_all_stream_fns');
     const page = await open('g21_all_stream_fns', { reduced: true });
     const sa = await snap(page, 'mv-source');
-    const inside = sa.map((a, i) => (a.s >= or.sRange(7)[0] && a.e <= or.sRange(7)[1] && !a.ctl ? i : -1)).filter((i) => i >= 0);
-    assert.ok(inside.length >= 3, `${inside.length} atoms in the map call`);
+    const groups = new Map();
+    sa.forEach((a, i) => {
+      if (a.ctl || !/\w/.test(a.text)) { return; }
+      const key = JSON.stringify(or.o.srcPoints[String(Buffer.byteLength(or.o.doc.source.slice(0, a.s)))]);
+      if (key !== '[]') { groups.set(key, (groups.get(key) || []).concat(i)); }
+    });
+    const inside = [...groups.values()].sort((p, q) => q.length - p.length)[0];
+    assert.ok(inside.length >= 3, `${inside.length} atoms with the same segments`);
     const [x1, y1] = await page.eval(`__t.center('mv-source', ${inside[0]})`);
     await page.mouseMove(x1, y1);
     const before = await page.eval('MarigoldViewer.stats.paintSteps');
@@ -1176,11 +1182,10 @@ async function main() {
   });
 
   await t('highlighting stays on up to 250000 atoms in a pane and is dropped beyond', async () => {
-    const lines = (count) => 'a '.repeat(50).concat('\n').repeat(count);
-    for (const [count, plain] of [[2500, false], [2501, true]]) {
-      const page = await open(synth(`atoms_${count}`, textDoc(lines(count), 'x')));
-      assert.equal(await page.eval('MarigoldViewer.app.panes.source.atoms.count'), count * 100);
-      assert.equal(await page.eval('MarigoldViewer.app.panes.source.plain'), plain, `${count} lines`);
+    for (const [repeats, plain, atoms] of [[125000, false, 250000], [125001, true, 1]]) {
+      const page = await open(synth(`atoms_${repeats}`, textDoc('a '.repeat(repeats), 'x')));
+      assert.equal(await page.eval('MarigoldViewer.app.panes.source.atoms.count'), atoms, `${repeats} repeats`);
+      assert.equal(await page.eval('MarigoldViewer.app.panes.source.plain'), plain, `${repeats} repeats`);
       assert.equal(await page.eval(`document.querySelectorAll('#mv-source .t-variable').length > 0`), !plain);
       await page.close();
     }

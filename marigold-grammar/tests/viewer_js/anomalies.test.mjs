@@ -57,8 +57,9 @@ test('offsets beyond the text are flagged instead of being clamped silently', ()
 test('offsets exactly at the end of the text are fine, also for multibyte text', () => {
   const ix = V.buildIndex(doc([seg(0, 40, 0, 40)]));
   assert.deepEqual(ix.anomalies, []);
-  const multibyte = V.buildIndex(doc([seg(0, 6, 0, 3)], '\u00e9\u3042', 'abc'));
-  assert.deepEqual(multibyte.anomalies, [], 'two characters are 5 bytes; 6 is outside');
+  const multibyte = V.buildIndex(doc([seg(0, 5, 0, 3)], '\u00e9\u3042', 'abc'));
+  assert.deepEqual(multibyte.anomalies, [], 'two characters are 5 bytes, 5 is the end');
+  assertFlagged(doc([seg(0, 6, 0, 3)], '\u00e9\u3042', 'abc'), /segment 0 has an offset outside its text/, 'two characters are 5 bytes; 6 is outside');
 });
 
 test('the same range with another expr_index is not a twin, with the same one it is', () => {
@@ -89,11 +90,11 @@ test('a status line names at most four segments and counts the rest', () => {
 });
 
 test('the status line texts are exactly these', () => {
-  const d = doc([seg(0, 10, 0, 10, null, 1, 'outer'), seg(2, 5, 2, 5, 0, 2, 'inner'), seg(2, 5, 12, 15, 0, 2, 'inner_twin')]);
+  const d = doc([seg(0, 10, 0, 20, null, 1, 'outer'), seg(2, 5, 2, 5, 0, 2, 'inner'), seg(2, 5, 12, 15, 0, 2, 'inner_twin')]);
   d.segments[1].ident = 'name';
   const ix = V.buildIndex(d);
   assert.equal(V.describeFocus(ix, d, V.focusFromSegment(ix, 1)), 'inner name, Marigold bytes 2-5, Rust bytes 2-5. In outer. Also generated: 1 more region.');
-  assert.equal(V.describeFocus(ix, d, V.focusFromSegment(ix, 0)), 'outer xxxxxxxxxx, Marigold bytes 0-10, Rust bytes 0-10.');
+  assert.equal(V.describeFocus(ix, d, V.focusFromSegment(ix, 0)), 'outer xxxxxxxxxx, Marigold bytes 0-10, Rust bytes 0-20.');
   assert.equal(V.describeFocus(ix, d, V.focusFromGen(ix, 30, 31)), 'Generated code with no Marigold source (glue).');
   assert.equal(V.describeFocus(ix, d, V.focusFromSource(ix, 30, 31)), 'No generated code for this part of the Marigold source.');
 });
