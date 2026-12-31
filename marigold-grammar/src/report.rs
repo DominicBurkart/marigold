@@ -3386,4 +3386,142 @@ mod tests {
             );
         }
     }
+    fn remap_values(
+        src: &str,
+        program: &GeneratedProgram,
+        values: Vec<serde_json::Value>,
+    ) -> Vec<MappedDiagnostic> {
+        let is_gen = |f: &str| f == "gen.rs";
+        let remapper = Remapper::new(program, src, &is_gen);
+        values
+            .into_iter()
+            .map(|v| {
+                let d: RustcDiagnostic = serde_json::from_value(v).unwrap();
+                remapper.remap(&d)
+            })
+            .collect()
+    }
+
+    fn span(at: usize, len: usize, primary: bool, label: &str) -> serde_json::Value {
+        json!({"file_name": "gen.rs", "byte_start": at, "byte_end": at + len,
+               "is_primary": primary, "label": label})
+    }
+
+    const FN_SRC: &str = "fn f(x: i32) -> i32 { x + 1 }\nrange(0, 2).map(f).return";
+
+    #[test]
+    fn nested_children_keep_their_depth_in_both_outputs() {
+        let program = marigold_generate(FN_SRC).unwrap();
+        let at = program.rust.find("x + 1").unwrap();
+        let mapped = remap_values(
+            FN_SRC,
+            &program,
+            vec![json!({
+                "message": "mismatched types", "code": {"code": "E0308"}, "level": "error",
+                "spans": [span(at, 1, true, "here")],
+                "children": [{
+                    "message": "outer note", "level": "note", "spans": [],
+                    "children": [{"message": "inner help", "level": "help", "spans": [], "children": []}]
+                }],
+                "rendered": null
+            })],
+        );
+        let ctx = ReportContext::new(FN_SRC, "p.marigold", &program, "");
+        let report = Report::new(&ctx, &mapped);
+        let opts = RenderOptions::default().with_detail(Detail::Context);
+        let human = report.render_human(&opts);
+        assert!(human.contains("  = note: outer note\n"), "{human}");
+        assert!(human.contains("  =   help: inner help\n"), "{human}");
+        let json = report.json_value(&opts);
+        let depths: Vec<_> = json["diagnostics"][0]["notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| (n["message"].as_str().unwrap(), n["depth"].as_u64().unwrap()))
+            .collect();
+        assert_eq!(depths, [("outer note", 0), ("inner help", 1)]);
+    }
+
+    #[test]
+    fn a_note_with_a_location_and_no_edit_says_where_it_points() {
+        let program = marigold_generate(FN_SRC).unwrap();
+        let at = program.rust.find("x + 1").unwrap();
+        let mapped = remap_values(
+            FN_SRC,
+            &program,
+            vec![json!({
+                "message": "mismatched types", "code": {"code": "E0308"}, "level": "error",
+                "spans": [span(at, 1, true, "here")],
+                "children": [{
+                    "message": "see this", "level": "note", "children": [],
+                    "spans": [span(at + 4, 1, true, "")]
+                }],
+                "rendered": null
+            })],
+        );
+        let ctx = ReportContext::new(FN_SRC, "p.marigold", &program, "");
+        let report = Report::new(&ctx, &mapped);
+        let human = report.render_human(&RenderOptions::default().with_detail(Detail::Context));
+        assert!(
+            human.contains("= note: see this (at p.marigold:1:27)\n"),
+            "{human}"
+        );
+        assert!(!human.contains("edit:"), "{human}");
+    }
+
+    const LONG_FN: &str = "fn f(x: i32) -> i32 {\n    let a = 1;\n    let b = 2;\n    let c = 3;\n    x + a + b + c\n}\nrange(0, 2).map(f).return";
+
+    fn two_line_snippet(first: &str, second: &str) -> String {
+        let program = marigold_generate(LONG_FN).unwrap();
+        let a = program.rust.find(first).unwrap();
+        let b = program.rust.find(second).unwrap();
+        let mapped = remap_values(
+            LONG_FN,
+            &program,
+            vec![json!({
+                "message": "mismatched types", "code": {"code": "E0308"}, "level": "error",
+                "spans": [span(b, 1, true, "later"), span(a, 1, false, "earlier")],
+                "children": [], "rendered": null
+            })],
+        );
+        let ctx = ReportContext::new(LONG_FN, "p.marigold", &program, "");
+        Report::new(&ctx, &mapped).render_human(&RenderOptions::default())
+    }
+
+    #[test]
+    fn unannotated_lines_between_annotated_ones_are_shown_or_summarised() {
+        let far = two_line_snippet("x: i32", "x + a");
+        assert!(far.contains("1 | fn f(x: i32)"), "{far}");
+        assert!(far.contains("  : ... 3 more lines\n"), "{far}");
+        assert!(far.contains("5 |     x + a + b + c"), "{far}");
+        assert!(!far.contains("let b = 2"), "{far}");
+        let near = two_line_snippet("let b", "let c");
+        assert!(!near.contains("more lines"), "{near}");
+        let apart = two_line_snippet("let a", "let c");
+        assert!(apart.contains("3 |     let b = 2;"), "{apart}");
+        assert!(!apart.contains("more lines"), "{apart}");
+    }
+
+    #[test]
+    fn labels_that_do_not_fit_inline_are_stacked_from_the_rightmost_to_the_leftmost() {
+        let program = marigold_generate(FN_SRC).unwrap();
+        let at = |needle: &str| program.rust.find(needle).unwrap();
+        let mapped = remap_values(
+            FN_SRC,
+            &program,
+            vec![json!({
+                "message": "mismatched types", "code": {"code": "E0308"}, "level": "error",
+                "spans": [
+                    span(at("x + 1"), 5, true, "sum"),
+                    span(at("x: i32"), 6, false, "param"),
+                    span(at("-> i32") + 3, 3, false, "ret")
+                ],
+                "children": [], "rendered": null
+            })],
+        );
+        let ctx = ReportContext::new(FN_SRC, "p.marigold", &program, "");
+        let human = Report::new(&ctx, &mapped).render_human(&RenderOptions::default());
+        let expected = "1 | fn f(x: i32) -> i32 { x + 1 }\n  |      ------     ---   ^^^^^ sum\n  |      |          |\n  |      |          ret\n  |      param\n";
+        assert!(human.contains(expected), "{human}");
+    }
 }
