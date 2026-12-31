@@ -15,8 +15,8 @@
 //! earlier function, as on Mach-O, where it inherits what the assembler would give it).
 //!
 //! The `.s` file keeps only the innermost location of an instruction: code that the optimizer
-//! inlined into a caller shows the file and line of the *callee*. See [`crate::asm_map`] for
-//! what that means for Marigold.
+//! inlined into a caller shows the file and line of the *callee*, so very few instructions of an
+//! optimized build carry a location in the generated Rust file at all.
 
 use serde::Serialize;
 use std::collections::HashMap;
@@ -187,6 +187,528 @@ impl AsmListing<'_> {
     }
 }
 
+struct Cursor<'a> {
+    s: &'a str,
+    pos: usize,
+}
+
+enum Quoted {
+    Absent,
+    Unterminated,
+    Text(String),
+}
+
+impl<'a> Cursor<'a> {
+    fn new(s: &'a str) -> Self {
+        Cursor { s, pos: 0 }
+    }
+
+    fn rest(&self) -> &'a str {
+        &self.s[self.pos..]
+    }
+
+    fn skip_blanks(&mut self) {
+        let start = self.pos;
+        let bytes = self.s.as_bytes();
+        while matches!(bytes.get(self.pos), Some(b' ' | b'\t')) {
+            self.pos += 1;
+        }
+        scanned(self.pos - start + 1);
+    }
+
+    fn token(&mut self) -> Option<&'a str> {
+        self.skip_blanks();
+        let start = self.pos;
+        let bytes = self.s.as_bytes();
+        while self.pos < bytes.len() && !matches!(bytes[self.pos], b' ' | b'\t') {
+            self.pos += 1;
+        }
+        scanned(self.pos - start + 1);
+        (self.pos > start).then(|| &self.s[start..self.pos])
+    }
+
+    fn quoted(&mut self) -> Quoted {
+        self.skip_blanks();
+        let bytes = self.s.as_bytes();
+        if bytes.get(self.pos) != Some(&b'"') {
+            return Quoted::Absent;
+        }
+        let mut decoded = Vec::new();
+        let mut i = self.pos + 1;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'"' => {
+                    scanned(i + 1 - self.pos);
+                    self.pos = i + 1;
+                    return Quoted::Text(String::from_utf8_lossy(&decoded).into_owned());
+                }
+                b'\\' if i + 1 < bytes.len() => i = unescape(bytes, i + 1, &mut decoded),
+                other => {
+                    decoded.push(other);
+                    i += 1;
+                }
+            }
+        }
+        scanned(bytes.len() - self.pos);
+        self.pos = bytes.len();
+        Quoted::Unterminated
+    }
+}
+
+fn unescape(bytes: &[u8], at: usize, out: &mut Vec<u8>) -> usize {
+    let digits = bytes[at..]
+        .iter()
+        .take(3)
+        .take_while(|b| (b'0'..=b'7').contains(b))
+        .count();
+    if digits > 0 {
+        let value = bytes[at..at + digits]
+            .iter()
+            .fold(0u32, |v, b| v * 8 + u32::from(b - b'0'));
+        out.push((value & 0xff) as u8);
+        return at + digits;
+    }
+    out.push(match bytes[at] {
+        b'n' => b'\n',
+        b't' => b'\t',
+        b'r' => b'\r',
+        b'b' => 8,
+        b'f' => 12,
+        other => other,
+    });
+    at + 1
+}
+
+fn number(token: &str) -> Option<u32> {
+    if token.is_empty() || !token.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    token.parse().ok()
+}
+
+fn is_comment_start(token: &str) -> bool {
+    token.starts_with(['#', ';', '@']) || token.starts_with("//")
+}
+
+fn join_path(dir: Option<&str>, name: &str) -> String {
+    let bytes = name.as_bytes();
+    let absolute = name.starts_with('/')
+        || name.starts_with("\\\\")
+        || (bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && matches!(bytes[2], b'/' | b'\\'));
+    match dir {
+        None | Some("") => name.to_string(),
+        Some(_) if absolute => name.to_string(),
+        Some(d) if d.ends_with(['/', '\\']) => format!("{d}{name}"),
+        Some(d) if d.contains('\\') && !d.contains('/') => format!("{d}\\{name}"),
+        Some(d) => format!("{d}/{name}"),
+    }
+}
+
+fn checksum(cursor: &mut Cursor<'_>) -> Option<String> {
+    let mut found = None;
+    while let Some(token) = cursor.token() {
+        if is_comment_start(token) {
+            break;
+        }
+        match token {
+            "md5" => {
+                let hex = cursor
+                    .token()
+                    .and_then(|h| h.strip_prefix("0x").or_else(|| h.strip_prefix("0X")));
+                if let Some(hex) = hex {
+                    let valid = hex.len() == 32 && hex.bytes().all(|b| b.is_ascii_hexdigit());
+                    if valid && found.is_none() {
+                        found = Some(hex.to_ascii_lowercase());
+                    }
+                }
+            }
+            "source" => {
+                let _ = cursor.quoted();
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+fn label_end(s: &str) -> Option<(String, &str)> {
+    let bytes = s.as_bytes();
+    if bytes.first() == Some(&b'"') {
+        let mut name = Vec::new();
+        let mut i = 1;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'"' => {
+                    scanned(i + 1);
+                    return (bytes.get(i + 1) == Some(&b':'))
+                        .then(|| (String::from_utf8_lossy(&name).into_owned(), &s[i + 2..]));
+                }
+                b'\\' if i + 1 < bytes.len() => {
+                    name.push(bytes[i + 1]);
+                    i += 2;
+                }
+                other => {
+                    name.push(other);
+                    i += 1;
+                }
+            }
+        }
+        scanned(bytes.len());
+        return None;
+    }
+    let end = bytes
+        .iter()
+        .position(|b| matches!(b, b' ' | b'\t' | b'"' | b':'))
+        .unwrap_or(bytes.len());
+    scanned(end + 1);
+    (end > 0 && bytes.get(end) == Some(&b':')).then(|| (s[..end].to_string(), &s[end + 1..]))
+}
+
+fn looks_like_macho(text: &str) -> bool {
+    text.split('\n').any(|line| {
+        scanned(line.len() + 1);
+        let t = line.trim_start_matches([' ', '\t']);
+        if t.starts_with(".subsections_via_symbols") || t.starts_with(".build_version") {
+            return true;
+        }
+        t.strip_prefix(".section").is_some_and(|rest| {
+            let rest = rest.trim_start_matches([' ', '\t']);
+            ["__TEXT", "__DATA", "__DWARF"]
+                .iter()
+                .any(|segment| rest.starts_with(segment))
+        })
+    })
+}
+
+#[derive(Default)]
+struct Section {
+    symbol: Option<usize>,
+    loc: Option<AsmLoc>,
+}
+
+struct Parser<'a> {
+    macho: bool,
+    dialect: Dialect,
+    files: HashMap<u32, AsmFile>,
+    rows: Vec<AsmRow<'a>>,
+    symbols: Vec<AsmSymbol>,
+    stats: AsmStats,
+    notes: Vec<AsmNote>,
+    section_ids: HashMap<String, usize>,
+    sections: Vec<Section>,
+    current: usize,
+    previous: Option<usize>,
+    pushed: Vec<usize>,
+    pending: Option<AsmLoc>,
+    is_stmt: bool,
+    isa: u32,
+}
+
+impl<'a> Parser<'a> {
+    fn new(text: &str) -> Self {
+        let macho = looks_like_macho(text);
+        let mut parser = Parser {
+            macho,
+            dialect: Dialect::Gas,
+            files: HashMap::new(),
+            rows: Vec::new(),
+            symbols: Vec::new(),
+            stats: AsmStats::default(),
+            notes: Vec::new(),
+            section_ids: HashMap::new(),
+            sections: Vec::new(),
+            current: 0,
+            previous: None,
+            pushed: Vec::new(),
+            pending: None,
+            is_stmt: true,
+            isa: 0,
+        };
+        parser.current = parser.intern(if macho { "__TEXT,__text" } else { ".text" });
+        parser
+    }
+
+    fn note(&mut self, line: usize, kind: NoteKind) {
+        self.stats.notes_total += 1;
+        if self.notes.len() < MAX_NOTES {
+            self.notes.push(AsmNote { line, kind });
+        }
+    }
+
+    fn bad_file(&mut self, line: usize) {
+        self.stats.bad_files += 1;
+        self.note(line, NoteKind::BadFile);
+    }
+
+    fn bad_loc(&mut self, line: usize) {
+        self.stats.bad_locs += 1;
+        self.note(line, NoteKind::BadLoc);
+    }
+
+    fn intern(&mut self, key: &str) -> usize {
+        if let Some(&id) = self.section_ids.get(key) {
+            return id;
+        }
+        self.sections.push(Section::default());
+        self.section_ids
+            .insert(key.to_string(), self.sections.len() - 1);
+        self.sections.len() - 1
+    }
+
+    fn switch_to(&mut self, key: &str) {
+        let id = self.intern(key);
+        self.switch_to_id(id);
+    }
+
+    fn switch_to_id(&mut self, id: usize) {
+        self.previous = Some(std::mem::replace(&mut self.current, id));
+    }
+
+    fn section_key(&self, args: &str) -> String {
+        scanned(args.len() + 1);
+        let mut parts = args.split(',');
+        let first = parts.next().unwrap_or("").trim();
+        if self.macho {
+            format!("{first},{}", parts.next().unwrap_or("").trim())
+        } else {
+            first.trim_matches('"').to_string()
+        }
+    }
+
+    fn is_local(&self, name: &str) -> bool {
+        name.starts_with(".L") || (self.macho && name.starts_with(['L', 'l']))
+    }
+
+    fn add_file(
+        &mut self,
+        line: usize,
+        id: u32,
+        dir: Option<String>,
+        name: String,
+        md5: Option<String>,
+    ) {
+        let path = join_path(dir.as_deref(), &name);
+        match self.files.get(&id) {
+            Some(first) if first.path != path => {
+                self.stats.conflicting_files += 1;
+                self.note(line, NoteKind::ConflictingFile);
+            }
+            Some(_) => {}
+            None => {
+                self.files.insert(
+                    id,
+                    AsmFile {
+                        id,
+                        dir,
+                        name,
+                        path,
+                        md5,
+                    },
+                );
+            }
+        }
+    }
+
+    fn file_directive(&mut self, line: usize, c: &mut Cursor<'a>) {
+        c.skip_blanks();
+        if c.rest().starts_with('"') {
+            return;
+        }
+        let Some(id) = c.token().and_then(number) else {
+            return self.bad_file(line);
+        };
+        let Quoted::Text(first) = c.quoted() else {
+            return self.bad_file(line);
+        };
+        let (dir, name) = match c.quoted() {
+            Quoted::Text(second) => (Some(first), second),
+            Quoted::Absent => (None, first),
+            Quoted::Unterminated => return self.bad_file(line),
+        };
+        let md5 = checksum(c);
+        self.add_file(line, id, dir, name, md5);
+    }
+
+    fn cv_file_directive(&mut self, line: usize, c: &mut Cursor<'a>) {
+        let Some(id) = c.token().and_then(number) else {
+            return self.bad_file(line);
+        };
+        let Quoted::Text(path) = c.quoted() else {
+            return self.bad_file(line);
+        };
+        self.add_file(line, id, None, path, None);
+    }
+
+    fn loc_directive(&mut self, line: usize, c: &mut Cursor<'a>, codeview: bool) {
+        if codeview && c.token().and_then(number).is_none() {
+            return self.bad_loc(line);
+        }
+        let (Some(file), Some(source_line)) =
+            (c.token().and_then(number), c.token().and_then(number))
+        else {
+            return self.bad_loc(line);
+        };
+        let mut column = 0;
+        let mut first_flag = None;
+        if let Some(token) = c.token() {
+            match number(token) {
+                Some(value) => column = value,
+                None if token.bytes().all(|b| b.is_ascii_digit()) => return self.bad_loc(line),
+                None => first_flag = Some(token),
+            }
+        }
+        let mut loc = AsmLoc {
+            file,
+            line: source_line,
+            column,
+            is_stmt: self.is_stmt,
+            prologue_end: false,
+            epilogue_begin: false,
+            basic_block: false,
+            discriminator: 0,
+            isa: self.isa,
+            directive_line: line,
+        };
+        let mut next = first_flag.or_else(|| c.token());
+        while let Some(flag) = next {
+            if is_comment_start(flag) {
+                break;
+            }
+            match flag {
+                "prologue_end" => loc.prologue_end = true,
+                "epilogue_begin" => loc.epilogue_begin = true,
+                "basic_block" => loc.basic_block = true,
+                "is_stmt" => {
+                    if let Some(value) = c.token() {
+                        self.is_stmt = value != "0";
+                    }
+                }
+                "isa" => {
+                    if let Some(value) = c.token() {
+                        self.isa = number(value).unwrap_or(0);
+                    }
+                }
+                "discriminator" => {
+                    if let Some(value) = c.token() {
+                        loc.discriminator = number(value).unwrap_or(0);
+                    }
+                }
+                "view" => {
+                    let _ = c.token();
+                }
+                _ => {}
+            }
+            next = c.token();
+        }
+        loc.is_stmt = self.is_stmt;
+        loc.isa = self.isa;
+        self.stats.locs += 1;
+        self.pending = Some(loc);
+    }
+
+    fn label(&mut self, line: usize, name: String) {
+        if self.is_local(&name) {
+            return;
+        }
+        self.symbols.push(AsmSymbol {
+            name,
+            line,
+            instructions: 0,
+        });
+        self.sections[self.current].symbol = Some(self.symbols.len() - 1);
+    }
+
+    fn directive(&mut self, line: usize, s: &'a str) {
+        let mut c = Cursor::new(s);
+        match c.token().unwrap_or("") {
+            ".file" => self.file_directive(line, &mut c),
+            ".cv_file" => {
+                self.dialect = Dialect::CodeView;
+                self.cv_file_directive(line, &mut c);
+            }
+            ".loc" => self.loc_directive(line, &mut c, false),
+            ".cv_loc" => {
+                self.dialect = Dialect::CodeView;
+                self.loc_directive(line, &mut c, true);
+            }
+            ".section" => {
+                let key = self.section_key(c.rest());
+                self.switch_to(&key);
+            }
+            ".text" => self.switch_to(if self.macho { "__TEXT,__text" } else { ".text" }),
+            ".data" => self.switch_to(if self.macho { "__DATA,__data" } else { ".data" }),
+            ".bss" => self.switch_to(".bss"),
+            ".pushsection" => {
+                let key = self.section_key(c.rest());
+                self.pushed.push(self.current);
+                self.switch_to(&key);
+            }
+            ".popsection" => {
+                if let Some(top) = self.pushed.pop() {
+                    self.switch_to_id(top);
+                }
+            }
+            ".previous" => {
+                if let Some(previous) = self.previous {
+                    self.switch_to_id(previous);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn instruction(&mut self, line: usize, text: &'a str) {
+        let section = &mut self.sections[self.current];
+        if let Some(loc) = self.pending.take() {
+            section.loc = Some(loc);
+        }
+        let (symbol, loc) = (section.symbol, section.loc);
+        if let Some(i) = symbol {
+            self.symbols[i].instructions += 1;
+        }
+        self.stats.instructions += 1;
+        self.rows.push(AsmRow {
+            line,
+            text,
+            symbol,
+            loc,
+        });
+    }
+
+    fn line(&mut self, number: usize, raw: &'a str) {
+        let raw = raw.trim_end_matches('\r');
+        scanned(raw.len() + 1);
+        let mut s = raw.trim_matches([' ', '\t']);
+        while let Some(first) = s.chars().next() {
+            if matches!(first, '.' | '#' | '@' | ';') || s.starts_with("//") {
+                break;
+            }
+            let Some((name, rest)) = label_end(s) else {
+                break;
+            };
+            self.label(number, name);
+            s = rest.trim_matches([' ', '\t']);
+        }
+        let Some(first) = s.chars().next() else {
+            return;
+        };
+        if first == '.' {
+            return self.directive(number, s);
+        }
+        if !(first.is_ascii_alphabetic() || matches!(first, '_' | '$')) {
+            return;
+        }
+        let mut probe = Cursor::new(s);
+        let _ = probe.token();
+        if probe.token() != Some("=") {
+            self.instruction(number, s);
+        }
+    }
+}
+
 /// Parse the text of an assembly file.
 ///
 /// ```
@@ -202,14 +724,25 @@ impl AsmListing<'_> {
 /// assert_eq!(listing.file(loc.file).unwrap().path, "/w/src/a.rs");
 /// ```
 pub fn parse(text: &str) -> AsmListing<'_> {
-    let _ = text;
+    let mut parser = Parser::new(text);
+    let mut line_count = 0;
+    for raw in text.split('\n') {
+        line_count += 1;
+        parser.line(line_count, raw);
+    }
+    if text.ends_with('\n') {
+        line_count -= 1;
+    }
+    parser.stats.lines = if text.is_empty() { 0 } else { line_count };
+    let mut files: Vec<AsmFile> = parser.files.into_values().collect();
+    files.sort_by_key(|f| f.id);
     AsmListing {
-        dialect: Dialect::Gas,
-        files: Vec::new(),
-        rows: Vec::new(),
-        symbols: Vec::new(),
-        stats: AsmStats::default(),
-        notes: Vec::new(),
+        dialect: parser.dialect,
+        files,
+        rows: parser.rows,
+        symbols: parser.symbols,
+        stats: parser.stats,
+        notes: parser.notes,
     }
 }
 

@@ -1714,5 +1714,221 @@
   ],
   "stats": {},
   "dialect": "gas"
+ },
+ {
+  "name": "quoted_label_with_space_then_loc_on_one_line",
+  "why": "the label is stripped, the rest of the line is the directive",
+  "input": "\"a b\": .loc 1 1\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    "a b",
+    [
+     1,
+     1,
+     0,
+     {}
+    ]
+   ]
+  ],
+  "files": {},
+  "symbols": [
+   "a b"
+  ],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "every_trailing_cr_is_line_ending",
+  "why": "found by the property test: A\\0\\r\\r; the row text must never end in a CR",
+  "input": "\tnop\r\r\n\tretq\r\r",
+  "rows": [
+   [
+    "nop",
+    null,
+    null
+   ],
+   [
+    "retq",
+    null,
+    null
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {
+   "lines": 2
+  },
+  "dialect": "gas"
+ },
+ {
+  "name": "file_escapes_n_r_b_f",
+  "why": "the other four escapes LLVM writes in a string are decoded too",
+  "input": "\t.file\t1 \"/w\" \"a\\nb\\rc\\bd\\fe.rs\"\n",
+  "rows": [],
+  "files": {
+   "1": [
+    "/w/a\nb\rc\bd\fe.rs",
+    null
+   ]
+  },
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "file_md5_0X_prefix_is_accepted",
+  "why": "the assembler lexer takes 0x and 0X",
+  "input": "\t.file\t5 \"/w\" \"e.rs\" md5 0X0123456789abcdef0123456789abcdef\n",
+  "rows": [],
+  "files": {
+   "5": [
+    "/w/e.rs",
+    "0123456789abcdef0123456789abcdef"
+   ]
+  },
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "macho_sections_are_told_apart_by_segment_and_name",
+  "why": "__stubs is not __text; on Mach-O `.text` is __TEXT,__text",
+  "input": "\t.build_version macos, 11, 0\n\t.section\t__TEXT,__text,regular,pure_instructions\n\t.file\t1 \"/w\" \"a.rs\"\n_f:\n\t.loc\t1 5 1\n\tnop\n\t.section\t__TEXT,__stubs,symbol_stubs,none,6\n\tnop\n\t.section\t__TEXT,__text,regular,pure_instructions\n\tnop\n\t.section\t__TEXT,__const\n\t.text\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    "_f",
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    null
+   ],
+   [
+    "nop",
+    "_f",
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    "_f",
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ]
+  ],
+  "files": {
+   "1": [
+    "/w/a.rs",
+    null
+   ]
+  },
+  "symbols": [
+   "_f"
+  ],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "elf_quoted_section_name_is_the_same_section",
+  "why": "quotes around the section name are not part of the name",
+  "input": "\t.file\t1 \"/w\" \"a.rs\"\n\t.section\t\".text.foo\",\"ax\",@progbits\ng:\n\t.loc\t1 3 1\n\tnop\n\t.section\t.text.bar,\"ax\",@progbits\n\tnop\n\t.section\t.text.foo,\"ax\",@progbits\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    "g",
+    [
+     1,
+     3,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    null
+   ],
+   [
+    "nop",
+    "g",
+    [
+     1,
+     3,
+     1,
+     {}
+    ]
+   ]
+  ],
+  "files": {
+   "1": [
+    "/w/a.rs",
+    null
+   ]
+  },
+  "symbols": [
+   "g"
+  ],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "loc_view_operand_is_never_a_flag",
+  "why": "GNU as parses the operand of `view` as an expression (a symbol here), so prologue_end is not set; llvm-mc has no `view`",
+  "input": "\t.loc\t1 2 3 view prologue_end is_stmt 0\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    null,
+    [
+     1,
+     2,
+     3,
+     {
+      "is_stmt": false
+     }
+    ]
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "cv_file_alone_is_the_codeview_dialect",
+  "why": "the dialect is the directive family of the file, not only of the locations",
+  "input": "\t.cv_file\t1 \"C:\\\\w\\\\a.rs\" \"ABCD\" 3\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    null,
+    null
+   ]
+  ],
+  "files": {
+   "1": [
+    "C:\\w\\a.rs",
+    null
+   ]
+  },
+  "symbols": [],
+  "stats": {},
+  "dialect": "code_view"
  }
 ]

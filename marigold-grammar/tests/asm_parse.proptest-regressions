@@ -10,3 +10,5 @@ cc 9dfa8c70542495d34f572dffee00cdc6dc4b566282a0d52f8eac14612f2f4830 # shrinks to
 cc 8995f0c5a961adf3be13d0ea58a257f1f8d280f3db6501bc31f5dff478382918 # shrinks to bytes = [0, 58, 65, 13, 10]
 cc 950c29de14f29ef6b63982267265441b4bbf24a9607be276ed2d956823a47d92 # shrinks to text = "𫝀:A"
 cc 01766530444111966ab314fb8b5d1a42b5628c2a3385eed55dc7c95361b470c5 # shrinks to lines = ["f: .loc 1 1", "x"]
+cc 1a4fa3d9187a000d5857601577b4cbb1cc109abfd754dae19c3b64d592fcbed9 # shrinks to bytes = [65, 0, 13, 13]
+cc c6e8ca14bca8e790bae686d178d812a1dcaab43caff6a1b164f21d66e480c417 # shrinks to lines = ["\"a b\": .loc 1 1", "source"]

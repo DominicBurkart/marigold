@@ -130,6 +130,30 @@ case("cv_loc_function_id_must_be_a_number", '\t.cv_loc x 1 6 2\n\tnop\n', rows=[
 case("inline_asm_block_instructions_are_rows", '#APP\n\tsyscall\n#NO_APP\n', rows=[["syscall", None, None]])
 case("assignment_is_not_an_instruction", '\tfoo = 3\n\t.set bar, 4\n@feat.00 = 0\n', rows=[])
 case("symbol_counts_follow_rows", 'a:\n\tnop\n\tnop\nb:\n\tnop\n', rows=[["nop", "a", None], ["nop", "a", None], ["nop", "b", None]], symbols=["a", "b"])
+case("quoted_label_with_space_then_loc_on_one_line", '"a b": .loc 1 1\n\tnop\n', rows=[["nop", "a b", L(1, 1, 0)]], symbols=["a b"],
+     why="the label is stripped, the rest of the line is the directive")
+case("every_trailing_cr_is_line_ending", '\tnop\r\r\n\tretq\r\r', rows=[["nop", None, None], ["retq", None, None]], stats={"lines": 2},
+     why="found by the property test: A\\0\\r\\r; the row text must never end in a CR")
+
+case("file_escapes_n_r_b_f", F + '1 "/w" "a\\nb\\rc\\bd\\fe.rs"\n', files={"1": ["/w/a\nb\rc\x08d\x0ce.rs", None]},
+     why="the other four escapes LLVM writes in a string are decoded too")
+case("file_md5_0X_prefix_is_accepted", F + '5 "/w" "e.rs" md5 0X' + H + '\n', files={"5": ["/w/e.rs", H]},
+     why="the assembler lexer takes 0x and 0X")
+case("macho_sections_are_told_apart_by_segment_and_name",
+     '\t.build_version macos, 11, 0\n\t.section\t__TEXT,__text,regular,pure_instructions\n' + F + '1 "/w" "a.rs"\n_f:\n' + LOC + '1 5 1\n\tnop\n'
+     '\t.section\t__TEXT,__stubs,symbol_stubs,none,6\n\tnop\n\t.section\t__TEXT,__text,regular,pure_instructions\n\tnop\n'
+     '\t.section\t__TEXT,__const\n\t.text\n\tnop\n',
+     rows=[["nop", "_f", L(1, 5, 1)], ["nop", None, None], ["nop", "_f", L(1, 5, 1)], ["nop", "_f", L(1, 5, 1)]], files={"1": ["/w/a.rs", None]}, symbols=["_f"],
+     why="__stubs is not __text; on Mach-O `.text` is __TEXT,__text")
+case("elf_quoted_section_name_is_the_same_section",
+     F + '1 "/w" "a.rs"\n\t.section\t".text.foo","ax",@progbits\ng:\n' + LOC + '1 3 1\n\tnop\n\t.section\t.text.bar,"ax",@progbits\n\tnop\n'
+     '\t.section\t.text.foo,"ax",@progbits\n\tnop\n',
+     rows=[["nop", "g", L(1, 3, 1)], ["nop", None, None], ["nop", "g", L(1, 3, 1)]], files={"1": ["/w/a.rs", None]}, symbols=["g"],
+     why="quotes around the section name are not part of the name")
+case("loc_view_operand_is_never_a_flag", LOC + '1 2 3 view prologue_end is_stmt 0\n\tnop\n', rows=[["nop", None, L(1, 2, 3, is_stmt=False)]],
+     why="GNU as parses the operand of `view` as an expression (a symbol here), so prologue_end is not set; llvm-mc has no `view`")
+case("cv_file_alone_is_the_codeview_dialect", '\t.cv_file\t1 "C:\\\\w\\\\a.rs" "ABCD" 3\n\tnop\n', rows=[["nop", None, None]], files={"1": ["C:\\w\\a.rs", None]}, dialect="code_view",
+     why="the dialect is the directive family of the file, not only of the locations")
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "marigold-grammar", "tests", "fixtures", "asm", "adversarial.json")
 json.dump(cases, open(OUT, "w"), indent=1, ensure_ascii=False)

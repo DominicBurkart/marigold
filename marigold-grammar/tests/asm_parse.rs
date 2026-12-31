@@ -228,13 +228,30 @@ fn check_invariants(input: &str, listing: &AsmListing<'_>, problems: &mut Vec<St
     }
 }
 
+fn after_label(t: &str) -> Option<&str> {
+    if let Some(body) = t.strip_prefix('"') {
+        let bytes = body.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'\\' => i += 2,
+                b'"' => return body[i + 1..].strip_prefix(':'),
+                _ => i += 1,
+            }
+        }
+        return None;
+    }
+    let end = t.find([' ', '\t', '"', ':'])?;
+    (end > 0).then(|| t[end..].strip_prefix(':')).flatten()
+}
+
 fn loc_text(line: &str) -> Option<&str> {
-    let t = line.trim();
-    let t = match t.split_once(':') {
-        Some((head, rest)) if !head.contains([' ', '\t']) && !head.starts_with('.') => rest.trim(),
-        _ => t,
-    };
-    (t.starts_with(".loc") || t.starts_with(".cv_loc")).then_some(t)
+    let mut t = line.trim_end_matches('\r').trim_matches([' ', '\t']);
+    while !t.starts_with(['.', '#', '@', ';']) && !t.starts_with("//") {
+        let Some(rest) = after_label(t) else { break };
+        t = rest.trim_matches([' ', '\t']);
+    }
+    matches!(t.split([' ', '\t']).next(), Some(".loc" | ".cv_loc")).then_some(t)
 }
 
 fn ok_loc_line(t: &str) -> bool {

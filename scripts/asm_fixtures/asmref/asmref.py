@@ -216,6 +216,7 @@ def parse(text: str):
                     files[fid] = ent
                     stats["files"] += 1
             elif head == ".cv_file":
+                stats["cv"] += 1
                 m = CV_FILE_RE.match(s)
                 fid = num(m.group(1)) if m else None
                 if fid is None:
