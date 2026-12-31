@@ -1,0 +1,51 @@
+struct Split {
+    left: u32,
+    left_size: u32,
+    left_total: i64,
+    right_total: i64,
+}
+
+fn numbers() -> [i64; 16] {
+    [87, 14, 94, 17, 60, 52, 93, 81, 57, 73, 46, 76, 38, 49, 72, 41]
+}
+
+fn place(split: Split, index: usize, number: i64, side: i32) -> Split {
+    if side == 1 {
+        Split {
+            left: split.left | (1 << index),
+            left_size: split.left_size + 1,
+            left_total: split.left_total + number,
+            right_total: split.right_total,
+        }
+    } else {
+        Split {
+            left: split.left,
+            left_size: split.left_size,
+            left_total: split.left_total,
+            right_total: split.right_total + number,
+        }
+    }
+}
+
+fn split(numbers: &[i64], sides: &[i32]) -> Split {
+    let empty = Split { left: 0, left_size: 0, left_total: 0, right_total: 0 };
+    numbers
+        .iter()
+        .zip(sides)
+        .enumerate()
+        .fold(empty, |split, (index, (number, side))| place(split, index, *number, *side))
+}
+
+fn split_instance(sides: [i32; 16]) -> Split {
+    split(&numbers(), &sides)
+}
+
+fn balanced(split: Split) -> bool {
+    split.left_total == split.right_total
+}
+
+fn smaller_left(a: &Split, b: &Split) -> std::cmp::Ordering {
+    (b.left_size, b.left).cmp(&(a.left_size, a.left))
+}
+
+range(0, 2).permutations_with_replacement(16).map(split_instance).filter(balanced).keep_first_n(1, smaller_left).return

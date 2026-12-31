@@ -1,0 +1,64 @@
+struct Edge {
+    u: u32,
+    v: u32,
+    weight: i64,
+}
+
+struct Cut {
+    side: u32,
+    weight: i64,
+}
+
+fn link(u: u32, v: u32, weight: i64) -> Edge {
+    Edge { u, v, weight }
+}
+
+fn edges() -> [Edge; 32] {
+    [
+        link(0, 3, 7), link(0, 8, 9), link(0, 10, 9), link(1, 3, 7),
+        link(1, 8, 6), link(1, 9, 5), link(1, 11, 7), link(1, 12, 6),
+        link(2, 10, 2), link(2, 11, 6), link(2, 12, 3), link(2, 13, 2),
+        link(3, 4, 8), link(3, 12, 4), link(3, 13, 3), link(3, 15, 1),
+        link(4, 6, 3), link(4, 14, 3), link(5, 10, 6), link(5, 11, 1),
+        link(5, 14, 3), link(5, 15, 2), link(6, 10, 8), link(6, 11, 7),
+        link(8, 15, 3), link(9, 10, 7), link(9, 13, 9), link(9, 14, 5),
+        link(10, 13, 7), link(10, 15, 6), link(11, 15, 3), link(12, 13, 9),
+    ]
+}
+
+fn threshold() -> i64 {
+    144
+}
+
+fn cut(picks: &[i32], edges: &[Edge]) -> Cut {
+    let side = picks
+        .iter()
+        .enumerate()
+        .filter(|(_, pick)| **pick == 1)
+        .map(|(vertex, _)| 1u32 << vertex)
+        .sum();
+    let weight = edges
+        .iter()
+        .filter(|edge| picks[edge.u as usize] != picks[edge.v as usize])
+        .map(|edge| edge.weight)
+        .sum();
+    Cut { side, weight }
+}
+
+fn cut_instance(picks: [i32; 16]) -> Cut {
+    cut(&picks, &edges())
+}
+
+fn reaches(cut: Cut, threshold: i64) -> bool {
+    cut.weight >= threshold
+}
+
+fn reaches_threshold(cut: Cut) -> bool {
+    reaches(cut, threshold())
+}
+
+fn lower_side(a: &Cut, b: &Cut) -> std::cmp::Ordering {
+    b.side.cmp(&a.side)
+}
+
+range(0, 2).permutations_with_replacement(16).map(cut_instance).filter(reaches_threshold).keep_first_n(1, lower_side).return
