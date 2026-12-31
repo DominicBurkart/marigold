@@ -102,14 +102,29 @@ test('tokenizing and atomizing a large document is linear', () => {
     const ix = V.buildIndex(doc);
     V.resetStats();
     const atoms = V.makeAtoms(doc.rust, t, Array.from(ix.gS).concat(Array.from(ix.gE)));
-    return { len: doc.rust.length, tokenSteps, atomSteps: V.stats.atomSteps, atoms: atoms.count, tokens: t.s.length };
+    return {
+      len: doc.rust.length,
+      lines: doc.rust.split('\n').length,
+      segments: doc.segments.length,
+      tokenSteps,
+      atomSteps: V.stats.atomSteps,
+      atoms: atoms.count,
+      tokens: t.s.length
+    };
   });
   for (const r of rows) {
     assert.ok(r.tokenSteps <= 3 * r.len, JSON.stringify(r));
     assert.ok(r.atomSteps <= 6 * (r.atoms + r.tokens), JSON.stringify(r));
-    assert.ok(r.atoms <= r.tokens * 2 + 2 * 6000 + 10, 'atoms are bounded by tokens plus cuts');
+    if (r.len > V.limits.MAX_TOKENIZE_UNITS) {
+      assert.equal(r.tokens, 0, `a text past the limit is not tokenized: ${JSON.stringify(r)}`);
+      assert.equal(r.tokenSteps, 0, JSON.stringify(r));
+      assert.ok(r.atoms <= 2 * r.segments + r.lines, `atoms are bounded by cuts plus lines: ${JSON.stringify(r)}`);
+    } else {
+      assert.ok(r.atoms <= r.tokens * 2 + 2 * r.segments + 10, `atoms are bounded by tokens plus cuts: ${JSON.stringify(r)}`);
+    }
   }
-  const perChar = rows.map((r) => r.tokenSteps / r.len);
+  const perChar = rows.filter((r) => r.len <= V.limits.MAX_TOKENIZE_UNITS).map((r) => r.tokenSteps / r.len);
+  assert.ok(perChar.length >= 2, 'at least two documents are small enough to be tokenized');
   assert.ok(Math.max(...perChar) <= Math.min(...perChar) * 1.15, `${perChar}`);
 });
 
