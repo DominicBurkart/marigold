@@ -41,3 +41,28 @@ test('random garbage never throws', () => {
     assert.ok(Array.isArray(r.errors));
   }
 });
+
+test('values of up to 12 digits are accepted for ranges and 9 for segments, one more digit is not', () => {
+  assert.deepEqual(V.parseHash('#src=100000000000-999999999999').src, [100000000000, 999999999999]);
+  assert.deepEqual(V.parseHash('#gen=0-999999999999').gen, [0, 999999999999]);
+  assert.equal(V.parseHash('#src=0-1000000000000').errors.length, 1);
+  assert.equal(V.parseHash('#src=1000000000000-1000000000001').src, null);
+  assert.equal(V.parseHash('#seg=999999999').seg, 999999999);
+  assert.equal(V.parseHash('#seg=1000000000').errors.length, 1);
+});
+
+test('every malformed part is reported, valid parts next to it still count', () => {
+  const r = V.parseHash('#seg=x&src=9-1&gen=1-2');
+  assert.equal(r.errors.length, 2);
+  assert.deepEqual(r.errors, ['bad seg value', 'bad src range']);
+  assert.deepEqual(r.gen, [1, 2]);
+  assert.equal(V.parseHash('#src=3-3').errors.length, 0);
+  assert.deepEqual(V.parseHash('#src=3-3').src, [3, 3]);
+});
+
+test('a segment and a range in one link are both parsed (the page prefers the segment)', () => {
+  const r = V.parseHash('#seg=2&src=3-9');
+  assert.equal(r.seg, 2);
+  assert.deepEqual(r.src, [3, 9]);
+  assert.equal(V.formatHash(r), '#seg=2');
+});

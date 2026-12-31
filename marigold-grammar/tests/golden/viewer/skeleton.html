@@ -9,7 +9,7 @@
 <title>Marigold source map</title>
 <style>{STYLE}</style>
 </head>
-<body>
+<body class="mv-wrap">
 <noscript><p class="mv-banner">This viewer needs JavaScript. The Marigold program, the generated Rust and the source map are embedded in this file as JSON (script element marigold-document).</p></noscript>
 <a class="mv-skip" href="#mv-panes">Skip to the code panes</a>
 <header class="mv-header">
@@ -18,13 +18,15 @@
 <div class="mv-toolbar" role="toolbar" aria-label="Viewer actions">
 <button type="button" id="mv-copy">Copy link</button>
 <button type="button" id="mv-clear">Clear selection</button>
-<button type="button" id="mv-wrap" aria-pressed="false">Wrap lines</button>
+<button type="button" id="mv-wrap" aria-pressed="true">Wrap lines</button>
 <button type="button" id="mv-theme">Theme: auto</button>
 </div>
+</header>
+<div class="mv-live">
 <p id="mv-readout" class="mv-readout"></p>
 <p id="mv-status" class="mv-status" role="status" aria-live="polite" aria-atomic="true"></p>
-<div id="mv-banner" class="mv-banner" hidden></div>
-</header>
+<div id="mv-banner" class="mv-banner" role="alert" hidden></div>
+</div>
 <main class="mv-main">
 <nav class="mv-outline" aria-labelledby="mv-h-outline"><h2 id="mv-h-outline">Segments</h2><div id="mv-outline-tree"></div></nav>
 <div id="mv-panes" class="mv-panes">

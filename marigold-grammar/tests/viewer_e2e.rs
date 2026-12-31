@@ -30,13 +30,16 @@ fn the_viewer_page_works_in_a_real_browser() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let fixtures = scratch_dir("e2e");
     write_fixtures(&fixtures, false);
+    let profile = scratch_dir("e2e-chrome-profile");
     let mut command = Command::new(node);
     command
         .arg(root.join("tests/viewer_e2e/run.mjs"))
         .env("MARIGOLD_VIEWER_FIXTURES", &fixtures)
-        .env("MARIGOLD_VIEWER_DIR", root.join("src/viewer"));
+        .env("MARIGOLD_VIEWER_DIR", root.join("src/viewer"))
+        .env("MARIGOLD_CHROME_PROFILE", &profile);
     let (ok, output) = run_with_hang_guard(command, 600);
     let _ = std::fs::remove_dir_all(&fixtures);
+    let _ = std::fs::remove_dir_all(&profile);
     println!("{output}");
     assert!(ok, "browser tests failed:\n{output}");
     assert!(

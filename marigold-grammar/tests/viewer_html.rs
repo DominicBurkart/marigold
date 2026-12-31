@@ -238,6 +238,15 @@ fn the_page_structure_is_what_the_script_expects() {
     assert_eq!(page.matches("<main").count(), 1);
     assert_eq!(page.matches("<h1").count(), 1);
     assert!(page.contains("role=\"status\" aria-live=\"polite\""));
+    assert!(
+        page.contains("id=\"mv-banner\" class=\"mv-banner\" role=\"alert\" hidden"),
+        "the invariant banner is an alert"
+    );
+    assert!(
+        page.contains("<body class=\"mv-wrap\">"),
+        "lines wrap by default"
+    );
+    assert!(page.contains("id=\"mv-wrap\" aria-pressed=\"true\""));
     assert!(page.contains("name=\"viewport\"") && page.contains("name=\"color-scheme\""));
     assert!(page.contains("<noscript>"));
     for line in PAGE_HTML.lines() {
@@ -479,6 +488,14 @@ fn every_text_color_meets_wcag_aa_on_every_background_in_both_themes() {
             contrast(&vars["border"], &vars["bg"]) >= 3.0,
             "{theme}: borders"
         );
+        assert!(
+            contrast(&vars["muted"], &vars["chip"]) >= 4.5,
+            "{theme}: marked characters"
+        );
+        assert!(
+            contrast(&vars["accent"], &vars["bg"]) >= 3.0,
+            "{theme}: highlight lines"
+        );
     }
 }
 
@@ -489,6 +506,7 @@ fn the_stylesheet_has_the_required_media_queries() {
         "@media (prefers-reduced-motion:reduce)",
         "@media (max-width:800px)",
         "@media (forced-colors:active)",
+        "@media print",
         ":focus-visible",
     ] {
         assert!(STYLE_CSS.contains(needle), "{needle}");
@@ -524,5 +542,19 @@ proptest! {
         prop_assert!(page.is_ascii());
         prop_assert_eq!(page.to_ascii_lowercase().matches("</script").count(), 2);
         prop_assert_eq!(embedded(&page), serde_json::to_value(&doc).unwrap());
+    }
+}
+
+#[test]
+fn the_package_leaves_out_the_tests_that_read_the_rest_of_the_workspace() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let manifest = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
+    for target in ["viewer_js", "viewer_e2e"] {
+        for pattern in [format!("tests/{target}.rs"), format!("tests/{target}/**")] {
+            assert!(
+                manifest.contains(&format!("\"{pattern}\"")),
+                "Cargo.toml must exclude {pattern}: the script tests use the fixtures of ../marigold"
+            );
+        }
     }
 }

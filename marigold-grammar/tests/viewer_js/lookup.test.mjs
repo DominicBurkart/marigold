@@ -127,3 +127,28 @@ test('hand-made documents that break the invariants are flagged instead of mis-h
   outOfOrder.segments.reverse();
   assert.ok(!V.buildIndex(outOfOrder).sound);
 });
+
+test('an unsound index paints and describes nothing from any entry point', () => {
+  const base = all.find((x) => x.name === 'g01_unnamed_returning').doc;
+  const bad = JSON.parse(JSON.stringify(base));
+  bad.segments[1].source = { ...bad.segments[1].source, end: bad.source.length + 5000 };
+  const ix = V.buildIndex(bad);
+  assert.equal(ix.sound, false);
+  for (const f of [V.focusFromSource(ix, 0, 3), V.focusFromGen(ix, 0, 3), V.focusFromSegment(ix, 0), V.focusFromSegment(ix, 1)]) {
+    assert.deepEqual(f.primary, []);
+    assert.deepEqual(f.twins, []);
+    assert.deepEqual(f.ancestors, []);
+  }
+});
+
+test('an anomaly found while sweeping the source ranges also makes the index unsound (the flag is not computed too early)', () => {
+  const d = { version: 1, source: 'a'.repeat(20), rust: 'b'.repeat(20), features: [], segments: [
+    { kind: 'k', expr_index: 0, parent: null, source: { start: 0, end: 10 }, generated: { start: 0, end: 10 } },
+    { kind: 'k', expr_index: 0, parent: null, source: { start: 5, end: 15 }, generated: { start: 10, end: 20 } }
+  ] };
+  const ix = V.buildIndex(d);
+  assert.equal(ix.anomalies.length, 1);
+  assert.equal(ix.sound, false);
+  for (const at of [2, 7, 12]) { assert.deepEqual(V.focusFromSource(ix, at, at + 1).primary, [], `source ${at}`); }
+  assert.deepEqual(V.focusFromGen(ix, 12, 13).primary, []);
+});

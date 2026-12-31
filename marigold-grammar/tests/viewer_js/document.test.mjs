@@ -64,3 +64,35 @@ test('every page embeds JSON that parses to the document and survives the viewer
     assert.ok(/^[\x20-\x7e]*$/.test(m[1]), 'ASCII only');
   }
 });
+
+test('hand-edited documents with the wrong shape in ident, name or asm are rejected before anything is built', () => {
+  for (const [what, mutate, pattern] of [
+    ['ident as an object', (d) => { d.segments[0].ident = { toString: 1 }; }, /segment 0 is malformed/],
+    ['ident as a number', (d) => { d.segments[0].ident = 5; }, /segment 0 is malformed/],
+    ['name as an array', (d) => { d.segments[1].name = []; }, /segment 1 is malformed/],
+    ['asm as a string', (d) => { d.asm = 'mov'; }, /asm list is malformed/],
+    ['asm with a null line', (d) => { d.asm = [null]; }, /asm line 0 is malformed/],
+    ['asm line without text', (d) => { d.asm = [{ text: 'x' }, { generated: null }]; }, /asm line 1 is malformed/],
+    ['asm line with a text number', (d) => { d.asm = [{ text: 5 }]; }, /asm line 0 is malformed/],
+    ['asm range as a string', (d) => { d.asm = [{ text: 'x', generated: 'abc' }]; }, /asm line 0 is malformed/],
+    ['asm range with a negative start', (d) => { d.asm = [{ text: 'x', generated: { start: -1, end: 2 } }]; }, /asm line 0 is malformed/]
+  ]) {
+    const d = doc();
+    mutate(d);
+    const r = V.validateDocument(d);
+    assert.equal(r.ok, false, what);
+    assert.match(r.error, pattern, what);
+  }
+});
+
+test('well-formed asm lines, null idents and an absent asm key are accepted', () => {
+  const d = doc();
+  d.segments[0].ident = null;
+  d.segments[0].name = null;
+  d.asm = [{ text: 'mov eax, 1', generated: { start: 0, end: 3 } }, { text: 'nop', generated: null }, { text: 'ret' }];
+  assert.deepEqual(V.validateDocument(d), { ok: true });
+  delete d.asm;
+  assert.deepEqual(V.validateDocument(d), { ok: true });
+  d.asm = null;
+  assert.deepEqual(V.validateDocument(d), { ok: true });
+});

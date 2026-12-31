@@ -97,7 +97,23 @@ test('the tokenizers do linear work on adversarial text', () => {
 });
 
 test('text over the size limit is left uncolored instead of tokenized', () => {
-  const big = 'x '.repeat(V.limits.MAX_TOKENIZE_UNITS / 2 + 10);
+  const big = 'x '.repeat(262144 + 10);
   assert.equal(V.tokenizeRust(big).s.length, 0);
   assert.equal(V.tokenizeMarigold(big).s.length, 0);
+});
+
+test('rust tokens: != and !x without spaces are operators, not macro calls', () => {
+  assert.deepEqual(rust('a!=b'), [['variable', 'a'], ['operator', '!='], ['variable', 'b']]);
+  assert.deepEqual(rust('a!b'), [['macro', 'a'], ['operator', '!'], ['variable', 'b']]);
+  assert.deepEqual(rust('x!(1)'), [['macro', 'x'], ['operator', '!'], ['punctuation', '('], ['number', '1'], ['punctuation', ')']]);
+});
+
+test('the size limits are exactly these and take effect at the edge', () => {
+  assert.deepEqual(V.limits, { MAX_TOKENIZE_UNITS: 524288, MAX_ATOMS: 250000, OUTLINE_EXPAND_ALL_LIMIT: 400, MAX_CHIPS: 20000 });
+  for (const f of [V.tokenizeRust, V.tokenizeMarigold]) {
+    const at = 'ab '.repeat(174762) + 'ab';
+    assert.equal(at.length, 524288);
+    assert.ok(f(at).s.length > 174000, 'a text of exactly the limit is tokenized');
+    assert.equal(f(at + 'c').s.length, 0, 'one unit more is not');
+  }
 });

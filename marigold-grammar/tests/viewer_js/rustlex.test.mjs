@@ -21,9 +21,10 @@ function significant(text) {
   return out;
 }
 
-test('the Rust tokenizer finds the same identifiers and literals as proc_macro2 in every Rust file of the repository and every generated program', () => {
+test('the Rust tokenizer finds the same identifiers and literals as proc_macro2 in every Rust file of this crate and every generated program', () => {
   const corpus = JSON.parse(readFileSync(join(fixturesDir, 'rustlex.json'), 'utf8'));
-  assert.ok(corpus.length >= 300, `${corpus.length} texts`);
+  assert.ok(corpus.length >= 150 && corpus.length <= 1000, `${corpus.length} texts`);
+  assert.ok(corpus.every((c) => c.name.startsWith('generated:') || /^(src|tests|benches)[\\/]/.test(c.name)), 'the corpus never leaves the crate');
   assert.ok(corpus.some((c) => c.name.startsWith('generated:')));
   for (const { name, text, want } of corpus) {
     assert.deepEqual(significant(text), want, name);

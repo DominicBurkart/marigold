@@ -1,3 +1,20 @@
+/*
+ * Marigold source map viewer.
+ *
+ * The page that marigold_grammar::viewer renders embeds one JSON document (version 1 of
+ * marigold emit --format json: the Marigold source, the generated Rust and a list of
+ * segments that pair a byte range of the one with a byte range of the other). This script
+ * reads it, shows both texts with light syntax highlighting, and links them: pointing at,
+ * selecting or pinning code in either pane marks the code it came from or produced.
+ *
+ * Plain ES2020 with no dependencies and no network access. All document text reaches the
+ * page through textContent, never as markup. The functions before createApp are pure and
+ * are what the node tests drive through module.exports; createApp and boot touch the DOM.
+ *
+ * Sections: offsets (UTF-8 bytes <-> UTF-16 units), tokenizers, document checks, the
+ * segment index, lookups and focus, atoms (the spans a pane is made of, with marks for
+ * invisible characters), links in the address, the app (panes, painting, outline, buttons).
+ */
 (function (root) {
 'use strict';
 
@@ -10,8 +27,14 @@ function resetStats() {
 var MAX_TOKENIZE_UNITS = 524288;
 var MAX_ATOMS = 250000;
 var OUTLINE_EXPAND_ALL_LIMIT = 400;
+var MAX_CHIPS = 20000;
+var HINT = 'Point at code or a segment in the outline to see what it came from. Click to pin it.';
 var NAMES = { 0: 'NUL', 8: 'BS', 11: 'VT', 12: 'FF', 13: 'CR', 27: 'ESC', 127: 'DEL', 0x200B: 'ZWSP', 0x200C: 'ZWNJ', 0x200D: 'ZWJ', 0x200E: 'LRM', 0x200F: 'RLM', 0x2028: 'LS', 0x2029: 'PS', 0x202A: 'LRE', 0x202B: 'RLE', 0x202C: 'PDF', 0x202D: 'LRO', 0x202E: 'RLO', 0x2066: 'LRI', 0x2067: 'RLI', 0x2068: 'FSI', 0x2069: 'PDI', 0xFEFF: 'BOM' };
-var SPECIAL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB]|[\uD800-\uDFFF]/gu;
+var SPECIAL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\u2800\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFC\u{1D173}-\u{1D17A}\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]|[\uD800-\uDFFF]/gu;
+var PICTOGRAPH = /^\p{Extended_Pictographic}$/u;
+var ARABIC = /^\p{Script=Arabic}$/u;
+
+// ---- Offsets: UTF-8 bytes <-> UTF-16 units ---------------------------------
 
 function buildOffsets(text) {
   var mb = [];
@@ -80,6 +103,8 @@ function unitToByte(o, u, ceil) {
   }
   return be + (u - ue);
 }
+
+// ---- Tokenizers (Marigold and Rust) ----------------------------------------
 
 var MARIGOLD_FUNCTIONS = ['cardinality', 'combinations', 'filter', 'filter_map', 'fold', 'keep_first_n', 'len', 'map', 'max', 'min', 'ok', 'ok_or_panic', 'permutations', 'permutations_with_replacement', 'range', 'read_file', 'select_all', 'write_file'];
 var MARIGOLD_KEYWORDS = ['Self', 'as', 'async', 'await', 'break', 'compression', 'const', 'continue', 'crate', 'csv', 'default', 'dyn', 'else', 'enum', 'false', 'fn', 'for', 'gz', 'if', 'impl', 'in', 'infer_compression', 'let', 'loop', 'match', 'mod', 'move', 'mut', 'none', 'pub', 'ref', 'return', 'self', 'static', 'struct', 'super', 'trait', 'true', 'type', 'unsafe', 'use', 'where', 'while'];
@@ -419,12 +444,18 @@ function tokenizeRust(text) {
   return tokens;
 }
 
+// ---- Document checks -------------------------------------------------------
+
 function isObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 
 function isUint(v) {
   return typeof v === 'number' && isFinite(v) && v >= 0 && Math.floor(v) === v;
+}
+
+function isTextOrAbsent(v) {
+  return v === undefined || v === null || typeof v === 'string';
 }
 
 function validateDocument(doc) {
@@ -435,12 +466,26 @@ function validateDocument(doc) {
   for (var i = 0; i < doc.segments.length; i++) {
     var s = doc.segments[i];
     if (!isObject(s) || !isObject(s.source) || !isObject(s.generated) || typeof s.kind !== 'string' ||
-        !isUint(s.source.start) || !isUint(s.source.end) || !isUint(s.generated.start) || !isUint(s.generated.end)) {
+        !isUint(s.source.start) || !isUint(s.source.end) || !isUint(s.generated.start) || !isUint(s.generated.end) ||
+        !isTextOrAbsent(s.ident) || !isTextOrAbsent(s.name)) {
       return { ok: false, error: 'segment ' + i + ' is malformed' };
+    }
+  }
+  if (doc.asm !== undefined && doc.asm !== null) {
+    if (!Array.isArray(doc.asm)) { return { ok: false, error: 'asm list is malformed' }; }
+    for (var a = 0; a < doc.asm.length; a++) {
+      var line = doc.asm[a];
+      var g = isObject(line) ? line.generated : null;
+      if (!isObject(line) || typeof line.text !== 'string' ||
+          (g !== undefined && g !== null && (!isObject(g) || !isUint(g.start) || !isUint(g.end)))) {
+        return { ok: false, error: 'asm line ' + a + ' is malformed' };
+      }
     }
   }
   return { ok: true };
 }
+
+// ---- Segment index ---------------------------------------------------------
 
 function sortedIndexes(count, less) {
   var ix = new Array(count);
@@ -475,6 +520,9 @@ function buildIndex(doc) {
     parent[i] = (p === null || p === undefined) ? -1 : (isUint(p) && p < i ? p : -2);
     if (parent[i] === -2) { anomalies.push('segment ' + i + ' has a parent that does not precede it'); parent[i] = -1; }
     if (sE[i] <= sS[i] || gE[i] <= gS[i]) { anomalies.push('segment ' + i + ' has an empty range'); }
+    if (s.source.start > srcOff.totalBytes || s.source.end > srcOff.totalBytes || s.generated.start > genOff.totalBytes || s.generated.end > genOff.totalBytes) {
+      anomalies.push('segment ' + i + ' has an offset outside its text');
+    }
   }
   var end = new Int32Array(n);
   for (i = 0; i < n; i++) { end[i] = i + 1; }
@@ -489,7 +537,6 @@ function buildIndex(doc) {
       anomalies.push('segment ' + i + ' is not inside its parent');
     }
   }
-  var sound = anomalies.length === 0;
   var order = sortedIndexes(n, function (a, b) { return sS[a] - sS[b] || sE[b] - sE[a] || a - b; });
   var cellStart = [];
   var cellEnd = [];
@@ -543,6 +590,7 @@ function buildIndex(doc) {
     stack.push(x);
   }
   popUntil(Infinity);
+  var sound = anomalies.length === 0;
 
   var twinGroups = Object.create(null);
   for (i = 0; i < n; i++) {
@@ -550,29 +598,22 @@ function buildIndex(doc) {
     var key = segs[i].expr_index + ':' + sS[i] + ':' + sE[i];
     (twinGroups[key] = twinGroups[key] || []).push(i);
   }
-  var twins = new Array(n);
-  for (i = 0; i < n; i++) { twins[i] = []; }
+  var twinGroupOf = new Array(n);
   for (var k in twinGroups) {
     var group = twinGroups[k];
-    if (group.length < 2) { continue; }
-    for (var a = 0; a < group.length; a++) {
-      for (var b = 0; b < group.length; b++) {
-        stats.indexSteps++;
-        if (a !== b && !(group[b] > group[a] && group[b] < end[group[a]]) && !(group[a] > group[b] && group[a] < end[group[b]])) {
-          twins[group[a]].push(group[b]);
-        }
-      }
-    }
+    for (var a = 0; a < group.length; a++) { twinGroupOf[group[a]] = group.length > 1 ? group : null; }
   }
   var srcOrder = order.filter(function (x2) { return sE[x2] > sS[x2]; });
 
   return {
     n: n, segs: segs, srcOff: srcOff, genOff: genOff,
-    sS: sS, sE: sE, gS: gS, gE: gE, parent: parent, end: end,
+    sS: sS, sE: sE, gS: gS, gE: gE, parent: parent,
     cellStart: cellStart, cellEnd: cellEnd, cellHits: cellHits,
-    twins: twins, srcOrder: srcOrder, anomalies: anomalies, sound: sound
+    twinGroupOf: twinGroupOf, end: end, srcOrder: srcOrder, anomalies: anomalies, sound: sound
   };
 }
+
+// ---- Lookups and focus -----------------------------------------------------
 
 function upperBound(arr, value) {
   var lo = 0;
@@ -658,13 +699,25 @@ function ancestorsOf(ix, list) {
   return out;
 }
 
+function twinsOf(ix, x) {
+  var group = ix.twinGroupOf[x];
+  var out = [];
+  if (!group) { return out; }
+  for (var b = 0; b < group.length; b++) {
+    stats.lookupSteps++;
+    var y = group[b];
+    if (y !== x && !(y > x && y < ix.end[x]) && !(x > y && x < ix.end[y])) { out.push(y); }
+  }
+  return out;
+}
+
 function makeFocus(ix, origin, primary) {
   var own = Object.create(null);
   var i;
   for (i = 0; i < primary.length; i++) { own[primary[i]] = true; }
   var twinSet = Object.create(null);
   for (i = 0; i < primary.length; i++) {
-    var t = ix.twins[primary[i]];
+    var t = twinsOf(ix, primary[i]);
     for (var j = 0; j < t.length; j++) { if (!own[t[j]]) { twinSet[t[j]] = true; } }
   }
   var twins = Object.keys(twinSet).map(Number).sort(function (a, b) { return a - b; });
@@ -680,7 +733,7 @@ function focusFromGen(ix, a, b) {
 }
 
 function focusFromSegment(ix, i) {
-  return makeFocus(ix, 'segment', i >= 0 && i < ix.n ? [i] : []);
+  return makeFocus(ix, 'segment', ix.sound && i >= 0 && i < ix.n ? [i] : []);
 }
 
 function focusRanges(ix, focus, side) {
@@ -698,6 +751,8 @@ function focusRanges(ix, focus, side) {
   return { primary: ranges(focus.primary), twin: ranges(focus.twins), context: ranges(focus.ancestors) };
 }
 
+// ---- Atoms: spans of a pane, with marks for invisible characters -----------
+
 function mergeSorted(a, b) {
   var out = new Int32Array(a.length + b.length);
   var i = 0;
@@ -710,16 +765,61 @@ function mergeSorted(a, b) {
   return out;
 }
 
-function makeAtoms(text, tokens, cuts) {
-  var n = text.length;
-  var specials = [];
-  var specialAt = Object.create(null);
+function codePointBefore(t, i) {
+  if (i <= 0) { return ''; }
+  var c = t.charCodeAt(i - 1);
+  if (c >= 0xDC00 && c <= 0xDFFF && i >= 2) {
+    var h = t.charCodeAt(i - 2);
+    if (h >= 0xD800 && h <= 0xDBFF) { return t.slice(i - 2, i); }
+  }
+  return t.charAt(i - 1);
+}
+
+function codePointAfter(t, i) {
+  return i < t.length ? String.fromCodePoint(codePointAt(t, i)) : '';
+}
+
+function endsPictograph(t, i) {
+  var before = codePointBefore(t, i);
+  if (before === '\uFE0F' || before === '\uFE0E') { before = codePointBefore(t, i - 1); }
+  return before !== '' && PICTOGRAPH.test(before);
+}
+
+function belongsToText(t, at, ch) {
+  var code = ch.charCodeAt(0);
+  if (code === 0x200D) { return endsPictograph(t, at) && PICTOGRAPH.test(codePointAfter(t, at + 1)); }
+  if (code === 0xFE0F || code === 0xFE0E) { return PICTOGRAPH.test(codePointBefore(t, at)); }
+  if (code === 0x200C) { return ARABIC.test(codePointBefore(t, at)) && ARABIC.test(codePointAfter(t, at + 1)); }
+  return false;
+}
+
+function specialRuns(text) {
+  var runs = [];
   var m;
   SPECIAL.lastIndex = 0;
   while ((m = SPECIAL.exec(text)) !== null) {
     stats.atomSteps++;
-    specials.push(m.index, m.index + m[0].length);
-    specialAt[m.index] = m[0].length;
+    if (m[0].length === 1 && belongsToText(text, m.index, m[0])) { continue; }
+    var last = runs.length - 3;
+    if (last >= 0 && runs[last + 1] === m.index && runs[last + 2] === m[0]) {
+      runs[last + 1] = m.index + m[0].length;
+    } else {
+      runs.push(m.index, m.index + m[0].length, m[0]);
+    }
+  }
+  return runs;
+}
+
+function makeAtoms(text, tokens, cuts) {
+  var n = text.length;
+  var found = specialRuns(text);
+  var runStart = [];
+  var runEnd = [];
+  var specials = [];
+  for (var q = 0; q < found.length; q += 3) {
+    runStart.push(found[q]);
+    runEnd.push(found[q + 1]);
+    specials.push(found[q], found[q + 1]);
   }
   var lines = [];
   var nl = text.indexOf('\n');
@@ -738,30 +838,49 @@ function makeAtoms(text, tokens, cuts) {
   var ctl = [];
   var prev = 0;
   var tk = 0;
+  var run = 0;
+  var chips = 0;
+  var capped = false;
   function push2(a, z) {
     if (z <= a || text.charCodeAt(a) === 10) { return; }
     while (tk < tokens.s.length && tokens.e[tk] <= a) { tk++; }
-    var isCtl = specialAt[a] === z - a;
+    while (run < runEnd.length && runEnd[run] <= a) { run++; }
+    var special = run < runStart.length && runStart[run] <= a;
+    var isCtl = special && chips < MAX_CHIPS;
+    if (special && !isCtl) { capped = true; }
+    if (isCtl) { chips++; }
     starts.push(a);
     ends.push(z);
     ctl.push(isCtl ? 1 : 0);
-    classes.push(!isCtl && tk < tokens.s.length && tokens.s[tk] <= a && a < tokens.e[tk] ? tokens.c[tk] : '');
+    classes.push(!special && tk < tokens.s.length && tokens.s[tk] <= a && a < tokens.e[tk] ? tokens.c[tk] : '');
   }
   for (var b = 0; b <= bounds.length; b++) {
     var at = b < bounds.length ? bounds[b] : n;
     if (at > n) { at = n; }
     if (at > prev) { push2(prev, at); prev = at; }
   }
-  return { s: Int32Array.from(starts), e: Int32Array.from(ends), c: classes, ctl: Uint8Array.from(ctl), count: starts.length };
+  return { s: Int32Array.from(starts), e: Int32Array.from(ends), c: classes, ctl: Uint8Array.from(ctl), count: starts.length, chipsCapped: capped };
 }
 
-function specialLabel(code) {
-  var name = NAMES[code];
-  if (name) { return '\u2039' + name + '\u203A'; }
+function hex4(code) {
   var hex = code.toString(16).toUpperCase();
   while (hex.length < 4) { hex = '0' + hex; }
-  return '\u2039' + hex + '\u203A';
+  return hex;
 }
+
+function chipLabel(chunk) {
+  var code = codePointAt(chunk, 0);
+  var count = 0;
+  for (var i = 0; i < chunk.length; i += stepOf(chunk, i)) { count++; }
+  var name = NAMES[code] || hex4(code);
+  return '\u2039' + name + (count > 1 ? '\u00d7' + count : '') + '\u203A';
+}
+
+function shownText(chunk) {
+  return chunk.replace(SPECIAL, '\uFFFD');
+}
+
+// ---- Links in the address (#seg=, #src=, #gen=) ----------------------------
 
 function parseHash(hash) {
   var out = { seg: null, src: null, gen: null, errors: [] };
@@ -791,6 +910,8 @@ function formatHash(link) {
   if (link.gen) { return '#gen=' + link.gen[0] + '-' + link.gen[1]; }
   return '';
 }
+
+// ---- Descriptions ----------------------------------------------------------
 
 function snippet(text) {
   var one = text.replace(/\s+/g, ' ').replace(SPECIAL, '\uFFFD').trim();
@@ -831,6 +952,8 @@ function describeFocus(ix, doc, focus) {
   var twin = focus.twins.length ? ' Also generated: ' + focus.twins.length + ' more region' + (focus.twins.length === 1 ? '' : 's') + '.' : '';
   return names.join('; ') + more + '.' + path + twin;
 }
+
+// ---- The app ---------------------------------------------------------------
 
 function createApp(doc, env) {
   var d = env.document;
@@ -883,14 +1006,15 @@ function createApp(doc, env) {
       var span = el('span');
       var chunk = text.slice(atoms.s[a], atoms.e[a]);
       if (atoms.ctl[a]) {
-        var code = chunk.charCodeAt(0);
+        var code = codePointAt(chunk, 0);
         span.className = 'mv-ctl';
-        span.textContent = specialLabel(code);
+        span.textContent = chipLabel(chunk);
         span.setAttribute('data-ctl', '1');
-        span.setAttribute('title', 'U+' + (code < 0x1000 ? ('0000' + code.toString(16).toUpperCase()).slice(-4) : code.toString(16).toUpperCase()));
+        span.setAttribute('data-len', String(chunk.length));
+        span.setAttribute('title', 'U+' + hex4(code));
       } else {
         if (atoms.c[a]) { span.className = 't-' + atoms.c[a]; }
-        span.textContent = chunk;
+        span.textContent = atoms.chipsCapped ? shownText(chunk) : chunk;
       }
       span.setAttribute('data-a', String(a));
       lines[li].appendChild(span);
@@ -963,7 +1087,7 @@ function createApp(doc, env) {
     var outlineSel = state.pinned && state.pinned.primary.length === 1 ? state.pinned.primary[0] : -1;
     if (outline) { outline.mark(outlineSel); }
     var readout = byId('mv-readout');
-    if (!f) { readout.textContent = ''; return; }
+    if (!f) { readout.textContent = HINT; return; }
     var src = focusRanges(ix, f, 'source');
     var gen = focusRanges(ix, f, 'rust');
     paint(panes.source, src.twin, 'mv-twin');
@@ -974,7 +1098,12 @@ function createApp(doc, env) {
     paintLines(panes.rust, gen.context, 'mv-ctx');
     if (f.userRange && f.userRange.b > f.userRange.a) { paint(panes[f.userRange.pane], [[f.userRange.a, f.userRange.b]], 'mv-link'); }
     if (panes.asm) { paintAsm(gen.primary.concat(gen.twin)); }
-    readout.textContent = state.hover || state.selection ? describeFocus(ix, doc, f) : '';
+    var said = state.hover || state.selection ? describe(f) : '';
+    readout.textContent = said && said !== byId('mv-status').textContent ? said : HINT;
+  }
+
+  function describe(focus) {
+    return ix.sound ? describeFocus(ix, doc, focus) : '';
   }
 
   var asmLines = [];
@@ -994,16 +1123,31 @@ function createApp(doc, env) {
   }
 
   function announce(focus) {
-    byId('mv-status').textContent = describeFocus(ix, doc, focus);
+    if (ix.sound) { byId('mv-status').textContent = describeFocus(ix, doc, focus); }
+  }
+
+  function setHash(hash) {
+    try {
+      if (env.history && env.history.replaceState) {
+        env.history.replaceState(null, '', env.location.href.split('#')[0] + hash);
+        return true;
+      }
+    } catch (e) { void e; }
+    return false;
   }
 
   function scrollTo(pane, ranges) {
     if (!ranges.length) { return; }
     var i = firstAtomEndingAfter(pane, ranges[0][0]);
     if (i >= pane.atoms.count) { return; }
+    var host = pane.host;
+    var box = host.getBoundingClientRect();
+    var at = pane.atomEls[i].getBoundingClientRect();
+    var top = host.scrollTop + (at.top - box.top) - (host.clientHeight - at.height) / 2;
+    var left = host.scrollLeft + (at.left - box.left) - (host.clientWidth - at.width) / 2;
     var reduced = env.matchMedia && env.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var target = pane.atomEls[i];
-    if (target.scrollIntoView) { target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduced ? 'auto' : 'smooth' }); }
+    if (host.scrollTo) { host.scrollTo({ top: top, left: left, behavior: reduced ? 'auto' : 'smooth' }); }
+    else { host.scrollTop = top; host.scrollLeft = left; }
   }
 
   function pin(focus, announceIt) {
@@ -1016,8 +1160,7 @@ function createApp(doc, env) {
     var gen = focusRanges(ix, focus, 'rust');
     if (focus.origin !== 'source') { scrollTo(panes.source, src.primary); }
     if (focus.origin !== 'rust') { scrollTo(panes.rust, gen.primary); }
-    var hash = focus.primary.length === 1 ? '#seg=' + focus.primary[0] : '';
-    if (env.history && env.history.replaceState) { env.history.replaceState(null, '', env.location.href.split('#')[0] + hash); }
+    setHash(focus.primary.length === 1 ? '#seg=' + focus.primary[0] : '');
   }
 
   function clear() {
@@ -1027,7 +1170,7 @@ function createApp(doc, env) {
     state.link = null;
     render();
     byId('mv-status').textContent = 'Selection cleared.';
-    if (env.history && env.history.replaceState) { env.history.replaceState(null, '', env.location.href.split('#')[0]); }
+    setHash('');
   }
 
   function atomOf(target) {
@@ -1036,19 +1179,31 @@ function createApp(doc, env) {
     return e && e.nodeType === 1 ? e : null;
   }
 
+  function signature(focus) {
+    return focus.primary.join(',') + '|' + focus.twins.join(',') + '|' + focus.ancestors.join(',');
+  }
+
+  function hoverOn(focus) {
+    if (state.hover && signature(state.hover) === signature(focus)) { return; }
+    state.hover = focus;
+    render();
+  }
+
   function wirePane(pane) {
     var side = pane.name;
     pane.root.addEventListener('pointerover', function (ev) {
       var a = atomOf(ev.target);
-      if (!a) { return; }
+      if (!a) {
+        if (state.hover) { state.hover = null; state.lastHoverKey = ''; render(); }
+        return;
+      }
       var idx = Number(a.getAttribute('data-a'));
       var key = side + idx;
       if (key === state.lastHoverKey) { return; }
       state.lastHoverKey = key;
       var s = pane.atoms.s[idx];
       var e = pane.atoms.e[idx];
-      state.hover = side === 'source' ? focusFromSource(ix, s, e) : focusFromGen(ix, s, e);
-      render();
+      hoverOn(side === 'source' ? focusFromSource(ix, s, e) : focusFromGen(ix, s, e));
     });
     pane.root.addEventListener('pointerleave', function () {
       state.hover = null;
@@ -1064,7 +1219,14 @@ function createApp(doc, env) {
       pin(side === 'source' ? focusFromSource(ix, s, e) : focusFromGen(ix, s, e), true);
     });
     pane.host.setAttribute('tabindex', '0');
+    pane.host.addEventListener('copy', function (ev) {
+      var r = selectedRange();
+      if (!r || r.pane !== side || !ev.clipboardData) { return; }
+      ev.clipboardData.setData('text/plain', pane.text.slice(r.a, r.b));
+      ev.preventDefault();
+    });
     pane.host.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && !ev.altKey) { clear(); return; }
       if (!ev.altKey) { return; }
       var cur = state.pinned && state.pinned.primary.length ? state.pinned.primary[0] : -1;
       var order = side === 'source' ? ix.srcOrder : null;
@@ -1105,23 +1267,28 @@ function createApp(doc, env) {
     return -1;
   }
 
-  function onSelection() {
+  function selectedRange() {
     var sel = d.getSelection();
-    state.selection = null;
-    if (sel && !sel.isCollapsed && sel.rangeCount > 0) {
-      var r = sel.getRangeAt(0);
-      var names = ['source', 'rust'];
-      for (var i = 0; i < names.length; i++) {
-        var pane = panes[names[i]];
-        if (pane.root.contains(r.startContainer) && pane.root.contains(r.endContainer)) {
-          var a = domPointToOffset(pane, r.startContainer, r.startOffset);
-          var b = domPointToOffset(pane, r.endContainer, r.endOffset);
-          if (a >= 0 && b > a) {
-            state.selection = names[i] === 'source' ? focusFromSource(ix, a, b) : focusFromGen(ix, a, b);
-            state.selection.selectionRange = { pane: names[i], a: a, b: b };
-          }
-        }
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) { return null; }
+    var r = sel.getRangeAt(0);
+    var names = ['source', 'rust'];
+    for (var i = 0; i < names.length; i++) {
+      var pane = panes[names[i]];
+      if (pane.root.contains(r.startContainer) && pane.root.contains(r.endContainer)) {
+        var a = domPointToOffset(pane, r.startContainer, r.startOffset);
+        var b = domPointToOffset(pane, r.endContainer, r.endOffset);
+        if (a >= 0 && b > a) { return { pane: names[i], a: a, b: b }; }
       }
+    }
+    return null;
+  }
+
+  function onSelection() {
+    var r = selectedRange();
+    state.selection = null;
+    if (r) {
+      state.selection = r.pane === 'source' ? focusFromSource(ix, r.a, r.b) : focusFromGen(ix, r.a, r.b);
+      state.selection.selectionRange = r;
     }
     render();
   }
@@ -1145,6 +1312,7 @@ function createApp(doc, env) {
       li.setAttribute('aria-selected', 'false');
       li.setAttribute('tabindex', '-1');
       var row = el('div', 'mv-o');
+      row.appendChild(el('span', 'mv-o-toggle'));
       row.appendChild(el('span', 'mv-o-kind', doc.segments[i].kind));
       row.appendChild(el('span', 'mv-o-label', segmentLabel(ix, doc, i)));
       li.appendChild(row);
@@ -1166,11 +1334,22 @@ function createApp(doc, env) {
     }
     for (i = 0; i < ix.n; i++) {
       if (groups[i] && items[i].getAttribute('aria-expanded') === 'false') { groups[i].hidden = true; }
+      if (!groups[i]) { items[i].firstChild.firstChild.className = 'mv-o-toggle mv-o-leaf'; }
     }
     host.appendChild(tree);
     var current = ix.n ? 0 : -1;
     var marked = -1;
     if (ix.n) { items[0].setAttribute('tabindex', '0'); }
+
+    function keepInView(row) {
+      var box = host.parentNode;
+      if (!row.getBoundingClientRect || !box.getBoundingClientRect) { return; }
+      var r = row.getBoundingClientRect();
+      var b = box.getBoundingClientRect();
+      if (r.height === 0) { return; }
+      if (r.top < b.top) { box.scrollTop += r.top - b.top; }
+      else if (r.bottom > b.bottom) { box.scrollTop += r.bottom - b.bottom; }
+    }
 
     function visible(i2) {
       var q = ix.parent[i2];
@@ -1190,6 +1369,11 @@ function createApp(doc, env) {
       return i2;
     }
     function select(i2) { pin(focusFromSegment(ix, i2), true); }
+    function setOpen(i2, open) {
+      if (!groups[i2]) { return; }
+      items[i2].setAttribute('aria-expanded', open ? 'true' : 'false');
+      groups[i2].hidden = !open;
+    }
 
     tree.addEventListener('keydown', function (ev) {
       if (current < 0) { return; }
@@ -1200,10 +1384,10 @@ function createApp(doc, env) {
       else if (k === 'Home') { next = 0; }
       else if (k === 'End') { next = step(ix.n, -1); }
       else if (k === 'ArrowRight') {
-        if (items[current].getAttribute('aria-expanded') === 'false') { items[current].setAttribute('aria-expanded', 'true'); groups[current].hidden = false; ev.preventDefault(); return; }
+        if (items[current].getAttribute('aria-expanded') === 'false') { setOpen(current, true); ev.preventDefault(); return; }
         next = items[current].getAttribute('aria-expanded') === 'true' ? current + 1 : -2;
       } else if (k === 'ArrowLeft') {
-        if (items[current].getAttribute('aria-expanded') === 'true') { items[current].setAttribute('aria-expanded', 'false'); groups[current].hidden = true; ev.preventDefault(); return; }
+        if (items[current].getAttribute('aria-expanded') === 'true') { setOpen(current, false); ev.preventDefault(); return; }
         next = ix.parent[current] >= 0 ? ix.parent[current] : -2;
       } else if (k === 'Enter' || k === ' ') { select(current); ev.preventDefault(); return; }
       else if (k === 'Escape') { clear(); return; }
@@ -1216,6 +1400,11 @@ function createApp(doc, env) {
       while (t && t !== tree && !(t.getAttribute && t.getAttribute('data-i') !== null && t.getAttribute('role') === 'treeitem')) { t = t.parentNode; }
       if (!t || t === tree) { return; }
       var i2 = Number(t.getAttribute('data-i'));
+      var hit = ev.target;
+      if (hit && hit.classList && hit.classList.contains('mv-o-toggle') && groups[i2]) {
+        setOpen(i2, items[i2].getAttribute('aria-expanded') !== 'true');
+        return;
+      }
       moveTo(i2);
       select(i2);
     });
@@ -1226,15 +1415,18 @@ function createApp(doc, env) {
       var i2 = Number(t.getAttribute('data-i'));
       if (state.lastHoverKey === 'o' + i2) { return; }
       state.lastHoverKey = 'o' + i2;
-      state.hover = focusFromSegment(ix, i2);
-      render();
+      hoverOn(focusFromSegment(ix, i2));
     });
     tree.addEventListener('pointerleave', function () { state.hover = null; state.lastHoverKey = ''; render(); });
     return {
       mark: function (i2) {
         if (i2 === marked) { return; }
         if (marked >= 0) { items[marked].setAttribute('aria-selected', 'false'); }
-        if (i2 >= 0) { items[i2].setAttribute('aria-selected', 'true'); }
+        if (i2 >= 0) {
+          items[i2].setAttribute('aria-selected', 'true');
+          for (var q = ix.parent[i2]; q >= 0; q = ix.parent[q]) { setOpen(q, true); }
+          keepInView(items[i2].firstChild);
+        }
         marked = i2;
       },
       items: items
@@ -1279,10 +1471,14 @@ function createApp(doc, env) {
     var link = linkFor();
     var base = env.location.href.split('#')[0];
     if (!link) { byId('mv-status').textContent = 'Nothing to link: pin a segment or select text first.'; return; }
-    var url = base + formatHash(link);
-    if (env.history && env.history.replaceState) { env.history.replaceState(null, '', formatHash(link)); }
-    var done = function () { byId('mv-status').textContent = 'Link copied: ' + formatHash(link); };
-    var fallback = function () { byId('mv-status').textContent = 'Link is in the address bar: ' + formatHash(link); };
+    var hash = formatHash(link);
+    var url = base + hash;
+    var inBar = setHash(hash);
+    if (!inBar) {
+      try { env.location.hash = hash; inBar = true; } catch (e) { void e; }
+    }
+    var done = function () { byId('mv-status').textContent = 'Link copied: ' + hash; };
+    var fallback = function () { byId('mv-status').textContent = (inBar ? 'Link is in the address bar: ' : 'Link: ') + hash; };
     if (env.navigator && env.navigator.clipboard && env.navigator.clipboard.writeText) {
       env.navigator.clipboard.writeText(url).then(done, fallback);
     } else { fallback(); }
@@ -1311,7 +1507,7 @@ function createApp(doc, env) {
       asmRoot.appendChild(line);
       if (range) {
         (function (r, node) {
-          node.addEventListener('pointerover', function () { state.hover = focusFromGen(ix, r[0], r[1]); render(); });
+          node.addEventListener('pointerover', function () { hoverOn(focusFromGen(ix, r[0], r[1])); });
           node.addEventListener('pointerleave', function () { state.hover = null; render(); });
         })(range, line);
       }
@@ -1342,15 +1538,22 @@ function createApp(doc, env) {
   if (ix.anomalies.length) {
     var banner = byId('mv-banner');
     banner.hidden = false;
+    banner.setAttribute('role', 'alert');
     banner.textContent = 'This document breaks the version 1 invariants (' + ix.anomalies[0] + '); cross-highlighting is disabled.';
   }
-  if (panes.source.plain || panes.rust.plain) {
-    byId('mv-status').textContent = 'Syntax highlighting is off for a very large text.';
+  var notices = [];
+  if (panes.source.plain || panes.rust.plain) { notices.push('Syntax highlighting is off for a very large text.'); }
+  if (panes.source.atoms.chipsCapped || panes.rust.atoms.chipsCapped) {
+    notices.push('Control and invisible characters beyond the first ' + MAX_CHIPS + ' in a text are shown as U+FFFD.');
   }
+  byId('mv-status').textContent = notices.join(' ');
   d.documentElement.setAttribute('data-mv', 'ready');
+  render();
   applyLink(parseHash(env.location.hash));
   return { ix: ix, state: state, panes: panes, pin: pin, focusFromSegment: focusFromSegment, render: render };
 }
+
+// ---- Boot and exports ------------------------------------------------------
 
 function showError(d, message) {
   var box = d.getElementById('mv-banner');
@@ -1391,7 +1594,8 @@ var api = {
   makeAtoms: makeAtoms, parseHash: parseHash, formatHash: formatHash,
   segmentName: segmentName, describeFocus: describeFocus,
   vocab: { keyword: MARIGOLD_KEYWORDS, function: MARIGOLD_FUNCTIONS, type: MARIGOLD_TYPES },
-  limits: { MAX_TOKENIZE_UNITS: MAX_TOKENIZE_UNITS, MAX_ATOMS: MAX_ATOMS }
+  chipLabel: chipLabel, shownText: shownText,
+  limits: { MAX_TOKENIZE_UNITS: MAX_TOKENIZE_UNITS, MAX_ATOMS: MAX_ATOMS, OUTLINE_EXPAND_ALL_LIMIT: OUTLINE_EXPAND_ALL_LIMIT, MAX_CHIPS: MAX_CHIPS }
 };
 
 root.MarigoldViewer = api;
