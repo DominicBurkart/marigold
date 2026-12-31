@@ -956,6 +956,8 @@ fn huge_kind_strategy() -> impl Strategy<Value = StreamFunctionKind> {
 #[test]
 fn resolutions_with_counts_too_large_to_compute_pass_the_checked_constructor() {
     crate::complexity::cardinality_join::within_deadline(|| {
+        let too_large = exact(1_000_000).after(&StreamFunctionKind::Permutations(52_429));
+        assert_eq!(too_large.hi().map(Symbolic::try_evaluate), Some(None));
         let strategy = (
             prop_oneof![
                 Just(exact(1_000_000)),
