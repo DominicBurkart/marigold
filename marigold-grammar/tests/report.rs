@@ -5203,6 +5203,15 @@ fn r4_a1_only_with_show_noise_shows_the_echoes_of_the_selected_diagnostics_and_n
             .with_show_noise(true),
     );
     assert_eq!(summary.json["counts"]["shown"], 2);
+    let twice = render_with(
+        &fx,
+        &mapped,
+        &opts(Detail::Snippet)
+            .with_only(["d1", "d2"])
+            .with_show_noise(true),
+    );
+    assert_eq!(expanded_ids(&twice.human), ["d1", "d2"], "{}", twice.human);
+    assert_eq!(twice.json["counts"]["shown"], 2);
     let other = render_with(
         &fx,
         &mapped,
@@ -5732,6 +5741,11 @@ fn r4_m_echoes_are_attributed_by_the_secondary_spans_they_share_up_to_the_docume
     );
     assert_eq!(hidden, 1);
     let (per, _) = run(
+        &[vec![("k01", "l", 3)], vec![("k02", "l", 3)]],
+        &[("k01", "l", 3), ("k01", "l", 3), ("k02", "l", 3)],
+    );
+    assert_eq!(per, vec![0, 0], "a span listed twice votes once");
+    let (per, _) = run(
         &[vec![("k01", "a", 3)], vec![("k01", "b", 3)]],
         &[("k01", "a", 3)],
     );
@@ -6053,4 +6067,90 @@ fn r4_u_combining_marks_of_every_script_take_no_column() {
         let prefix = "fn f(x: i32) -> i32 { let b: u8 = \"".len();
         assert_eq!(caret, prefix + columns, "{text:?}\n{}", r.human);
     }
+}
+
+fn titles_at_level_zero(messages: &[String], width: usize) -> Vec<String> {
+    let fx = load("remap", "f01_undefined_fn");
+    let base = remap_all(&fx);
+    let mapped: Vec<MappedDiagnostic> = messages
+        .iter()
+        .map(|m| {
+            let mut d = base[0].clone();
+            d.message = m.clone();
+            d.code = None;
+            d
+        })
+        .collect();
+    let r = render_with(&fx, &mapped, &opts(Detail::Summary).with_width(width));
+    lines_of(&r.human)
+        .into_iter()
+        .filter(|l| l.contains(" --> "))
+        .map(|l| {
+            let start = l.find(": ").unwrap() + 2;
+            l[start..l.find(" --> ").unwrap()].to_string()
+        })
+        .collect()
+}
+
+#[test]
+fn r4_v_titles_that_share_their_first_28_columns_keep_their_ends_and_others_their_starts() {
+    let common = format!("{}abc", "abcdefg ".repeat(3));
+    assert_eq!(common.len(), 27);
+    let tail = " long long long long long tail";
+    let at28 = titles_at_level_zero(
+        &[format!("{common}X{tail}1"), format!("{common}Y{tail}2")],
+        80,
+    );
+    for t in &at28 {
+        assert!(t.ends_with("...") && !t.contains(" ... "), "{t}");
+        assert!(t.starts_with(&common[..24]), "{t}");
+    }
+    assert_ne!(at28[0], at28[1]);
+    let at29 = titles_at_level_zero(
+        &[format!("{common}qX{tail}1"), format!("{common}qY{tail}2")],
+        80,
+    );
+    for (t, last) in at29.iter().zip(["tail1", "tail2"]) {
+        assert!(t.contains(" ... ") && t.ends_with(last), "{t}");
+    }
+    assert_ne!(at29[0], at29[1]);
+}
+
+#[test]
+fn r4_w_a_help_lists_its_unmapped_labels_from_the_second_one_up_to_four() {
+    let s = synth("let b: u8 = \"y\"; b", false);
+    let at = s.body_at + 12;
+    let render = |labels: usize| -> String {
+        let spans: Vec<Value> = (0..labels)
+            .map(|i| json!({"file_name": "lib.rs", "byte_start": 0, "byte_end": 1, "is_primary": i == 0, "label": format!("type {i}")}))
+            .collect();
+        let d: RustcDiagnostic = serde_json::from_value(json!({
+            "message": "mismatched types", "code": {"code": "E0308"}, "level": "error",
+            "spans": [{"file_name": "gen.rs", "byte_start": at, "byte_end": at + 3, "is_primary": true, "label": "here"}],
+            "children": [{"message": "these types implement it", "level": "help", "code": null, "spans": spans, "children": []}],
+            "rendered": null
+        }))
+        .unwrap();
+        let mapped = synth_map(&s, &[d]);
+        let r = render_with(
+            &synth_fx(&s),
+            &mapped,
+            &opts(Detail::Context).with_width(200),
+        );
+        r.human.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    assert!(!render(0).contains("implement it:"), "{}", render(0));
+    assert!(!render(1).contains("implement it:"), "{}", render(1));
+    assert!(
+        render(2).contains("implement it: type 0; type 1 "),
+        "{}",
+        render(2)
+    );
+    assert!(
+        render(4).contains("implement it: type 0; type 1; type 2; type 3 ")
+            && !render(4).contains("(and"),
+        "{}",
+        render(4)
+    );
+    assert!(render(5).contains("type 3 (and 1 more)"), "{}", render(5));
 }

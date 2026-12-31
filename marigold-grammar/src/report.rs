@@ -5287,4 +5287,51 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn titles_are_cut_at_words_unless_that_would_keep_less_than_half_of_the_room() {
+        assert_eq!(
+            truncate_words("abcdefghi klmnopqrstuvwxyz", 19),
+            "abcdefghi klmnop..."
+        );
+        assert_eq!(
+            truncate_words("abcdefghij klmnopqrstuvwxyz", 20),
+            "abcdefghij..."
+        );
+        assert_eq!(truncate_words("abc", 3), "abc");
+    }
+
+    #[test]
+    fn a_title_keeps_its_last_words_after_dots_from_sixteen_columns_of_room() {
+        assert_eq!(
+            truncate_title("aaaa bbbb cccc dddd eeee fff", 16),
+            "aaaa ... fff"
+        );
+        assert_eq!(
+            truncate_title("aaaa bbbb cccc dddd eeee fff", 15),
+            "aaaa bbbb cc..."
+        );
+        let long = "head words go here and more words then tailwordsixteen6";
+        assert_eq!(
+            truncate_title(long, 48),
+            "head words go here and more ... tailwordsixteen6"
+        );
+        assert_eq!(
+            truncate_title(long, 54),
+            "head words go here and more words ... tailwordsixteen6"
+        );
+        assert_eq!(truncate_title(long, 60), long);
+    }
+
+    #[test]
+    fn a_note_whose_label_is_wider_than_the_line_still_wraps_its_text_at_ten_columns() {
+        let src = "fn f(x: i32) -> i32 { x + 1 }\nrange(0, 2).map(f).return";
+        let program = marigold_generate(src).unwrap();
+        let ctx = ReportContext::new(src, "p.marigold", &program, "");
+        let report = Report::new(&ctx, &[]);
+        let label = "x".repeat(100);
+        let lines = report.note_lines("", Style::Note, &label, "abcdefghij klm", 60);
+        assert_eq!(lines.len(), 2);
+        assert!(lines.iter().all(|l| cols(&l.text) <= 60));
+    }
 }
