@@ -8,11 +8,14 @@
 
 use marigold_grammar::emit::EmitDocument;
 use marigold_grammar::marigold_generate;
-use marigold_grammar::viewer::render_html;
+use marigold_grammar::viewer::{render_html, render_html_with, ViewerOptions};
 use serde_json::Value;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+const HANG_GUARD_SECONDS: u64 = 60;
 
 fn marigold() -> Command {
     Command::new(env!("CARGO_BIN_EXE_marigold"))
@@ -30,10 +33,8 @@ fn golden_variant() -> &'static str {
     }
 }
 
-fn run_stdin(args: &[&str], input: &[u8]) -> Output {
-    let mut child = marigold()
-        .arg("emit")
-        .args(args)
+fn run_guarded(mut command: Command, input: &[u8]) -> Output {
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -44,9 +45,60 @@ fn run_stdin(args: &[&str], input: &[u8]) -> Output {
     let writer = std::thread::spawn(move || {
         let _ = stdin.write_all(&input);
     });
-    let out = child.wait_with_output().unwrap();
+    let mut stdout = child.stdout.take().unwrap();
+    let mut stderr = child.stderr.take().unwrap();
+    let out_reader = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stdout.read_to_end(&mut bytes);
+        bytes
+    });
+    let err_reader = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stderr.read_to_end(&mut bytes);
+        bytes
+    });
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(HANG_GUARD_SECONDS),
+            "hang guard: the marigold process ran for more than {HANG_GUARD_SECONDS}s"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    };
     writer.join().unwrap();
-    out
+    Output {
+        status,
+        stdout: out_reader.join().unwrap(),
+        stderr: err_reader.join().unwrap(),
+    }
+}
+
+fn run_stdin(args: &[&str], input: &[u8]) -> Output {
+    let mut command = marigold();
+    command.arg("emit").args(args);
+    run_guarded(command, input)
+}
+
+fn run_file(args: &[&str], path: &Path) -> Output {
+    let mut command = marigold();
+    command.arg("emit").args(args).arg(path);
+    run_guarded(command, b"")
+}
+
+fn temp_program(file_name: &str, source: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("marigold-html-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(file_name);
+    std::fs::write(&path, source).unwrap();
+    path
+}
+
+fn title_of(page: &str) -> &str {
+    let start = page.find("<title>").unwrap() + "<title>".len();
+    &page[start..start + page[start..].find("</title>").unwrap()]
 }
 
 fn programs() -> Vec<(String, String)> {
@@ -105,32 +157,54 @@ fn the_embedded_document_is_the_golden_json_document() {
 }
 
 #[test]
-fn html_is_deterministic_and_the_same_from_a_file_and_from_stdin() {
+fn html_is_deterministic_and_a_file_differs_from_stdin_only_by_its_title() {
     let (name, src) = programs()
         .into_iter()
         .find(|(n, _)| n.starts_with("g16"))
         .unwrap();
-    let path = std::env::temp_dir().join(format!(
-        "marigold-html-{}-{name}.marigold",
-        std::process::id()
-    ));
-    std::fs::write(&path, &src).unwrap();
-    let a = marigold()
-        .args(["emit", "--format", "html"])
-        .arg(&path)
-        .output()
-        .unwrap();
-    let b = marigold()
-        .args(["emit", "--format", "html"])
-        .arg(&path)
-        .output()
-        .unwrap();
+    let path = temp_program(&format!("{name}.marigold"), &src);
+    let a = run_file(&["--format", "html"], &path);
+    let b = run_file(&["--format", "html"], &path);
     let c = run_stdin(&["--format", "html"], src.as_bytes());
     let _ = std::fs::remove_file(&path);
     assert!(a.status.success());
     assert_eq!(a.stdout, b.stdout);
-    assert_eq!(a.stdout, c.stdout);
     assert!(a.stdout.is_ascii());
+    let from_file = String::from_utf8(a.stdout).unwrap();
+    let from_stdin = String::from_utf8(c.stdout).unwrap();
+    assert_ne!(from_file, from_stdin, "the file's name is in its title");
+    assert_eq!(
+        from_file.replacen(
+            &format!("<title>{name}</title>"),
+            "<title>Marigold source map</title>",
+            1
+        ),
+        from_stdin
+    );
+}
+
+#[test]
+fn the_page_title_is_the_file_stem_escaped_and_the_default_for_stdin() {
+    let src = "range(0, 3).return";
+    let program = marigold_generate(src).unwrap();
+    let document = EmitDocument::new(src, &program.rust, &program.map);
+    for stem in ["plain", "with space", "a<b>&\"'", "e\u{301}\u{1f600}"] {
+        let path = temp_program(&format!("{stem}.marigold"), src);
+        let out = run_file(&["--format", "html"], &path);
+        let _ = std::fs::remove_file(&path);
+        assert!(out.status.success(), "{stem}");
+        let page = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(
+            page,
+            render_html_with(&document, &ViewerOptions::new().with_title(stem)),
+            "{stem}"
+        );
+        assert!(!title_of(&page).contains(['<', '>', '"']), "{stem}");
+    }
+    let out = run_stdin(&["--format", "html"], src.as_bytes());
+    let page = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(page, render_html(&document));
+    assert_eq!(title_of(&page), "Marigold source map");
 }
 
 #[test]
@@ -149,10 +223,10 @@ fn a_program_that_does_not_compile_fails_exactly_like_format_rust() {
 
 #[test]
 fn an_unreadable_input_exits_2_with_no_page() {
-    let out = marigold()
-        .args(["emit", "--format", "html", "/nonexistent/file.marigold"])
-        .output()
-        .unwrap();
+    let out = run_file(
+        &["--format", "html"],
+        Path::new("/nonexistent/file.marigold"),
+    );
     assert_eq!(out.status.code(), Some(2));
     assert!(out.stdout.is_empty());
 }
@@ -168,14 +242,11 @@ fn the_empty_program_has_a_page_with_no_segments() {
 
 #[test]
 fn help_describes_the_html_format_and_unknown_formats_are_still_rejected() {
-    let help = marigold().args(["emit", "--help"]).output().unwrap();
+    let help = run_stdin(&["--help"], b"");
     let text = String::from_utf8_lossy(&help.stdout);
     assert!(text.contains("html"), "{text}");
     assert!(text.contains("#seg=N"), "{text}");
-    let bad = marigold()
-        .args(["emit", "--format", "pdf"])
-        .output()
-        .unwrap();
+    let bad = run_stdin(&["--format", "pdf"], b"");
     assert_eq!(bad.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&bad.stderr).contains("html"));
 }
@@ -195,6 +266,17 @@ fn a_reader_that_goes_away_early_is_not_an_error() {
         .write_all(b"range(0, 3).return")
         .unwrap();
     drop(child.stdout.take());
-    let status = child.wait().unwrap();
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if started.elapsed() > Duration::from_secs(HANG_GUARD_SECONDS) {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("hang guard: the marigold process ran for more than {HANG_GUARD_SECONDS}s");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
     assert!(status.success());
 }

@@ -65,7 +65,7 @@ enum MarigoldCommand {
         /// Path of the Marigold file to read
         file: Option<String>,
     },
-    /// Print the Rust code generated from a program, or that code with a source map.
+    /// Print the Rust code generated from a program, with a source map, or as a web page.
     ///
     /// With `--format rust` (the default) prints the Rust code the `m!` macro generates
     /// for the program (without the braces `m!` wraps around it). With `--format json`
@@ -75,6 +75,7 @@ enum MarigoldCommand {
     /// shows the program next to the generated code with syntax highlighting; selecting or
     /// pointing at code on one side marks the matching code on the other, and
     /// `#seg=N`, `#src=A-B` and `#gen=A-B` in the address link to a segment or a byte range.
+    /// The page title is the name of FILE without its extension.
     ///
     /// The generated code depends on the build features of this tool. `cargo install
     /// marigold -F cli` builds the grammar with the `io` feature, which is what the `m!`
@@ -332,6 +333,13 @@ fn write_stdout(bytes: &[u8]) -> i32 {
     }
 }
 
+/// The page title for a program read from `file`: its name without the extension.
+#[cfg(feature = "cli")]
+fn file_title(file: Option<&str>) -> Option<String> {
+    let stem = std::path::Path::new(file?).file_stem()?;
+    Some(stem.to_string_lossy().into_owned())
+}
+
 #[cfg(feature = "cli")]
 fn run_emit(format: EmitFormat, file: Option<&str>) -> i32 {
     let Some(source) = read_source(file) else {
@@ -361,7 +369,10 @@ fn run_emit(format: EmitFormat, file: Option<&str>) -> i32 {
         EmitFormat::Html => {
             let document =
                 marigold_grammar::emit::EmitDocument::new(&source, &program.rust, &program.map);
-            write_stdout(marigold_grammar::viewer::render_html(&document).as_bytes())
+            let options = file_title(file)
+                .map(|title| marigold_grammar::viewer::ViewerOptions::new().with_title(title))
+                .unwrap_or_default();
+            write_stdout(marigold_grammar::viewer::render_html_with(&document, &options).as_bytes())
         }
     }
 }
