@@ -1,0 +1,2860 @@
+//! Integration tests for `marigold_grammar::report` (issue #400, T5: ergonomics of mapped errors).
+//!
+//! Ground truth: the real rustc captures under `tests/fixtures/remap/*` (T4) and
+//! `tests/fixtures/report/*` (T5), the independent Python oracle rows of T4
+//! (`expected.jsonl`), and the literal expectations in this file. The renderer's own
+//! output is never used to compute an expectation: positions, widths and covered text are
+//! re-derived from the Marigold source by `report_support`.
+mod report_support;
+
+use marigold_grammar::marigold_generate;
+use marigold_grammar::remap::{MappedDiagnostic, Remapper};
+use marigold_grammar::report::*;
+use marigold_grammar::rustc_json::RustcDiagnostic;
+use proptest::prelude::*;
+use report_support::*;
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+
+const NAME: &str = "prog.marigold";
+const CMD: &str = "marigold build";
+
+const DEFAULT_FEATURES: bool = cfg!(not(any(
+    feature = "io",
+    feature = "tokio",
+    feature = "async-std"
+)));
+
+fn expect<'a>(src: &'a str, o: &'a RenderOptions) -> Expect<'a> {
+    Expect {
+        src,
+        name: NAME,
+        width: o.width.clamp(MIN_WIDTH, MAX_WIDTH),
+        color: o.color,
+        command: CMD,
+    }
+}
+
+struct Rendered {
+    human: String,
+    json: Value,
+}
+
+fn render_with(fx: &Fx, mapped: &[MappedDiagnostic], o: &RenderOptions) -> Rendered {
+    let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+    let report = Report::new(&ctx, mapped);
+    let human = report.render_human(o);
+    let json = report.json_value(o);
+    check_pair(&human, &json, &expect(&fx.src, o)).unwrap_or_else(|e| {
+        panic!(
+            "{}: validator failed: {e}\n--- human ---\n{human}\n--- json ---\n{json:#}",
+            fx.name
+        )
+    });
+    Rendered { human, json }
+}
+
+fn render_fx(dir: &str, name: &str, o: &RenderOptions) -> Rendered {
+    let fx = load(dir, name);
+    let mapped = remap_all(&fx);
+    render_with(&fx, &mapped, o)
+}
+
+fn opts(detail: Detail) -> RenderOptions {
+    RenderOptions::default().with_detail(detail)
+}
+
+fn all_fixtures() -> Vec<(&'static str, String)> {
+    let mut v = Vec::new();
+    for dir in ["remap", "report"] {
+        let root = tests_root().join("fixtures").join(dir);
+        let mut names: Vec<String> = std::fs::read_dir(&root)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().join("bare.jsonl").exists())
+            .map(|e| e.file_name().to_str().unwrap().to_string())
+            .collect();
+        names.sort();
+        v.extend(
+            names
+                .into_iter()
+                .map(|n| (if dir == "remap" { "remap" } else { "report" }, n)),
+        );
+    }
+    v
+}
+
+fn lines_of(s: &str) -> Vec<&str> {
+    s.lines().collect()
+}
+
+const WIDTHS: [usize; 4] = [60, 72, 80, 140];
+
+#[test]
+fn t01_every_real_fixture_renders_valid_human_and_json_at_every_level_width_and_colour() {
+    let fixtures = all_fixtures();
+    assert!(fixtures.len() >= 24, "{}", fixtures.len());
+    let mut renders = 0;
+    for (dir, name) in &fixtures {
+        let fx = load(dir, name);
+        let mapped = remap_all(&fx);
+        for detail in Detail::ALL {
+            for width in WIDTHS {
+                for color in [false, true] {
+                    for show_noise in [false, true] {
+                        let o = opts(detail)
+                            .with_width(width)
+                            .with_color(color)
+                            .with_show_noise(show_noise)
+                            .with_limit(2);
+                        render_with(&fx, &mapped, &o);
+                        renders += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(renders >= 24 * 4 * 4 * 4, "{renders}");
+}
+
+#[test]
+fn t02_colour_only_adds_escape_sequences() {
+    for (dir, name) in all_fixtures() {
+        let fx = load(dir, &name);
+        let mapped = remap_all(&fx);
+        for detail in Detail::ALL {
+            let plain = render_with(&fx, &mapped, &opts(detail).with_show_noise(true)).human;
+            let colour = render_with(
+                &fx,
+                &mapped,
+                &opts(detail).with_show_noise(true).with_color(true),
+            )
+            .human;
+            assert_eq!(strip_ansi(&colour), plain, "{name} {detail:?}");
+            assert!(!plain.contains('\x1b'), "{name}");
+            if plain.contains("error") {
+                assert!(colour.contains("\x1b[1;31m"), "{name}: errors are red");
+            }
+        }
+    }
+}
+
+const S01_L1: &str = "error[E0425]: function `undefined_fn` is not defined
+ --> prog.marigold:1:18 [d1]
+  |
+1 | range(0, 10).map(undefined_fn).write_file(\"out.csv\", csv)
+  |                  ^^^^^^^^^^^^ not found in this scope
+  = in `.map(undefined_fn)` of the output stream at 1:1
+  = help: define `fn undefined_fn(...)` in this program, or fix the name used in
+          `.map(...)`
+  = more: marigold build --only d1 --detail context
+
+1 error shown
+";
+
+#[test]
+fn t03_the_most_common_mistake_reads_as_marigold_not_as_rust() {
+    let r = render_fx("remap", "f01_undefined_fn", &opts(Detail::Snippet));
+    assert_eq!(r.human, S01_L1);
+    let l0 = render_fx("remap", "f01_undefined_fn", &opts(Detail::Summary)).human;
+    assert_eq!(
+        l0,
+        "error[E0425]: function `undefined_fn` is not defined --> prog.marigold:1:18 [d1]\n\n1 error shown\nmore: marigold build --only d1 --detail snippet   (expand one diagnostic)\n"
+    );
+}
+
+const S12_L1: &str = "error[E0308]: `match` arms have incompatible types
+ --> prog.marigold:5:13 [d1]
+  |
+2 |     let y = match x {
+  |             ---------
+3 |         0 => 1,
+  |              - this is found to be of type `{integer}`
+4 |         _ => {
+5 |             \"two\"
+  |             ^^^^^ expected integer, found `&str`
+6 |         }
+7 |     };
+  |     - `match` arms have incompatible types
+  = in the body of fn `pick`
+  = more: marigold build --only d1 --detail context
+
+1 error shown; hidden: 3 warnings from generated code
+more: marigold build --show-noise   (show hidden generated-code diagnostics)
+";
+
+#[test]
+fn t04_a_multi_line_span_is_shown_with_its_first_and_last_line_and_the_inner_spans() {
+    let r = render_fx("remap", "f15_multiline_span", &opts(Detail::Snippet));
+    assert_eq!(r.human, S12_L1);
+}
+
+#[test]
+fn t05_levels_disclose_cumulatively_and_each_level_names_the_next_one() {
+    let fx = load("report", "n02_map_wrong_param_type");
+    let mapped = remap_all(&fx);
+    let mut previous: Option<Vec<String>> = None;
+    for detail in Detail::ALL {
+        let r = render_with(&fx, &mapped, &opts(detail).with_limit(1));
+        let lines: Vec<String> = lines_of(&r.human).iter().map(|l| l.to_string()).collect();
+        if let Some(prev) = previous.filter(|_| detail != Detail::Snippet) {
+            let kept = prev
+                .iter()
+                .filter(|l| !l.trim_start().starts_with("= more:") && !l.contains("shown"))
+                .filter(|l| lines.contains(l))
+                .count();
+            let total = prev
+                .iter()
+                .filter(|l| !l.trim_start().starts_with("= more:") && !l.contains("shown"))
+                .count();
+            assert!(
+                kept * 10 >= total * 8,
+                "{detail:?} dropped content of the previous level: kept {kept} of {total}"
+            );
+        }
+        let more: Vec<&String> = lines
+            .iter()
+            .filter(|l| {
+                l.trim_start().starts_with("= more:")
+                    || l.starts_with("more: marigold build --only")
+            })
+            .collect();
+        match detail.deeper() {
+            Some(next) => {
+                assert_eq!(more.len(), 1, "{detail:?}");
+                assert!(
+                    more[0].contains(&format!("{CMD} --only d1 --detail {}", next.name())),
+                    "{:?}",
+                    more[0]
+                );
+            }
+            None => assert!(more.is_empty(), "the deepest level offers nothing deeper"),
+        }
+        previous = Some(lines);
+    }
+}
+
+#[test]
+fn t06_level_zero_is_one_line_per_diagnostic_and_never_a_snippet() {
+    let r = render_fx(
+        "remap",
+        "f06_mismatched_variable_types",
+        &opts(Detail::Summary),
+    );
+    let l: Vec<&str> = lines_of(&r.human);
+    assert_eq!(l.len(), 7, "{}", r.human);
+    assert!(
+        l[0].starts_with("error[E0277]: items of stream variable `ys` are n"),
+        "{}",
+        l[0]
+    );
+    assert!(l[0].ends_with("--> prog.marigold:4:1~ [d1]"), "{}", l[0]);
+    assert!(l.iter().take(3).all(|x| cols(x) <= 80));
+    assert_eq!(l[4], "3 errors shown");
+    assert_eq!(
+        l[5],
+        "~ marks an approximate position: the whole construct (~~: the whole expression)"
+    );
+    assert_eq!(
+        l[6],
+        "more: marigold build --only d1 --detail snippet   (expand one diagnostic)"
+    );
+    assert!(!r.human.contains(" | "), "no snippet rows at level 0");
+}
+
+#[test]
+fn t07_raw_level_carries_rustcs_text_verbatim_and_lower_levels_never_do() {
+    let fx = load("remap", "f01_undefined_fn");
+    let raw = fx.diags[0].rendered.clone().unwrap();
+    let mapped = remap_all(&fx);
+    let r3 = render_with(&fx, &mapped, &opts(Detail::Raw)).human;
+    for line in raw.trim_end().lines() {
+        assert!(
+            r3.contains(&format!("   | {line}")) || line.is_empty(),
+            "{line:?}\n{r3}"
+        );
+    }
+    for detail in [Detail::Summary, Detail::Snippet, Detail::Context] {
+        let h = render_with(&fx, &mapped, &opts(detail)).human;
+        assert!(
+            !h.contains("--> src/gen.rs"),
+            "{detail:?} leaks rustc's rendering"
+        );
+        let j = render_with(&fx, &mapped, &opts(detail)).json;
+        assert!(j["diagnostics"][0].get("rendered").is_none(), "{detail:?}");
+    }
+    let j3 = render_with(&fx, &mapped, &opts(Detail::Raw)).json;
+    assert_eq!(j3["diagnostics"][0]["rendered"], raw);
+}
+
+#[test]
+fn t08_json_keys_are_exactly_the_documented_set_at_every_level() {
+    for (dir, name) in all_fixtures() {
+        let fx = load(dir, &name);
+        let mapped = remap_all(&fx);
+        for detail in Detail::ALL {
+            let j = render_with(
+                &fx,
+                &mapped,
+                &opts(detail).with_show_noise(true).with_limit(100),
+            )
+            .json;
+            assert_eq!(keys(&j), JSON_TOP_KEYS, "{name}");
+            for d in j["diagnostics"].as_array().unwrap() {
+                assert_eq!(
+                    keys(d),
+                    expected_diag_keys(detail.number() as u64),
+                    "{name} {detail:?} {}",
+                    d["id"]
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn t09_json_levels_are_nested_every_field_of_a_lower_level_is_unchanged_in_a_higher_one() {
+    let fx = load("report", "n02_map_wrong_param_type");
+    let mapped = remap_all(&fx);
+    let docs: Vec<Value> = Detail::ALL
+        .iter()
+        .map(|d| render_with(&fx, &mapped, &opts(*d).with_limit(5)).json)
+        .collect();
+    for pair in docs.windows(2) {
+        let (lo, hi) = (&pair[0]["diagnostics"], &pair[1]["diagnostics"]);
+        assert_eq!(lo.as_array().unwrap().len(), hi.as_array().unwrap().len());
+        for (a, b) in lo.as_array().unwrap().iter().zip(hi.as_array().unwrap()) {
+            for (k, v) in a.as_object().unwrap() {
+                if k == "disclosure" {
+                    continue;
+                }
+                assert_eq!(&b[k], v, "key {k} changed between levels");
+            }
+        }
+    }
+}
+
+#[test]
+fn t10_ids_follow_errors_then_warnings_and_visible_before_hidden_and_do_not_depend_on_options() {
+    let fx = load("remap", "f19_assert_macro_in_library_file");
+    let mapped = remap_all(&fx);
+    let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+    let report = Report::new(&ctx, &mapped);
+    let ids = report.ids();
+    assert_eq!(ids, ["d1", "d2", "d3", "d4"]);
+    let a = render_with(&fx, &mapped, &opts(Detail::Summary)).json;
+    let b = render_with(&fx, &mapped, &opts(Detail::Summary).with_show_noise(true)).json;
+    let ida: Vec<&Value> = a["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| &d["id"])
+        .collect();
+    let idb: Vec<&Value> = b["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| &d["id"])
+        .collect();
+    assert_eq!(ida, [&json!("d1"), &json!("d2")]);
+    assert_eq!(
+        idb,
+        [&json!("d1"), &json!("d2"), &json!("d3"), &json!("d4")]
+    );
+    for (x, y) in a["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(b["diagnostics"].as_array().unwrap())
+    {
+        assert_eq!(
+            x, y,
+            "showing hidden diagnostics must not change the visible ones"
+        );
+    }
+}
+
+#[test]
+fn t11_identical_diagnostics_are_merged_and_counted() {
+    let r = render_fx(
+        "remap",
+        "f19_assert_macro_in_library_file",
+        &opts(Detail::Summary),
+    );
+    let j = &r.json["diagnostics"];
+    assert_eq!(j.as_array().unwrap().len(), 2, "{}", r.human);
+    assert_eq!(j[0]["code"], "E0277");
+    assert_eq!(j[0]["repeats"], 2);
+    assert_eq!(j[1]["code"], "E0369");
+    assert!(lines_of(&r.human)[0].ends_with("[d1 x2]"), "{}", r.human);
+    assert_eq!(r.json["counts"]["errors"], 3);
+    assert!(r.human.contains("3 errors shown"), "{}", r.human);
+}
+
+#[test]
+fn t12_the_second_report_of_a_stage_function_error_in_generated_code_is_an_echo_not_a_second_problem(
+) {
+    for name in [
+        "n02_map_wrong_param_type",
+        "n03_filter_returns_non_bool",
+        "n04_map_two_params",
+    ] {
+        let r = render_fx("report", name, &opts(Detail::Snippet));
+        assert_eq!(r.json["diagnostics"].as_array().unwrap().len(), 1, "{name}");
+        assert_eq!(r.json["counts"]["hidden_echo"], 1, "{name}");
+        assert_eq!(
+            r.json["counts"]["errors"], 2,
+            "{name}: hidden errors still count as errors"
+        );
+        assert_eq!(
+            r.json["hidden"],
+            json!([{"id": "d2", "reason": "generated_echo"}]),
+            "{name}"
+        );
+        assert!(
+            r.human
+                .contains("hidden: 1 error repeated inside generated code"),
+            "{name}\n{}",
+            r.human
+        );
+        let shown = render_fx("report", name, &opts(Detail::Summary).with_show_noise(true));
+        assert_eq!(
+            shown.json["diagnostics"].as_array().unwrap().len(),
+            2,
+            "{name}"
+        );
+        assert!(
+            shown.json["diagnostics"][1]["location"]["role"] != "primary"
+                || shown.json["diagnostics"][1]["location"].is_null(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn t13_an_error_that_only_exists_in_generated_code_is_never_hidden() {
+    let fx = load("remap", "f01_undefined_fn");
+    let mut mapped = remap_all(&fx);
+    let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+    let rendered = mapped[0].rendered.clone();
+    mapped[0].primary.as_mut().unwrap().marigold = None;
+    mapped[0].primary.as_mut().unwrap().segment = None;
+    mapped[0].primary.as_mut().unwrap().precision = marigold_grammar::remap::Precision::Unmapped {
+        reason: marigold_grammar::remap::UnmappedReason::Glue,
+    };
+    let _ = rendered;
+    let r = render_with(&fx, &mapped, &opts(Detail::Snippet));
+    assert_eq!(
+        lines_of(&r.human)[0..2],
+        [
+            "error[E0425]: cannot find value `undefined_fn` in this scope",
+            " --> prog.marigold (no source location: generated code) [d1]"
+        ]
+    );
+    assert_eq!(r.json["diagnostics"][0]["location"], Value::Null);
+    assert_eq!(r.json["diagnostics"][0]["unmapped"], "glue");
+    assert_eq!(Report::new(&ctx, &mapped).counts(), (1, 0, 0));
+}
+
+#[test]
+fn t14_hidden_diagnostics_are_counted_and_explained_in_the_footer_and_the_json() {
+    let r = render_fx("remap", "f03_type_error_in_fn_body", &opts(Detail::Summary));
+    assert_eq!(
+        r.human,
+        "error[E0277]: cannot add `&str` to `i32` --> prog.marigold:2:7 [d1]\n\n1 error shown; hidden: 3 warnings from generated code\nmore: marigold build --show-noise   (show hidden generated-code diagnostics)\nmore: marigold build --only d1 --detail snippet   (expand one diagnostic)\n"
+    );
+    assert_eq!(r.json["counts"]["hidden_noise"], 3);
+    assert_eq!(r.json["counts"]["warnings"], 3);
+    let ids: Vec<&str> = r.json["hidden"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| h["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["d2", "d3"]);
+    assert!(r.json["hidden"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|h| h["reason"] == "generated_noise"));
+    assert_eq!(r.json["disclosure"]["next"][0]["why"], "show_hidden");
+    assert_eq!(
+        r.json["disclosure"]["next"][0]["command"],
+        "marigold build --show-noise"
+    );
+    let shown = render_fx(
+        "remap",
+        "f03_type_error_in_fn_body",
+        &opts(Detail::Summary).with_show_noise(true),
+    );
+    assert_eq!(shown.json["diagnostics"].as_array().unwrap().len(), 3);
+    assert!(!shown.human.contains("hidden:"));
+}
+
+#[test]
+fn t15_a_warning_about_code_the_user_wrote_is_shown() {
+    let r = render_fx("remap", "f09_unused_warning_in_fn", &opts(Detail::Snippet));
+    assert_eq!(r.json["diagnostics"].as_array().unwrap().len(), 1);
+    assert_eq!(r.json["diagnostics"][0]["code"], "unused_variables");
+    assert_eq!(r.json["diagnostics"][0]["level"], "warning");
+    assert!(
+        r.human.starts_with(
+            "warning[unused_variables]: unused variable: `unused`\n --> prog.marigold:2:27 [d1]\n"
+        ),
+        "{}",
+        r.human
+    );
+}
+
+#[test]
+fn t16_a_program_whose_only_diagnostics_are_generated_code_warnings_shows_none() {
+    let r = render_fx(
+        "remap",
+        "f10_returning_stream_unused_must_use",
+        &opts(Detail::Snippet),
+    );
+    assert_eq!(
+        r.human,
+        "no diagnostics shown; hidden: 3 warnings from generated code\nmore: marigold build --show-noise   (show hidden generated-code diagnostics)\n"
+    );
+    assert_eq!(r.json["diagnostics"], json!([]));
+}
+
+#[test]
+fn t17_limit_expands_the_first_n_and_lists_the_rest_with_the_way_to_expand_more() {
+    let fx = load("remap", "f19_assert_macro_in_library_file");
+    let mapped = remap_all(&fx);
+    for limit in 0..4usize {
+        let o = opts(Detail::Snippet).with_limit(limit);
+        let r = render_with(&fx, &mapped, &o);
+        let blocks = lines_of(&r.human)
+            .iter()
+            .filter(|l| l.starts_with(" --> "))
+            .count();
+        assert_eq!(blocks, limit.min(2), "limit {limit}\n{}", r.human);
+        let expanded = r.json["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|d| d["disclosure"]["level"] == 1)
+            .count();
+        assert_eq!(expanded, limit.min(2));
+        if limit < 2 {
+            assert_eq!(
+                r.json["disclosure"]["next"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|h| h["why"] == "expand_more")
+                    .count(),
+                1
+            );
+            assert!(
+                r.human.contains(&format!(
+                    "more: marigold build --limit {}   (expand more diagnostics)",
+                    limit + 3
+                )),
+                "{}",
+                r.human
+            );
+        }
+    }
+}
+
+#[test]
+fn t18_a_long_list_is_capped_with_an_explicit_count_and_the_command_to_see_more() {
+    let fx = load("remap", "f01_undefined_fn");
+    let mapped_one = remap_all(&fx);
+    let many: Vec<MappedDiagnostic> = (0..60)
+        .map(|i| {
+            let mut d = mapped_one[0].clone();
+            d.message = format!("cannot find value `undefined_fn` in this scope (variant {i:02})");
+            d
+        })
+        .collect();
+    let o = opts(Detail::Snippet).with_limit(2);
+    let r = render_with(&fx, &many, &o);
+    let arrows = lines_of(&r.human)
+        .iter()
+        .filter(|l| l.contains("--> prog.marigold:1:18"))
+        .count();
+    assert_eq!(arrows, 2 + MAX_COLLAPSED);
+    assert_eq!(r.json["counts"]["omitted"], 60 - 2 - MAX_COLLAPSED);
+    assert_eq!(
+        r.json["diagnostics"].as_array().unwrap().len(),
+        2 + MAX_COLLAPSED
+    );
+    let want = format!(
+        "... and {} more diagnostics: marigold build --detail summary --limit 60",
+        60 - 2 - MAX_COLLAPSED
+    );
+    assert!(r.human.contains(&want), "{}", r.human);
+}
+
+#[test]
+fn t19_only_selects_ids_expands_them_and_reports_unknown_ids() {
+    let fx = load("remap", "f06_mismatched_variable_types");
+    let mapped = remap_all(&fx);
+    let r = render_with(
+        &fx,
+        &mapped,
+        &opts(Detail::Context).with_only(["d2", "d9", "d2"]),
+    );
+    assert_eq!(r.json["diagnostics"].as_array().unwrap().len(), 1);
+    assert_eq!(r.json["diagnostics"][0]["id"], "d2");
+    assert_eq!(r.json["diagnostics"][0]["disclosure"]["level"], 2);
+    assert_eq!(r.json["unknown_ids"], json!(["d9"]));
+    assert_eq!(r.json["counts"]["filtered"], 2);
+    assert!(
+        r.human
+            .contains("error: no diagnostic with id `d9` (ids run from d1 to d3)"),
+        "{}",
+        r.human
+    );
+    assert!(
+        !r.human.contains("[d1]") && !r.human.contains("[d3]"),
+        "{}",
+        r.human
+    );
+    let hidden = render_with(&fx, &mapped, &opts(Detail::Snippet).with_only(["d1"]));
+    assert_eq!(hidden.json["diagnostics"][0]["id"], "d1");
+    let f3 = load("remap", "f03_type_error_in_fn_body");
+    let m3 = remap_all(&f3);
+    let noise = render_with(&f3, &m3, &opts(Detail::Snippet).with_only(["d3"]));
+    assert_eq!(
+        noise.json["diagnostics"][0]["id"], "d3",
+        "an explicitly requested hidden diagnostic is shown"
+    );
+    assert_eq!(noise.json["diagnostics"][0]["code"], "unused_mut");
+}
+
+#[test]
+fn t20_the_same_cause_is_linked_so_the_user_fixes_one_thing() {
+    let r = render_fx(
+        "remap",
+        "f06_mismatched_variable_types",
+        &opts(Detail::Context).with_limit(3),
+    );
+    let d = &r.json["diagnostics"];
+    assert_eq!(d[0]["same_cause_as"], Value::Null);
+    assert_eq!(d[1]["same_cause_as"], "d1");
+    assert_eq!(d[2]["same_cause_as"], "d1");
+    assert_eq!(d[0]["explanation"]["rule"], "stream-variable-item-not-copy");
+    assert!(
+        r.human
+            .contains("= note: same cause as d1 (fix that one first)"),
+        "{}",
+        r.human
+    );
+}
+
+#[test]
+fn t21_explanations_apply_only_when_the_evidence_matches() {
+    let r = render_fx(
+        "report",
+        "n01_undefined_stream_variable",
+        &opts(Detail::Snippet),
+    );
+    let d = &r.json["diagnostics"][0];
+    assert_eq!(d["title"], "stream variable `xs` is not defined");
+    assert_eq!(d["explanation"]["rule"], "undefined-stream-variable");
+    assert_eq!(d["rustc_message"], "cannot find value `xs` in this scope");
+
+    let f14 = render_fx("remap", "f14_std_macros_in_fn", &opts(Detail::Snippet));
+    let e425 = f14.json["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["code"] == "E0425")
+        .unwrap();
+    assert_eq!(
+        e425["title"], "cannot find value `undefined_thing` in this scope",
+        "an undefined name inside a function body is Rust, left as rustc says it"
+    );
+    assert_eq!(e425["explanation"], Value::Null);
+
+    let f02 = render_fx(
+        "remap",
+        "f02_second_stage_undefined",
+        &opts(Detail::Snippet),
+    );
+    assert_eq!(
+        f02.json["diagnostics"][0]["title"],
+        "function `also_missing` is not defined"
+    );
+    assert!(f02.human.contains("`.filter(...)`"), "{}", f02.human);
+
+    let n03 = render_fx(
+        "report",
+        "n03_filter_returns_non_bool",
+        &opts(Detail::Snippet),
+    );
+    assert_eq!(
+        n03.json["diagnostics"][0]["title"],
+        "the function given to `.filter(...)` must return `bool`, it returns `i32`"
+    );
+    let n02 = render_fx("report", "n02_map_wrong_param_type", &opts(Detail::Snippet));
+    assert_eq!(
+        n02.json["diagnostics"][0]["title"],
+        "type mismatch in function arguments"
+    );
+    assert_eq!(
+        n02.json["diagnostics"][0]["explanation"]["rule"],
+        "stage-function-argument-type"
+    );
+    let n04 = render_fx("report", "n04_map_two_params", &opts(Detail::Snippet));
+    assert_eq!(
+        n04.json["diagnostics"][0]["title"],
+        "function is expected to take 1 argument, but it takes 2 arguments"
+    );
+    assert_eq!(
+        n04.json["diagnostics"][0]["explanation"]["rule"],
+        "stage-function-argument-count"
+    );
+}
+
+#[test]
+fn t22_a_rewritten_title_keeps_what_rustc_said_at_context_level_and_in_the_json() {
+    let r = render_fx("remap", "f01_undefined_fn", &opts(Detail::Context));
+    assert!(
+        r.human
+            .contains("  = rustc: cannot find value `undefined_fn` in this scope\n"),
+        "{}",
+        r.human
+    );
+    assert_eq!(
+        r.json["diagnostics"][0]["rustc_message"],
+        "cannot find value `undefined_fn` in this scope"
+    );
+    let plain = render_fx("remap", "f03_type_error_in_fn_body", &opts(Detail::Context));
+    assert!(
+        !plain.human.contains("  = rustc:"),
+        "an unchanged title is not repeated\n{}",
+        plain.human
+    );
+}
+
+#[test]
+fn t23_construct_paths_name_the_enclosing_constructs_from_the_segment_tree() {
+    let cases: [(&str, &str, &str, &str); 8] = [
+        (
+            "remap",
+            "f01_undefined_fn",
+            "in `.map(undefined_fn)` of the output stream at 1:1",
+            "stream_map",
+        ),
+        (
+            "remap",
+            "f02_second_stage_undefined",
+            "in `.filter(also_missing)` of the output stream at 2:1",
+            "stream_filter",
+        ),
+        (
+            "remap",
+            "f07_undefined_after_var",
+            "in `.map(not_defined)` of the output stream at 3:1",
+            "stream_map",
+        ),
+        (
+            "report",
+            "n01_undefined_stream_variable",
+            "in the use of stream variable `xs` of the returned stream at 2:1",
+            "input_variable",
+        ),
+        (
+            "remap",
+            "f03_type_error_in_fn_body",
+            "in the body of fn `is_big`",
+            "function_body",
+        ),
+        (
+            "remap",
+            "f13_into_suggestion",
+            "in the body of fn `widen`",
+            "function_body",
+        ),
+        (
+            "remap",
+            "f06_mismatched_variable_types",
+            "in stream variable `ys`",
+            "stream_variable",
+        ),
+        (
+            "remap",
+            "i01_undefined_fn_inline",
+            "in `.map(undefined_fn)` of the output stream at 1:1",
+            "stream_map",
+        ),
+    ];
+    for (dir, name, sentence, innermost) in cases {
+        let r = render_fx(dir, name, &opts(Detail::Snippet));
+        let c = &r.json["diagnostics"][0]["construct"];
+        assert_eq!(c["sentence"], sentence, "{name}");
+        assert!(
+            r.human.contains(&format!("  = {sentence}\n")),
+            "{name}\n{}",
+            r.human
+        );
+        let path = c["path"].as_array().unwrap();
+        assert_eq!(
+            path.last().unwrap()["kind"],
+            innermost,
+            "{name}: the innermost step is last"
+        );
+        for pair in path.windows(2) {
+            let (o, i) = (&pair[0]["range"], &pair[1]["range"]);
+            assert!(
+                o["start"].as_u64() <= i["start"].as_u64()
+                    && i["end"].as_u64() <= o["end"].as_u64(),
+                "{name}: steps nest from the outermost to the innermost"
+            );
+        }
+    }
+}
+
+#[test]
+fn t24_the_construct_path_of_a_signature_part_does_not_repeat_the_function() {
+    let fx = load("report", "n02_map_wrong_param_type");
+    let mapped = remap_all(&fx);
+    let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+    let report = Report::new(&ctx, &mapped);
+    let seg = mapped[0].secondary[0].segment.as_ref().unwrap();
+    let c = report.construct(seg);
+    assert_eq!(c.sentence, "in fn `shout`");
+    assert_eq!(c.steps.len(), 1);
+    let sig = marigold_grammar::remap::SegmentRef::clone(seg);
+    assert_eq!(sig.name.as_deref(), Some("shout"));
+}
+
+#[test]
+fn t25_precision_is_visible_and_never_overstated() {
+    let seg = render_fx(
+        "remap",
+        "f06_mismatched_variable_types",
+        &opts(Detail::Snippet),
+    );
+    assert!(seg.human.contains("(whole construct)"));
+    assert!(
+        seg.human.contains("~~~~"),
+        "an approximate span is underlined with ~, not ^:\n{}",
+        seg.human
+    );
+    assert!(!seg.human.contains("^"), "{}", seg.human);
+    let exact = render_fx("remap", "f01_undefined_fn", &opts(Detail::Snippet));
+    assert!(
+        exact.human.contains("^^^^^^^^^^^^")
+            && !exact.human.contains('~')
+            && !exact.human.contains("approx")
+    );
+    let d = &seg.json["diagnostics"][0]["location"];
+    assert_eq!(d["precision"], "segment");
+    assert_eq!(d["approximate"], true);
+}
+
+#[test]
+fn t26_a_related_location_is_labelled_as_related_not_as_the_error_position() {
+    let fx = load("report", "n02_map_wrong_param_type");
+    let mapped = remap_all(&fx);
+    let show = render_with(&fx, &mapped, &opts(Detail::Summary).with_show_noise(true));
+    let echo = &show.json["diagnostics"][1];
+    assert_eq!(echo["id"], "d2");
+    assert_eq!(echo["location"]["role"], "secondary");
+    assert!(
+        lines_of(&show.human)[1].ends_with("--> prog.marigold:1:1 (related) [d2]"),
+        "{}",
+        show.human
+    );
+    let one = render_with(&fx, &mapped, &opts(Detail::Snippet).with_only(["d2"]));
+    assert!(
+        lines_of(&one.human)[1]
+            .ends_with("--> prog.marigold:1:1 (related: found signature defined here) [d2]"),
+        "{}",
+        one.human
+    );
+}
+
+#[test]
+fn t27_generated_rust_is_shown_only_at_context_with_rustcs_own_position() {
+    let r = render_fx("remap", "f01_undefined_fn", &opts(Detail::Context));
+    assert!(
+        r.human.contains("  = generated Rust: src/gen.rs:35:72\n"),
+        "{}",
+        r.human
+    );
+    let at = r.human.find("  = generated Rust:").unwrap();
+    let after: Vec<&str> = r.human[at..].lines().skip(1).take(2).collect();
+    assert!(
+        after[0].starts_with("35 | ") && after[0].contains("map(undefined_fn)"),
+        "{after:?}"
+    );
+    assert!(
+        after[1].trim_start().starts_with("| ") && after[1].contains("^^^^^^^^^^^^"),
+        "{after:?}"
+    );
+    let g = &r.json["diagnostics"][0]["generated"];
+    assert_eq!(
+        (
+            g["file"].as_str(),
+            g["line"].as_u64(),
+            g["column"].as_u64(),
+            g["text"].as_str()
+        ),
+        (Some("src/gen.rs"), Some(35), Some(72), Some("undefined_fn"))
+    );
+    let lower = render_fx("remap", "f01_undefined_fn", &opts(Detail::Snippet));
+    assert!(!lower.human.contains("generated Rust"));
+}
+
+#[test]
+fn t28_the_inline_layout_numbers_the_generated_excerpt_in_file_lines() {
+    let r = render_fx("remap", "i01_undefined_fn_inline", &opts(Detail::Context));
+    let g = &r.json["diagnostics"][0]["generated"];
+    assert_eq!(g["file"], "src/main.rs");
+    let line = g["line"].as_u64().unwrap();
+    assert!(r.human.contains(&format!("\n{line} | ")), "{}", r.human);
+    assert_eq!(g["text"], "undefined_fn");
+}
+
+#[test]
+fn t29_spans_outside_the_generated_program_are_reported_as_such_and_never_excerpted() {
+    let r = render_fx(
+        "remap",
+        "f19_assert_macro_in_library_file",
+        &opts(Detail::Context),
+    );
+    let flat = r.human.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        flat.contains("= generated: rustc pointed at rustc:library/core/src/macros/mod.rs:"),
+        "{}",
+        r.human
+    );
+    assert!(
+        flat.contains(", which is not in the generated program"),
+        "{}",
+        r.human
+    );
+    assert!(!r.human.contains("/rustc/"), "{}", r.human);
+    assert!(
+        flat.contains("(through the call of `assert_eq!`)"),
+        "{}",
+        r.human
+    );
+}
+
+#[test]
+fn t30_volatile_and_meaningless_notes_are_dropped_and_counted() {
+    let fx = load("report", "n02_map_wrong_param_type");
+    let mapped = remap_all(&fx);
+    let show = render_with(
+        &fx,
+        &mapped,
+        &opts(Detail::Context).with_show_noise(true).with_limit(5),
+    );
+    assert!(
+        !show
+            .human
+            .contains("the full name for the type has been written to"),
+        "{}",
+        show.human
+    );
+    assert!(!show.human.contains("--verbose"), "{}", show.human);
+    assert!(show.human.contains("more notes hidden"), "{}", show.human);
+    let f09 = render_fx("remap", "f09_unused_warning_in_fn", &opts(Detail::Context));
+    assert!(!f09.human.contains("on by default"), "{}", f09.human);
+    let raw = render_with(
+        &fx,
+        &mapped,
+        &opts(Detail::Raw).with_show_noise(true).with_limit(5),
+    );
+    assert!(
+        raw.human
+            .contains("the full name for the type has been written to"),
+        "level raw is verbatim"
+    );
+}
+
+#[test]
+fn t31_runs_are_deterministic_and_do_not_mention_the_machine() {
+    for (dir, name) in all_fixtures() {
+        let fx = load(dir, &name);
+        let mapped = remap_all(&fx);
+        for detail in [Detail::Snippet, Detail::Context] {
+            let o = opts(detail).with_show_noise(true).with_limit(4);
+            let a = render_with(&fx, &mapped, &o);
+            let b = render_with(&fx, &mapped, &o);
+            assert_eq!(a.human, b.human);
+            assert_eq!(a.json, b.json);
+            for needle in ["/tmp/claude", "/var/tmp/cf-", "long-type", "target/debug"] {
+                assert!(
+                    !a.human.contains(needle) && !a.json.to_string().contains(needle),
+                    "{name}: {needle} leaked\n{}",
+                    a.human
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn t32_ids_do_not_depend_on_the_order_rustc_printed_the_diagnostics_in() {
+    for (dir, name) in all_fixtures() {
+        let fx = load(dir, &name);
+        let mapped = remap_all(&fx);
+        let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+        let a = Report::new(&ctx, &mapped);
+        let mut reversed = mapped.clone();
+        reversed.reverse();
+        let b = Report::new(&ctx, &reversed);
+        let o = opts(Detail::Summary).with_show_noise(true).with_limit(100);
+        let ja = a.json_value(&o);
+        let jb = b.json_value(&o);
+        let strip = |d: &Value| {
+            let mut d = d.clone();
+            d["title"].take();
+            d.clone()
+        };
+        let sa: Vec<Value> = ja["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(strip)
+            .collect();
+        let sb: Vec<Value> = jb["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(strip)
+            .collect();
+        assert_eq!(sa.len(), sb.len(), "{name}");
+        for (x, y) in sa.iter().zip(&sb) {
+            assert_eq!(x["id"], y["id"], "{name}");
+            assert_eq!(x["code"], y["code"], "{name}");
+            assert_eq!(x["location"], y["location"], "{name}");
+        }
+    }
+}
+
+#[test]
+fn t33_counts_include_hidden_diagnostics_so_the_cli_can_decide_the_exit_code() {
+    for (dir, name) in all_fixtures() {
+        let fx = load(dir, &name);
+        let mapped = remap_all(&fx);
+        let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+        let report = Report::new(&ctx, &mapped);
+        let (e, w, o) = report.counts();
+        let real_errors = mapped
+            .iter()
+            .filter(|d| {
+                d.level == marigold_grammar::rustc_json::Level::Error && !(d.spans_empty_and_meta())
+            })
+            .count();
+        let _ = (w, o);
+        assert_eq!(e, real_errors, "{name}");
+    }
+}
+
+trait MetaRecord {
+    fn spans_empty_and_meta(&self) -> bool;
+}
+
+impl MetaRecord for MappedDiagnostic {
+    fn spans_empty_and_meta(&self) -> bool {
+        self.primary.is_none()
+            && self.secondary.is_empty()
+            && self.children.is_empty()
+            && self.code.is_none()
+            && self.message.starts_with("aborting due to")
+    }
+}
+
+#[test]
+fn t34_summary_records_are_not_diagnostics() {
+    let fx = load("remap", "f01_undefined_fn");
+    let mapped = remap_all(&fx);
+    let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+    let r = Report::new(&ctx, &mapped).json_value(&opts(Detail::Summary));
+    assert_eq!(r["counts"]["meta"], 1);
+    assert_eq!(r["diagnostics"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn t35_an_empty_input_renders_nothing_and_valid_json() {
+    let fx = load("remap", "f01_undefined_fn");
+    let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+    let none: Vec<MappedDiagnostic> = vec![];
+    let r = Report::new(&ctx, &none);
+    for detail in Detail::ALL {
+        let o = opts(detail);
+        assert_eq!(r.render_human(&o), "");
+        let j = r.json_value(&o);
+        check_json(&j, &expect(&fx.src, &o)).unwrap();
+        assert_eq!(j["diagnostics"], json!([]));
+        assert_eq!(j["counts"]["errors"], 0);
+    }
+}
+
+#[test]
+fn t36_json_string_is_pretty_documented_order_and_ends_with_a_newline() {
+    let fx = load("remap", "f01_undefined_fn");
+    let mapped = remap_all(&fx);
+    let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+    let r = Report::new(&ctx, &mapped);
+    let s = r.json_string(&opts(Detail::Snippet));
+    assert!(s.ends_with("}\n"));
+    let first_keys: Vec<&str> = s
+        .lines()
+        .filter(|l| l.starts_with("  \""))
+        .map(|l| l.trim().split('"').nth(1).unwrap())
+        .collect();
+    assert_eq!(
+        first_keys,
+        [
+            "version",
+            "file",
+            "detail",
+            "counts",
+            "diagnostics",
+            "hidden",
+            "unknown_ids",
+            "disclosure"
+        ]
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(&s).unwrap(),
+        r.json_value(&opts(Detail::Snippet))
+    );
+}
+
+#[test]
+fn t37_hints_are_the_exact_command_that_expands_the_diagnostic() {
+    let fx = load("remap", "f06_mismatched_variable_types");
+    let mapped = remap_all(&fx);
+    let o =
+        opts(Detail::Summary).with_command("marigold build --message-format json prog.marigold");
+    let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+    let j = Report::new(&ctx, &mapped).json_value(&o);
+    let hints = j["diagnostics"][1]["disclosure"]["next"]
+        .as_array()
+        .unwrap();
+    let cmds: Vec<&str> = hints
+        .iter()
+        .map(|h| h["command"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        cmds,
+        [
+            "marigold build --message-format json prog.marigold --only d2 --detail snippet",
+            "marigold build --message-format json prog.marigold --only d2 --detail context",
+            "marigold build --message-format json prog.marigold --only d2 --detail raw",
+        ]
+    );
+    assert_eq!(hints[0]["adds"], json!(["snippet", "construct", "help"]));
+    assert_eq!(
+        hints[1]["adds"],
+        json!(["generated", "provenance", "related", "notes", "suggestions"])
+    );
+    assert_eq!(hints[2]["adds"], json!(["rendered"]));
+    assert_eq!(flags::ONLY, "--only");
+    assert_eq!(flags::DETAIL, "--detail");
+    assert_eq!(flags::LIMIT, "--limit");
+    assert_eq!(flags::SHOW_NOISE, "--show-noise");
+}
+
+#[test]
+fn t38_detail_names_and_numbers_round_trip() {
+    for d in Detail::ALL {
+        assert_eq!(Detail::parse(d.name()), Some(d));
+        assert_eq!(Detail::parse(&d.number().to_string()), Some(d));
+        assert_eq!(
+            serde_json::to_string(&d).unwrap(),
+            format!("\"{}\"", d.name())
+        );
+    }
+    assert_eq!(Detail::Raw.deeper(), None);
+    assert_eq!(Detail::Summary.deeper(), Some(Detail::Snippet));
+    for bad in ["", "4", "-1", "Summary", "snippets", " 1", "01", "1 "] {
+        assert_eq!(Detail::parse(bad), None, "{bad:?}");
+    }
+    assert!(
+        Detail::Summary < Detail::Snippet
+            && Detail::Snippet < Detail::Context
+            && Detail::Context < Detail::Raw
+    );
+}
+
+#[test]
+fn t39_options_have_the_documented_defaults_and_width_is_clamped() {
+    let d = RenderOptions::default();
+    assert_eq!(
+        (d.detail, d.limit, d.color, d.width, d.show_noise),
+        (Detail::Snippet, DEFAULT_LIMIT, false, DEFAULT_WIDTH, false)
+    );
+    assert_eq!(d.command, "marigold build");
+    assert!(d.only.is_empty());
+    assert_eq!(
+        (
+            DEFAULT_LIMIT,
+            DEFAULT_WIDTH,
+            MIN_WIDTH,
+            MAX_WIDTH,
+            MAX_COLLAPSED
+        ),
+        (3, 80, 60, 400, 20)
+    );
+    let fx = load("remap", "f01_undefined_fn");
+    let mapped = remap_all(&fx);
+    for requested in [0usize, 1, 59, 60, 61, 400, 401, 100_000] {
+        let o = opts(Detail::Context).with_width(requested);
+        let r = render_with(&fx, &mapped, &o);
+        let max = lines_of(&r.human)
+            .iter()
+            .filter(|l| !l.trim_start().starts_with("= more:"))
+            .map(|l| cols(l))
+            .max()
+            .unwrap();
+        assert!(
+            max <= requested.clamp(MIN_WIDTH, MAX_WIDTH),
+            "{requested}: {max}"
+        );
+    }
+}
+
+#[test]
+fn t40_user_functions_are_emitted_as_plain_fn_so_no_const_fn_explanations_are_needed() {
+    for path in marigold_grammar_corpus() {
+        let text = std::fs::read_to_string(&path).unwrap();
+        if let Ok(p) = marigold_generate(&text) {
+            assert!(!p.rust.contains("const fn"), "{}", path.display());
+        }
+    }
+    let p = marigold_generate("fn f(x: i32) -> i32 { x + 1 }\nrange(0, 2).map(f).return").unwrap();
+    assert!(p.rust.contains("fn f(x: i32) -> i32 { x + 1 }") && !p.rust.contains("const fn f"));
+}
+
+fn marigold_grammar_corpus() -> Vec<PathBuf> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    for dir in [
+        root.join("tests/programs"),
+        root.join("../examples"),
+        root.join(".."),
+    ] {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file()
+                && matches!(
+                    path.extension().and_then(|e| e.to_str()),
+                    Some("marigold") | Some("mg")
+                )
+            {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+fn source_of_module() -> &'static str {
+    include_str!("../src/report.rs")
+}
+
+#[test]
+fn t41_the_module_is_pure_no_io_no_clock_no_environment_no_printing() {
+    let src = source_of_module();
+    let production = src.split("#[cfg(test)]\nmod tests").next().unwrap();
+    for banned in [
+        "std::fs",
+        "std::process",
+        "std::env",
+        "std::time",
+        "Instant",
+        "SystemTime",
+        "println!",
+        "eprintln!",
+        "std::net",
+        "thread::spawn",
+        "std::io",
+    ] {
+        assert!(!production.contains(banned), "report.rs uses {banned}");
+    }
+    for (n, line) in production.lines().enumerate() {
+        let t = line.trim_start();
+        assert!(
+            !t.starts_with("//") || t.starts_with("///") || t.starts_with("//!"),
+            "plain comment at line {}: {line}",
+            n + 1
+        );
+        assert!(!t.starts_with("/*"), "block comment at line {}", n + 1);
+    }
+}
+
+#[test]
+fn t42_reasons_a_span_has_no_location_are_stable_words_in_the_json() {
+    use marigold_grammar::remap::{Precision, UnmappedReason as U};
+    let fx = load("remap", "f01_undefined_fn");
+    let mapped = remap_all(&fx);
+    for (reason, json_word, human_words) in [
+        (U::Glue, "glue", "generated code"),
+        (U::ForeignFile, "foreign_file", "library or macro code"),
+        (
+            U::MultipleExpressions,
+            "multiple_expressions",
+            "several expressions",
+        ),
+        (
+            U::OutsideGeneratedRegion,
+            "outside_generated_region",
+            "outside the generated program",
+        ),
+        (
+            U::StaleGeneratedFile,
+            "stale_generated_file",
+            "stale generated file",
+        ),
+        (U::InvalidSpan, "invalid_span", "invalid span"),
+        (U::StaleSourceMap, "stale_source_map", "stale source map"),
+    ] {
+        let mut m = mapped.clone();
+        let p = m[0].primary.as_mut().unwrap();
+        p.marigold = None;
+        p.segment = None;
+        p.precision = Precision::Unmapped { reason };
+        let r = render_with(&fx, &m, &opts(Detail::Snippet));
+        assert_eq!(r.json["diagnostics"][0]["unmapped"], json_word);
+        assert!(
+            r.human
+                .contains(&format!("(no source location: {human_words})")),
+            "{}",
+            r.human
+        );
+    }
+    let mut m = mapped.clone();
+    m[0].primary = None;
+    let r = render_with(&fx, &m, &opts(Detail::Snippet));
+    assert_eq!(r.json["diagnostics"][0]["unmapped"], "no_span");
+    assert!(r.human.contains("(no source location: rustc gave no span)"));
+}
+
+fn gen_diag(
+    program_rust: &str,
+    a: usize,
+    b: usize,
+    label: Option<&str>,
+    level: &str,
+    code: Option<&str>,
+    message: &str,
+) -> RustcDiagnostic {
+    let _ = program_rust;
+    serde_json::from_value(json!({
+        "message": message, "code": code.map(|c| json!({"code": c})), "level": level,
+        "spans": [{"file_name": "gen.rs", "byte_start": a, "byte_end": b, "is_primary": true, "label": label}],
+        "children": [], "rendered": null
+    }))
+    .unwrap()
+}
+
+struct Synth {
+    src: String,
+    program: marigold_grammar::source_map::GeneratedProgram,
+    body_at: usize,
+}
+
+fn synth(body: &str, crlf: bool) -> Synth {
+    let mut src = format!("fn f(x: i32) -> i32 {{ {body} }}\nrange(0, 2).map(f).return");
+    if crlf {
+        src = src.replace('\n', "\r\n");
+    }
+    let program = marigold_generate(&src).unwrap_or_else(|e| panic!("{src:?}: {e:?}"));
+    let body_at = program
+        .rust
+        .find(&format!("{{ {body} }}"))
+        .expect("function text is verbatim")
+        + 2;
+    Synth {
+        src,
+        program,
+        body_at,
+    }
+}
+
+impl Synth {
+    fn render(&self, diags: Vec<RustcDiagnostic>, o: &RenderOptions) -> Rendered {
+        let is_gen = |f: &str| f == "gen.rs";
+        let remapper = Remapper::new(&self.program, &self.src, &is_gen);
+        let mapped: Vec<MappedDiagnostic> = diags.iter().map(|d| remapper.remap(d)).collect();
+        let fx = Fx {
+            name: "synthetic".into(),
+            src: self.src.clone(),
+            program: self.program.clone(),
+            generated_file: "gen.rs".into(),
+            prefix: String::new(),
+            diags: vec![],
+        };
+        render_with(&fx, &mapped, o)
+    }
+
+    fn at(&self, from: &str, to: &str, label: Option<&str>) -> RustcDiagnostic {
+        let body_start = self.body_at;
+        let a = body_start
+            + self.src[self.src.find('{').unwrap() + 2..]
+                .find(from)
+                .unwrap_or(0);
+        let b = a + from.len() + to.len();
+        gen_diag(
+            &self.program.rust,
+            a,
+            b,
+            label,
+            "error",
+            Some("E0308"),
+            "mismatched types",
+        )
+    }
+}
+
+#[test]
+fn t43_cjk_and_emoji_take_two_columns_and_combining_marks_none() {
+    let s = synth("let a = \"日本語\"; let b: u8 = \"héllo\"; a", false);
+    let hello = s.at("\"héllo\"", "", Some("expected `u8`"));
+    let r = s.render(vec![hello], &opts(Detail::Snippet));
+    let want = "error[E0308]: mismatched types\n --> prog.marigold:1:50 [d1]\n  |\n1 | fn f(x: i32) -> i32 { let a = \"日本語\"; let b: u8 = \"héllo\"; a }\n  |                                                     ^^^^^^^ expected `u8`\n";
+    assert!(r.human.starts_with(want), "{}", r.human);
+    let c = synth("let a = \"x\u{0301}日\"; let b: u8 = \"y\"; a", false);
+    let y = c.at("\"y\"", "", None);
+    let r = c.render(vec![y], &opts(Detail::Snippet));
+    let marks: Vec<&str> = lines_of(&r.human)
+        .into_iter()
+        .filter(|l| l.trim_start().starts_with("| ") && l.contains('^'))
+        .collect();
+    assert_eq!(marks.len(), 1, "{}", r.human);
+    let row = marks[0].trim_start().strip_prefix("| ").unwrap();
+    let src_row = lines_of(&r.human)
+        .into_iter()
+        .find(|l| l.starts_with("1 | "))
+        .unwrap()[4..]
+        .to_string();
+    assert_eq!(
+        slice_cols(
+            &src_row,
+            row.find('^').unwrap(),
+            row.rfind('^').unwrap() + 1
+        ),
+        "\"y\""
+    );
+}
+
+#[test]
+fn t44_tabs_are_four_columns_and_marks_line_up() {
+    let s = synth("\tlet b: u8 = \"y\";\t b", false);
+    let y = s.at("\"y\"", "", Some("here"));
+    let r = s.render(vec![y], &opts(Detail::Snippet));
+    let row = lines_of(&r.human)
+        .into_iter()
+        .find(|l| l.starts_with("1 | "))
+        .unwrap()
+        .to_string();
+    assert!(!row.contains('\t'));
+    assert!(row.contains("{     let b: u8 = \"y\";"), "{row:?}");
+    let marks = lines_of(&r.human)
+        .into_iter()
+        .find(|l| l.contains("^^^"))
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        slice_cols(
+            &row,
+            marks.find('^').unwrap(),
+            marks.rfind('^').unwrap() + 1
+        ),
+        "\"y\""
+    );
+}
+
+#[test]
+fn t45_crlf_sources_show_clean_lines_and_the_marks_stop_before_the_carriage_return() {
+    let s = synth("let b: u8 = \"y\"; b", true);
+    let y = s.at("\"y\"", "", None);
+    let r = s.render(vec![y], &opts(Detail::Snippet));
+    assert!(!r.human.contains('\r'));
+    assert!(
+        r.human
+            .contains("1 | fn f(x: i32) -> i32 { let b: u8 = \"y\"; b }\n"),
+        "{}",
+        r.human
+    );
+    assert_eq!(
+        r.json["diagnostics"][0]["snippet"][0]["text"],
+        "fn f(x: i32) -> i32 { let b: u8 = \"y\"; b }"
+    );
+}
+
+#[test]
+fn t46_control_characters_bidi_overrides_and_invisible_characters_are_made_visible() {
+    let s = synth("let b: u8 = \"\u{1b}[31m\u{202e}\u{200b}\u{7f}\"; b", false);
+    let diag = s.at(
+        "\"\u{1b}[31m\u{202e}\u{200b}\u{7f}\"",
+        "",
+        Some("lbl\u{1b}[0m"),
+    );
+    for color in [false, true] {
+        let r = s.render(vec![diag.clone()], &opts(Detail::Raw).with_color(color));
+        let plain = strip_ansi(&r.human);
+        assert!(
+            plain.contains("\\u{1b}[31m\\u{202e}\\u{200b}\\u{7f}"),
+            "{plain}"
+        );
+        assert!(plain.contains("lbl\\u{1b}[0m"), "{plain}");
+        assert!(!plain.chars().any(hostile));
+    }
+}
+
+#[test]
+fn t47_long_lines_are_windowed_around_the_marks_with_ellipses_and_never_exceed_the_width() {
+    let long = "let a = 1; ".repeat(60);
+    let s = synth(&format!("{long}let b: u8 = \"y\"; b"), false);
+    let diag = s.at("\"y\"", "", Some("expected `u8`"));
+    for width in [60, 80, 200] {
+        let r = s.render(vec![diag.clone()], &opts(Detail::Snippet).with_width(width));
+        let row = lines_of(&r.human)
+            .into_iter()
+            .find(|l| l.starts_with("1 | "))
+            .unwrap()
+            .to_string();
+        assert!(cols(&row) <= width, "{width}: {row:?}");
+        assert!(
+            row.contains("...") && row.contains("\"y\""),
+            "{width}: {row:?}"
+        );
+    }
+    let r = s.render(vec![diag.clone()], &opts(Detail::Snippet).with_width(80));
+    let row = lines_of(&r.human)
+        .into_iter()
+        .find(|l| l.starts_with("1 | "))
+        .unwrap()
+        .to_string();
+    assert!(row.starts_with("1 | ..."), "{row:?}");
+}
+
+#[test]
+fn t48_overlapping_and_adjacent_spans_on_one_line_keep_every_label() {
+    let s = synth("let b: u8 = \"y\"; b", false);
+    let base = s.at("\"y\"", "", Some("expected `u8`, found `&str`"));
+    let a = s.body_at + s.src[s.src.find('{').unwrap() + 2..].find("let b").unwrap();
+    let json_diag = json!({
+        "message": "mismatched types", "code": {"code": "E0308"}, "level": "error",
+        "spans": [
+            {"file_name": "gen.rs", "byte_start": a + 7, "byte_end": a + 9, "is_primary": false, "label": "expected due to this"},
+            {"file_name": "gen.rs", "byte_start": a + 12, "byte_end": a + 15, "is_primary": true, "label": "found `&str`"},
+            {"file_name": "gen.rs", "byte_start": a + 12, "byte_end": a + 15, "is_primary": true, "label": "found `&str`"},
+            {"file_name": "gen.rs", "byte_start": a, "byte_end": a + 15, "is_primary": false, "label": "whole statement"}
+        ],
+        "children": [], "rendered": null
+    });
+    let _ = base;
+    let r = s.render(
+        vec![serde_json::from_value(json_diag).unwrap()],
+        &opts(Detail::Snippet),
+    );
+    for label in ["expected due to this", "found `&str`", "whole statement"] {
+        assert_eq!(r.human.matches(label).count(), 1, "{label}\n{}", r.human);
+    }
+    assert_eq!(
+        r.json["diagnostics"][0]["snippet"][0]["annotations"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3,
+        "an identical annotation is shown once"
+    );
+}
+
+#[test]
+fn t49_zero_width_insertions_get_one_mark_even_at_the_end_of_the_line() {
+    let s = synth("let a = 1; a", false);
+    let at = s.body_at + "let a = 1; a".len();
+    let d = gen_diag(
+        &s.program.rust,
+        at,
+        at,
+        Some("add `;` here"),
+        "error",
+        None,
+        "expected `;`",
+    );
+    let r = s.render(vec![d], &opts(Detail::Snippet));
+    let marks = lines_of(&r.human)
+        .into_iter()
+        .find(|l| l.contains('^'))
+        .unwrap()
+        .to_string();
+    assert_eq!(marks.matches('^').count(), 1, "{marks:?}");
+    assert!(marks.ends_with("add `;` here"));
+}
+
+#[test]
+fn t50_a_hostile_display_name_and_a_hostile_message_are_neutralised() {
+    let s = synth("let b: u8 = \"y\"; b", false);
+    let mut d = s.at("\"y\"", "", None);
+    d.message = format!("bad \u{1b}[2J\u{202e} message {}", "m".repeat(5000));
+    let is_gen = |f: &str| f == "gen.rs";
+    let remapper = Remapper::new(&s.program, &s.src, &is_gen);
+    let mapped = vec![remapper.remap(&d)];
+    let name = format!("dir/\u{1b}[31m{}\u{202e}.marigold", "n".repeat(300));
+    let ctx = ReportContext::new(&s.src, &name, &s.program, "");
+    let report = Report::new(&ctx, &mapped);
+    for detail in Detail::ALL {
+        let o = opts(detail);
+        let human = report.render_human(&o);
+        assert!(!human.chars().any(hostile), "{detail:?}");
+        if detail >= Detail::Snippet {
+            let header: Vec<&str> = human.lines().take_while(|l| !l.contains("--> ")).collect();
+            assert!(
+                header.len() <= 3,
+                "{detail:?}: a header takes at most three lines: {header:?}"
+            );
+            assert!(
+                header.last().is_some_and(|l| l.ends_with("...")),
+                "{detail:?}: {header:?}"
+            );
+        }
+        assert!(human.len() < 24 * 1024, "{detail:?}: {}", human.len());
+        for line in human.lines() {
+            assert!(
+                cols(line) <= 80 || line.trim_start().starts_with("= more:"),
+                "{line:?}"
+            );
+        }
+        let json = report.json_string(&o);
+        assert!(serde_json::from_str::<Value>(&json).is_ok());
+        assert!(json.len() < 64 * 1024, "{detail:?}: {}", json.len());
+    }
+}
+
+#[test]
+fn t51_many_diagnostics_stay_inside_a_byte_budget_per_level() {
+    let fx = load("remap", "f01_undefined_fn");
+    let one = remap_all(&fx);
+    let many: Vec<MappedDiagnostic> = (0..5000)
+        .map(|i| {
+            let mut d = one[0].clone();
+            d.message = format!("cannot find value `undefined_fn` in this scope {i}");
+            d
+        })
+        .collect();
+    let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+    let report = Report::new(&ctx, &many);
+    let budget = [8 * 1024, 12 * 1024, 20 * 1024, 20 * 1024];
+    for (detail, max) in Detail::ALL.into_iter().zip(budget) {
+        let o = opts(detail);
+        let h = report.render_human(&o);
+        assert!(h.len() <= max, "{detail:?}: {} bytes", h.len());
+        let j = report.json_string(&o);
+        assert!(j.len() <= max * 12, "{detail:?}: {} json bytes", j.len());
+        assert_eq!(report.counts().0, 5000);
+    }
+}
+
+#[test]
+fn t52_a_report_borrows_everything_and_can_render_twice_with_different_options() {
+    let fx = load("remap", "f06_mismatched_variable_types");
+    let mapped = remap_all(&fx);
+    let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+    let report = Report::new(&ctx, &mapped);
+    let a = report.render_human(&opts(Detail::Summary));
+    let b = report.render_human(&opts(Detail::Raw));
+    let c = report.render_human(&opts(Detail::Summary));
+    assert_eq!(a, c);
+    assert_ne!(a, b);
+}
+
+#[test]
+fn t53_oracle_rows_of_t4_agree_with_the_reported_primary_location() {
+    let mut checked = 0;
+    for name in std::fs::read_dir(tests_root().join("fixtures/remap"))
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_str().unwrap().to_string())
+        .filter(|n| n.starts_with(['f', 'i']))
+    {
+        let fx = load("remap", &name);
+        let mapped = remap_all(&fx);
+        let rows: Vec<Value> = read("remap", &name, "expected.jsonl")
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+        let report = Report::new(&ctx, &mapped);
+        let j = report.json_value(&opts(Detail::Summary).with_show_noise(true).with_limit(100));
+        for d in j["diagnostics"].as_array().unwrap() {
+            let Some(loc) = d["location"].as_object() else {
+                continue;
+            };
+            if loc["role"] != "primary" {
+                continue;
+            }
+            let (s, e) = (
+                loc["range"]["start"].as_u64().unwrap(),
+                loc["range"]["end"].as_u64().unwrap(),
+            );
+            let found = rows.iter().any(|r| {
+                r["role"] == "primary"
+                    && r["range"] == json!([s, e])
+                    && r["start_lc"]
+                        == json!([loc["range"]["start_line"], loc["range"]["start_column"]])
+                    && r["precision"] == loc["precision"]
+            });
+            assert!(
+                found,
+                "{name} {}: the oracle has no primary row {s}..{e}",
+                d["id"]
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked >= 30, "{checked}");
+}
+
+fn synthetic_many(n: usize) -> (Synth, Vec<RustcDiagnostic>) {
+    let s = synth("let a: u8 = \"x\"; let b: u8 = \"y\"; a", false);
+    let one = s.at("\"x\"", "", Some("one"));
+    let diags = (0..n).map(|i| {
+        let mut d = one.clone();
+        d.message = format!("m{i}");
+        d
+    });
+    let diags = diags.collect();
+    (s, diags)
+}
+
+#[test]
+fn t54_json_for_a_garbage_input_is_still_valid() {
+    let (s, mut diags) = synthetic_many(4);
+    diags[0].spans[0].byte_start = 9_999_999;
+    diags[0].spans[0].byte_end = 3;
+    diags[1].spans.clear();
+    diags[2].spans[0].file_name = "other.rs".into();
+    for detail in Detail::ALL {
+        s.render(diags.clone(), &opts(detail).with_limit(10));
+    }
+}
+
+fn arb_body() -> impl Strategy<Value = String> {
+    let alphabet: Vec<char> =
+        "abcxyz 0123()+-*;:,<>=!&|_\t日本語é\u{301}😀\u{1b}\u{7f}\u{202e}\u{200b}\u{feff}\u{3000}"
+            .chars()
+            .collect();
+    proptest::collection::vec(proptest::sample::select(alphabet), 0..80)
+        .prop_map(|c| c.into_iter().collect())
+}
+
+fn arb_options() -> impl Strategy<Value = RenderOptions> {
+    (
+        0usize..4,
+        0usize..6,
+        any::<bool>(),
+        0usize..500,
+        any::<bool>(),
+        proptest::collection::vec(0usize..8, 0..3),
+    )
+        .prop_map(|(d, limit, color, width, noise, only)| {
+            RenderOptions::default()
+                .with_detail(Detail::ALL[d])
+                .with_limit(limit)
+                .with_color(color)
+                .with_width(width)
+                .with_show_noise(noise)
+                .with_only(only.into_iter().map(|i| format!("d{i}")))
+        })
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 96, ..ProptestConfig::default() })]
+
+    #[test]
+    fn p01_any_diagnostics_over_any_function_text_render_valid_output(
+        body in arb_body(),
+        crlf in any::<bool>(),
+        spans in proptest::collection::vec((0usize..400, 0usize..60, any::<bool>(), proptest::option::of("[ -~]{0,30}")), 0..6),
+        o in arb_options(),
+    ) {
+        let src = format!("fn f(x: i32) -> i32 {{ {body} }}\nrange(0, 2).map(f).return");
+        let src = if crlf { src.replace('\n', "\r\n") } else { src };
+        let Ok(program) = marigold_generate(&src) else { return Ok(()); };
+        let fn_at = program.rust.find("fn f(x: i32)").unwrap();
+        let is_gen = |f: &str| f == "gen.rs";
+        let remapper = Remapper::new(&program, &src, &is_gen);
+        let mut diags = Vec::new();
+        for group in spans.chunks(3) {
+            let mut js: Vec<Value> = Vec::new();
+            for (n, (at, len, primary, label)) in group.iter().enumerate() {
+                let mut a = (fn_at + at).min(program.rust.len());
+                while !program.rust.is_char_boundary(a) { a -= 1; }
+                let mut b = (a + len).min(program.rust.len());
+                while !program.rust.is_char_boundary(b) { b -= 1; }
+                js.push(json!({"file_name": "gen.rs", "byte_start": a, "byte_end": b, "is_primary": n == 0 || *primary, "label": label}));
+            }
+            let child = json!({
+                "message": "consider this\nsecond line \u{1b}[0m", "code": null, "level": "help",
+                "spans": [{"file_name": "gen.rs", "byte_start": js[0]["byte_start"], "byte_end": js[0]["byte_end"], "is_primary": true,
+                           "suggested_replacement": "x\ny", "suggestion_applicability": "MachineApplicable"}],
+                "children": [], "rendered": null
+            });
+            diags.push(serde_json::from_value::<RustcDiagnostic>(json!({
+                "message": "mismatched types", "code": {"code": "E0308"}, "level": if group[0].2 { "error" } else { "warning" },
+                "spans": js, "children": [child, {"message": "a note", "level": "note", "spans": [], "children": []}],
+                "rendered": "rendered \u{1b}[31mtext\n  --> gen.rs:1:1\n"
+            })).unwrap());
+        }
+        let mapped: Vec<MappedDiagnostic> = diags.iter().map(|d| remapper.remap(d)).collect();
+        let ctx = ReportContext::new(&src, NAME, &program, "");
+        let report = Report::new(&ctx, &mapped);
+        let human = report.render_human(&o);
+        let json = report.json_value(&o);
+        let e = expect(&src, &o);
+        check_pair(&human, &json, &e).map_err(|m| TestCaseError::fail(format!("{m}\n{human}")))?;
+        prop_assert_eq!(&human, &report.render_human(&o));
+        prop_assert_eq!(&json, &report.json_value(&o));
+        let ids: Vec<&str> = report.ids();
+        let mut uniq = ids.clone();
+        uniq.dedup();
+        prop_assert_eq!(ids.len(), uniq.len());
+        let plain = o.clone().with_color(false);
+        if o.color {
+            prop_assert_eq!(strip_ansi(&human), report.render_human(&plain));
+        }
+        let expanded = json["diagnostics"].as_array().unwrap().iter().filter(|d| d["disclosure"]["level"].as_u64() == Some(o.detail.number() as u64) && o.detail != Detail::Summary).count();
+        let allowed = if o.only.is_empty() { o.limit } else { MAX_ONLY_EXPANDED };
+        prop_assert!(expanded <= allowed);
+    }
+
+    #[test]
+    fn p02_every_cited_position_slices_back_to_text_of_the_source(
+        body in arb_body(),
+        a in 0usize..60,
+        len in 0usize..30,
+    ) {
+        let src = format!("fn f(x: i32) -> i32 {{ {body} }}\nrange(0, 2).map(f).return");
+        let Ok(program) = marigold_generate(&src) else { return Ok(()); };
+        let at = program.rust.find("{ ").unwrap() + 2;
+        let mut s = (at + a).min(program.rust.len());
+        while !program.rust.is_char_boundary(s) { s -= 1; }
+        let mut e = (s + len).min(program.rust.len());
+        while !program.rust.is_char_boundary(e) { e -= 1; }
+        let d: RustcDiagnostic = serde_json::from_value(json!({
+            "message": "m", "code": null, "level": "error",
+            "spans": [{"file_name": "gen.rs", "byte_start": s, "byte_end": e, "is_primary": true}], "children": [], "rendered": null
+        })).unwrap();
+        let is_gen = |f: &str| f == "gen.rs";
+        let mapped = vec![Remapper::new(&program, &src, &is_gen).remap(&d)];
+        let ctx = ReportContext::new(&src, NAME, &program, "");
+        let report = Report::new(&ctx, &mapped);
+        let j = report.json_value(&opts(Detail::Snippet));
+        for dg in j["diagnostics"].as_array().unwrap() {
+            if let Some(loc) = dg["location"].as_object() {
+                let r = &loc["range"];
+                let (rs, re) = (r["start"].as_u64().unwrap() as usize, r["end"].as_u64().unwrap() as usize);
+                prop_assert!(src.is_char_boundary(rs) && src.is_char_boundary(re) && rs <= re);
+                let before = &src[..rs];
+                prop_assert_eq!(r["start_line"].as_u64().unwrap() as usize, before.matches('\n').count() + 1);
+                prop_assert_eq!(r["start_column"].as_u64().unwrap() as usize, before.rsplit('\n').next().unwrap().chars().count() + 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn t55_a_second_order_input_the_ids_survive_dedup_in_any_rotation() {
+    let (s, diags) = synthetic_many(6);
+    let is_gen = |f: &str| f == "gen.rs";
+    let remapper = Remapper::new(&s.program, &s.src, &is_gen);
+    let mapped: Vec<MappedDiagnostic> = diags.iter().map(|d| remapper.remap(d)).collect();
+    let ctx = ReportContext::new(&s.src, NAME, &s.program, "");
+    let base = Report::new(&ctx, &mapped).ids().len();
+    for k in 0..mapped.len() {
+        let mut rotated = mapped.clone();
+        rotated.rotate_left(k);
+        let report = Report::new(&ctx, &rotated);
+        assert_eq!(report.ids().len(), base);
+        let titles: Vec<String> = report
+            .json_value(&opts(Detail::Summary).with_limit(0).with_show_noise(true))["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["rustc_message"].as_str().unwrap().to_string())
+            .collect();
+        let mut sorted = titles.clone();
+        sorted.sort();
+        assert_eq!(
+            titles, sorted,
+            "equal anchors are ordered by message, so rotation does not matter"
+        );
+    }
+}
+
+fn golden_dir() -> PathBuf {
+    tests_root().join("golden_report")
+}
+
+struct Scenario {
+    name: &'static str,
+    dir: &'static str,
+    fixture: &'static str,
+    limit: usize,
+    show_noise: bool,
+    needs_default_features: bool,
+}
+
+const SCENARIOS: &[Scenario] = &[
+    Scenario {
+        name: "s01_undefined_function",
+        dir: "remap",
+        fixture: "f01_undefined_fn",
+        limit: 3,
+        show_noise: false,
+        needs_default_features: false,
+    },
+    Scenario {
+        name: "s02_second_stage_undefined",
+        dir: "remap",
+        fixture: "f02_second_stage_undefined",
+        limit: 3,
+        show_noise: false,
+        needs_default_features: false,
+    },
+    Scenario {
+        name: "s03_undefined_stream_variable",
+        dir: "report",
+        fixture: "n01_undefined_stream_variable",
+        limit: 3,
+        show_noise: false,
+        needs_default_features: false,
+    },
+    Scenario {
+        name: "s04_map_wrong_parameter_type",
+        dir: "report",
+        fixture: "n02_map_wrong_param_type",
+        limit: 3,
+        show_noise: false,
+        needs_default_features: true,
+    },
+    Scenario {
+        name: "s05_filter_returns_non_bool",
+        dir: "report",
+        fixture: "n03_filter_returns_non_bool",
+        limit: 3,
+        show_noise: false,
+        needs_default_features: false,
+    },
+    Scenario {
+        name: "s06_map_takes_two_arguments",
+        dir: "report",
+        fixture: "n04_map_two_params",
+        limit: 3,
+        show_noise: false,
+        needs_default_features: false,
+    },
+    Scenario {
+        name: "s07_stream_variable_items_not_copy",
+        dir: "remap",
+        fixture: "f06_mismatched_variable_types",
+        limit: 1,
+        show_noise: false,
+        needs_default_features: false,
+    },
+    Scenario {
+        name: "s08_type_error_with_hidden_warnings",
+        dir: "remap",
+        fixture: "f03_type_error_in_fn_body",
+        limit: 3,
+        show_noise: false,
+        needs_default_features: false,
+    },
+    Scenario {
+        name: "s09_moved_value_with_edit",
+        dir: "remap",
+        fixture: "f12_moved_value_clone_suggestion",
+        limit: 3,
+        show_noise: false,
+        needs_default_features: true,
+    },
+    Scenario {
+        name: "s10_into_edit",
+        dir: "remap",
+        fixture: "f13_into_suggestion",
+        limit: 3,
+        show_noise: false,
+        needs_default_features: true,
+    },
+    Scenario {
+        name: "s11_missing_semicolon_insertion",
+        dir: "remap",
+        fixture: "f16_missing_semicolon_zero_width",
+        limit: 3,
+        show_noise: false,
+        needs_default_features: true,
+    },
+    Scenario {
+        name: "s12_multi_line_span",
+        dir: "remap",
+        fixture: "f15_multiline_span",
+        limit: 3,
+        show_noise: false,
+        needs_default_features: false,
+    },
+    Scenario {
+        name: "s13_multibyte_function",
+        dir: "remap",
+        fixture: "f04_multibyte_fn",
+        limit: 3,
+        show_noise: false,
+        needs_default_features: false,
+    },
+    Scenario {
+        name: "s14_crlf_function",
+        dir: "remap",
+        fixture: "f05_crlf_fn",
+        limit: 3,
+        show_noise: false,
+        needs_default_features: false,
+    },
+    Scenario {
+        name: "s15_alternatives_are_choices",
+        dir: "remap",
+        fixture: "f17_alternative_suggestions",
+        limit: 1,
+        show_noise: true,
+        needs_default_features: true,
+    },
+    Scenario {
+        name: "s16_only_generated_warnings",
+        dir: "remap",
+        fixture: "f10_returning_stream_unused_must_use",
+        limit: 3,
+        show_noise: false,
+        needs_default_features: false,
+    },
+    Scenario {
+        name: "s17_user_warning_with_edit",
+        dir: "remap",
+        fixture: "f09_unused_warning_in_fn",
+        limit: 3,
+        show_noise: false,
+        needs_default_features: true,
+    },
+    Scenario {
+        name: "s18_inline_layout",
+        dir: "remap",
+        fixture: "i01_undefined_fn_inline",
+        limit: 3,
+        show_noise: false,
+        needs_default_features: false,
+    },
+    Scenario {
+        name: "s19_macro_call_site_and_repeats",
+        dir: "remap",
+        fixture: "f19_assert_macro_in_library_file",
+        limit: 1,
+        show_noise: false,
+        needs_default_features: true,
+    },
+    Scenario {
+        name: "s20_everything_shown",
+        dir: "remap",
+        fixture: "f12_moved_value_clone_suggestion",
+        limit: 2,
+        show_noise: true,
+        needs_default_features: true,
+    },
+];
+
+fn scenario_human(s: &Scenario) -> String {
+    let fx = load(s.dir, s.fixture);
+    let mapped = remap_all(&fx);
+    let mut out = String::new();
+    for detail in Detail::ALL {
+        let o = opts(detail)
+            .with_limit(s.limit)
+            .with_show_noise(s.show_noise);
+        out.push_str(&format!(
+            "=== detail={} limit={} show_noise={} width=80 ===\n",
+            detail.name(),
+            s.limit,
+            s.show_noise
+        ));
+        out.push_str(&render_with(&fx, &mapped, &o).human);
+    }
+    out
+}
+
+fn scenario_json(s: &Scenario) -> String {
+    let fx = load(s.dir, s.fixture);
+    let mapped = remap_all(&fx);
+    let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+    let report = Report::new(&ctx, &mapped);
+    let mut out = String::new();
+    for detail in Detail::ALL {
+        let o = opts(detail)
+            .with_limit(s.limit)
+            .with_show_noise(s.show_noise);
+        out.push_str(&format!(
+            "=== detail={} limit={} show_noise={} ===\n",
+            detail.name(),
+            s.limit,
+            s.show_noise
+        ));
+        out.push_str(&report.json_string(&o));
+    }
+    out
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum GoldenOutcome {
+    Matched,
+    Blessed(usize),
+    Mismatch(Vec<String>),
+}
+
+fn check_goldens(dir: &Path, cases: &[(String, String)], bless: bool) -> GoldenOutcome {
+    if bless {
+        std::fs::create_dir_all(dir).unwrap();
+        let mut keep = std::collections::BTreeSet::new();
+        for (name, text) in cases {
+            std::fs::write(dir.join(name), text).unwrap();
+            keep.insert(name.clone());
+        }
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let n = e.file_name().to_str().unwrap().to_string();
+            if !keep.contains(&n) {
+                std::fs::remove_file(e.path()).unwrap();
+            }
+        }
+        return GoldenOutcome::Blessed(cases.len());
+    }
+    let mut bad = Vec::new();
+    let mut expected = std::collections::BTreeSet::new();
+    for (name, text) in cases {
+        expected.insert(name.clone());
+        match std::fs::read_to_string(dir.join(name)) {
+            Ok(c) if &c == text => {}
+            Ok(_) => bad.push(format!("{name}: differs")),
+            Err(e) => bad.push(format!("{name}: {e}")),
+        }
+    }
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let n = e.file_name().to_str().unwrap().to_string();
+            if !expected.contains(&n) {
+                bad.push(format!("{n}: stale golden"));
+            }
+        }
+    }
+    if bad.is_empty() {
+        GoldenOutcome::Matched
+    } else {
+        GoldenOutcome::Mismatch(bad)
+    }
+}
+
+fn golden_cases() -> Vec<(String, String)> {
+    let mut v = Vec::new();
+    for s in SCENARIOS {
+        if s.needs_default_features && !DEFAULT_FEATURES {
+            continue;
+        }
+        v.push((format!("{}.human.txt", s.name), scenario_human(s)));
+        v.push((format!("{}.json.txt", s.name), scenario_json(s)));
+    }
+    v
+}
+
+#[test]
+fn g01_goldens_match_byte_for_byte_and_bless_mode_fails_the_run() {
+    let bless = std::env::var_os("MARIGOLD_BLESS_REPORT").is_some();
+    let cases = golden_cases();
+    let outcome = check_goldens(&golden_dir(), &cases, bless && DEFAULT_FEATURES);
+    match outcome {
+        GoldenOutcome::Matched => {}
+        GoldenOutcome::Blessed(n) => panic!("blessed {n} goldens: review `git diff tests/golden_report` line by line against the oracle rows, then rerun WITHOUT MARIGOLD_BLESS_REPORT (blessing never passes)"),
+        GoldenOutcome::Mismatch(bad) => {
+            if DEFAULT_FEATURES {
+                panic!("goldens differ: {bad:?}; do not bless to make this pass, read the diff");
+            }
+            let missing: Vec<&String> = bad.iter().filter(|b| !b.contains("stale golden")).collect();
+            assert!(missing.is_empty(), "{missing:?}");
+        }
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn g02_the_golden_checker_detects_a_changed_a_missing_and_a_stale_file_and_blessing_fails() {
+    let dir = std::env::temp_dir().join(format!("marigold-report-golden-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let cases = vec![
+        ("a.txt".to_string(), "one\n".to_string()),
+        ("b.txt".to_string(), "two\n".to_string()),
+    ];
+    assert!(
+        matches!(check_goldens(&dir, &cases, false), GoldenOutcome::Mismatch(m) if m.len() == 2)
+    );
+    assert_eq!(check_goldens(&dir, &cases, true), GoldenOutcome::Blessed(2));
+    assert_eq!(check_goldens(&dir, &cases, false), GoldenOutcome::Matched);
+    std::fs::write(dir.join("a.txt"), "ONE\n").unwrap();
+    std::fs::write(dir.join("stale.txt"), "x").unwrap();
+    assert_eq!(
+        check_goldens(&dir, &cases, false),
+        GoldenOutcome::Mismatch(vec![
+            "a.txt: differs".into(),
+            "stale.txt: stale golden".into()
+        ])
+    );
+    assert_eq!(check_goldens(&dir, &cases, true), GoldenOutcome::Blessed(2));
+    assert!(!dir.join("stale.txt").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn g03_every_scenario_is_a_real_rustc_capture_and_the_set_covers_what_the_issue_asks_for() {
+    assert!(SCENARIOS.len() >= 18);
+    let mut names: Vec<&str> = SCENARIOS.iter().map(|s| s.name).collect();
+    names.sort();
+    names.dedup();
+    assert_eq!(names.len(), SCENARIOS.len());
+    for s in SCENARIOS {
+        let layout: Value = serde_json::from_str(&read(s.dir, s.fixture, "layout.json")).unwrap();
+        assert!(layout["generated_file"].as_str().is_some());
+        let raw = read(s.dir, s.fixture, "bare.jsonl");
+        assert!(
+            raw.contains("\"$message_type\":\"diagnostic\"") || raw.contains("\"message\""),
+            "{}",
+            s.fixture
+        );
+    }
+    let _ = &DEFAULT_FEATURES;
+}
+
+#[test]
+fn g04_the_report_fixtures_were_generated_by_this_generator() {
+    if !DEFAULT_FEATURES {
+        return;
+    }
+    for (dir, name) in all_fixtures().into_iter().filter(|(d, _)| *d == "report") {
+        let program = marigold_generate(&read(dir, &name, "program.marigold")).unwrap();
+        assert_eq!(
+            program.rust,
+            read(dir, &name, "generated.rs.txt"),
+            "{name}: fixture drifted from the generator; re-capture it with cargo"
+        );
+        let map: Value = serde_json::from_str(&read(dir, &name, "map.json")).unwrap();
+        let want = map["segments"].as_array().unwrap();
+        assert_eq!(program.map.segments().len(), want.len(), "{name}");
+        for (s, w) in program.map.segments().iter().zip(want) {
+            assert_eq!(
+                (s.generated.start as u64, s.generated.end as u64),
+                (
+                    w["generated"]["start"].as_u64().unwrap(),
+                    w["generated"]["end"].as_u64().unwrap()
+                ),
+                "{name}"
+            );
+            assert_eq!(
+                (s.source.start as u64, s.source.end as u64),
+                (
+                    w["source"]["start"].as_u64().unwrap(),
+                    w["source"]["end"].as_u64().unwrap()
+                ),
+                "{name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn m01_the_human_validator_fails_when_a_mark_moves_a_number_changes_or_text_is_dropped() {
+    let fx = load("remap", "f01_undefined_fn");
+    let mapped = remap_all(&fx);
+    let o = opts(Detail::Snippet);
+    let good = render_with(&fx, &mapped, &o);
+    let e = expect(&fx.src, &o);
+    assert!(check_pair(&good.human, &good.json, &e).is_ok());
+    let corruptions: Vec<(&str, String)> = vec![
+        (
+            "mark moved right",
+            good.human
+                .replace("  |                  ^^^", "  |                   ^^^"),
+        ),
+        (
+            "mark moved left",
+            good.human
+                .replace("  |                  ^^^", "  |                 ^^^"),
+        ),
+        (
+            "mark shortened",
+            good.human.replace("^^^^^^^^^^^^", "^^^^^^^^^^^"),
+        ),
+        (
+            "cited column changed",
+            good.human
+                .replace("prog.marigold:1:18", "prog.marigold:1:19"),
+        ),
+        (
+            "cited line changed",
+            good.human
+                .replace("prog.marigold:1:18", "prog.marigold:2:18"),
+        ),
+        (
+            "source row altered",
+            good.human.replace("range(0, 10)", "range(0, 11)"),
+        ),
+        (
+            "source row renumbered",
+            good.human.replace("\n1 | range", "\n2 | range"),
+        ),
+        (
+            "an escape sequence",
+            good.human.replace("1 error shown", "1 error \x1b[31mshown"),
+        ),
+        (
+            "a carriage return",
+            good.human.replace("1 error shown", "1 error shown\r"),
+        ),
+        ("id changed", good.human.replace("[d1]", "[d7]")),
+        (
+            "overlong line",
+            good.human.replace("1 error shown", &"x".repeat(200)),
+        ),
+        ("no trailing newline", good.human.trim_end().to_string()),
+        (
+            "precision tag added",
+            good.human.replace(
+                "prog.marigold:1:18 [d1]",
+                "prog.marigold:1:18 (whole construct) [d1]",
+            ),
+        ),
+    ];
+    for (what, bad) in corruptions {
+        assert_ne!(
+            bad, good.human,
+            "{what}: the corruption did not change anything"
+        );
+        assert!(
+            check_pair(&bad, &good.json, &e).is_err(),
+            "validator accepted: {what}\n{bad}"
+        );
+    }
+}
+
+#[test]
+fn m02_the_json_validator_fails_on_a_wrong_key_range_hint_or_order() {
+    let fx = load("remap", "f01_undefined_fn");
+    let mapped = remap_all(&fx);
+    let o = opts(Detail::Context);
+    let good = render_with(&fx, &mapped, &o);
+    let e = expect(&fx.src, &o);
+    let edits: Vec<(&str, Box<dyn Fn(&mut Value)>)> = vec![
+        (
+            "extra top key",
+            Box::new(|v| {
+                v["extra"] = json!(1);
+            }),
+        ),
+        (
+            "missing diag key",
+            Box::new(|v| {
+                v["diagnostics"][0]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("snippet");
+            }),
+        ),
+        (
+            "range shifted",
+            Box::new(|v| {
+                v["diagnostics"][0]["location"]["range"]["start"] = json!(3);
+            }),
+        ),
+        (
+            "column wrong",
+            Box::new(|v| {
+                v["diagnostics"][0]["location"]["range"]["start_column"] = json!(19);
+            }),
+        ),
+        (
+            "hint command",
+            Box::new(|v| {
+                v["diagnostics"][0]["disclosure"]["next"][0]["command"] =
+                    json!("marigold build --detail raw");
+            }),
+        ),
+        (
+            "hint level",
+            Box::new(|v| {
+                v["diagnostics"][0]["disclosure"]["next"][0]["detail"] = json!(1);
+            }),
+        ),
+        (
+            "version",
+            Box::new(|v| {
+                v["version"] = json!(2);
+            }),
+        ),
+        (
+            "duplicate id",
+            Box::new(|v| {
+                let d = v["diagnostics"][0].clone();
+                v["diagnostics"].as_array_mut().unwrap().push(d);
+            }),
+        ),
+        (
+            "snippet text",
+            Box::new(|v| {
+                v["diagnostics"][0]["snippet"][0]["text"] = json!("range(0, 10)");
+            }),
+        ),
+    ];
+    for (what, edit) in edits {
+        let mut bad = good.json.clone();
+        edit(&mut bad);
+        assert!(
+            check_pair(&good.human, &bad, &e).is_err(),
+            "validator accepted: {what}"
+        );
+    }
+}
+
+#[test]
+fn m03_the_ansi_validator_fails_on_unbalanced_nested_and_unknown_sequences() {
+    assert!(check_ansi("\x1b[1;31merror\x1b[0m: x\n").is_ok());
+    assert!(check_ansi("\x1b[1;31merror: x\n").is_err());
+    assert!(check_ansi("\x1b[1;31m\x1b[1;33mx\x1b[0m\n").is_err());
+    assert!(check_ansi("\x1b[38;5;1mx\x1b[0m\n").is_err());
+    assert!(check_ansi("x\x1b[0m\n").is_err());
+    assert!(check_ansi("\x1bx\n").is_err());
+}
+
+#[test]
+fn m04_the_width_table_of_the_validator_is_independent_and_the_documented_one() {
+    assert_eq!(
+        (
+            width_of('a'),
+            width_of('é'),
+            width_of('日'),
+            width_of('語'),
+            width_of('\u{301}'),
+            width_of('😀'),
+            width_of('\u{3000}'),
+            width_of('한')
+        ),
+        (1, 1, 2, 2, 0, 2, 2, 2)
+    );
+    assert_eq!(cols("日本語x\u{301}"), 7);
+}
+
+#[test]
+fn t56_colour_pins_the_documented_sgr_codes_and_merges_neighbouring_runs() {
+    let fx = load("remap", "f01_undefined_fn");
+    let mapped = remap_all(&fx);
+    let o = opts(Detail::Snippet).with_color(true);
+    let r = render_with(&fx, &mapped, &o);
+    let want = "\x1b[1;31merror[E0425]\x1b[0m: function `undefined_fn` is not defined\n \x1b[1;34m-->\x1b[0m prog.marigold:1:18 [d1]\n  \x1b[1;34m|\x1b[0m\n1 \x1b[1;34m|\x1b[0m range(0, 10).map(undefined_fn).write_file(\"out.csv\", csv)\n  \x1b[1;34m|\x1b[0m                  \x1b[1;31m^^^^^^^^^^^^\x1b[0m not found in this scope\n  \x1b[1;34m=\x1b[0m in `.map(undefined_fn)` of the output stream at 1:1\n  \x1b[1;34m=\x1b[0m \x1b[1;32mhelp:\x1b[0m define `fn undefined_fn(...)` in this program, or fix the name used in\n          `.map(...)`\n  \x1b[1;34m=\x1b[0m \x1b[2mmore:\x1b[0m marigold build --only d1 --detail context\n\n1 error shown\n";
+    assert_eq!(r.human, want);
+    let w = render_fx(
+        "remap",
+        "f09_unused_warning_in_fn",
+        &opts(Detail::Snippet).with_color(true),
+    );
+    assert!(
+        w.human
+            .starts_with("\x1b[1;33mwarning[unused_variables]\x1b[0m: unused variable: `unused`\n"),
+        "{:?}",
+        w.human
+    );
+    let seg = render_fx(
+        "remap",
+        "f06_mismatched_variable_types",
+        &opts(Detail::Snippet).with_color(true),
+    );
+    assert!(
+        seg.human.contains("\x1b[1;31m~~~~~~~~~~~~~~~~~\x1b[0m"),
+        "{:?}",
+        seg.human
+    );
+    let rel = render_fx(
+        "report",
+        "n02_map_wrong_param_type",
+        &opts(Detail::Snippet).with_color(true),
+    );
+    assert!(
+        rel.human
+            .contains("\x1b[1;34m--------------------------\x1b[0m found signature defined here"),
+        "{:?}",
+        rel.human
+    );
+}
+
+#[cfg(not(any(feature = "io", feature = "tokio", feature = "async-std")))]
+mod edits {
+    use super::*;
+
+    fn edit_lines(h: &str) -> Vec<String> {
+        h.lines()
+            .filter(|l| l.trim_start().starts_with("= edit:"))
+            .map(|l| l.trim().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn t57_an_edit_is_offered_exactly_when_the_remapper_proved_it_and_names_the_exact_change() {
+        let cases: [(&str, &str, &str, (usize, usize, usize, usize), &str, &str); 4] = [
+            (
+                "remap",
+                "f13_into_suggestion",
+                "= edit: one edit: insert `.into()` at 2:6",
+                (2, 6, 2, 6),
+                "",
+                ".into()",
+            ),
+            (
+                "remap",
+                "f16_missing_semicolon_zero_width",
+                "= edit: one edit: insert `;` at 2:18",
+                (2, 18, 2, 18),
+                "",
+                ";",
+            ),
+            (
+                "remap",
+                "f12_moved_value_clone_suggestion",
+                "= edit: one edit: insert `.clone()` at 3:14",
+                (3, 14, 3, 14),
+                "",
+                ".clone()",
+            ),
+            (
+                "remap",
+                "f09_unused_warning_in_fn",
+                "= edit: one edit: replace `unused` at 2:27 with `_unused`",
+                (2, 27, 2, 33),
+                "unused",
+                "_unused",
+            ),
+        ];
+        for (dir, name, line, (sl, sc, el, ec), old, replacement) in cases {
+            let r = render_fx(dir, name, &opts(Detail::Context));
+            assert_eq!(edit_lines(&r.human), [line], "{name}\n{}", r.human);
+            let sug = &r.json["diagnostics"][0]["suggestions"];
+            assert_eq!(sug.as_array().unwrap().len(), 1, "{name}");
+            assert_eq!(sug[0]["applicable"], true);
+            assert_eq!(sug[0]["applicability"], "MachineApplicable");
+            let part = &sug[0]["parts"][0];
+            assert_eq!(part["old"], old);
+            assert_eq!(part["replacement"], replacement);
+            let r = &part["range"];
+            assert_eq!(
+                (
+                    r["start_line"].as_u64(),
+                    r["start_column"].as_u64(),
+                    r["end_line"].as_u64(),
+                    r["end_column"].as_u64()
+                ),
+                (
+                    Some(sl as u64),
+                    Some(sc as u64),
+                    Some(el as u64),
+                    Some(ec as u64)
+                ),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn t58_a_suggestion_that_is_not_applicable_is_never_offered_as_an_edit() {
+        for (dir, name) in all_fixtures() {
+            let fx = load(dir, &name);
+            let mapped = remap_all(&fx);
+            let r = render_with(
+                &fx,
+                &mapped,
+                &opts(Detail::Context).with_show_noise(true).with_limit(100),
+            );
+            for d in r.json["diagnostics"].as_array().unwrap() {
+                let sugs = d["suggestions"].as_array().unwrap();
+                for s in sugs {
+                    for p in s["parts"].as_array().unwrap() {
+                        if s["applicable"] == false {
+                            assert!(
+                                p["range"].is_null() && p["old"].is_null(),
+                                "{name}: an inapplicable suggestion carries a Marigold range"
+                            );
+                        } else {
+                            assert!(!p["range"].is_null(), "{name}");
+                        }
+                    }
+                }
+            }
+            let applicable: usize = r.json["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|d| d["suggestions"].as_array().unwrap().iter())
+                .filter(|s| s["applicable"] == true)
+                .count();
+            let shown = edit_lines(&r.human)
+                .iter()
+                .filter(|l| l.contains("one edit"))
+                .count();
+            let blocks = r.json["diagnostics"].as_array().unwrap().len();
+            let _ = blocks;
+            assert_eq!(
+                shown, applicable,
+                "{name}: edits shown must be exactly the applicable suggestions\n{}",
+                r.human
+            );
+        }
+    }
+
+    #[test]
+    fn t59_alternatives_are_choices_and_never_an_edit() {
+        let r = render_fx(
+            "remap",
+            "f17_alternative_suggestions",
+            &opts(Detail::Context).with_limit(2),
+        );
+        assert!(
+            edit_lines(&r.human)
+                .iter()
+                .all(|l| l.contains("rustc's edit is for the generated Rust")),
+            "{}",
+            r.human
+        );
+        let sug = &r.json["diagnostics"][0]["suggestions"][0];
+        assert_eq!(sug["applicable"], false);
+        assert_eq!(sug["alternatives"], 2);
+        assert_eq!(sug["parts"].as_array().unwrap().len(), 2);
+        assert!(!r.human.contains("btree_map") && !r.human.contains("one edit"));
+    }
+
+    #[test]
+    fn t60_a_multipart_edit_is_one_edit_with_all_its_parts_in_order() {
+        let src = "fn f(x: i32) -> Option<i32> { x }\nrange(0, 3).map(f).return";
+        let program = marigold_generate(src).unwrap();
+        let x = program.rust.find("{ x }").unwrap() + 2;
+        let is_gen = |f: &str| f == "gen.rs";
+        let remapper = Remapper::new(&program, src, &is_gen);
+        let d: RustcDiagnostic = serde_json::from_value(json!({
+            "message": "mismatched types", "code": {"code": "E0308"}, "level": "error",
+            "spans": [{"file_name": "gen.rs", "byte_start": x, "byte_end": x + 1, "is_primary": true, "label": "expected `Option<i32>`, found `i32`"}],
+            "children": [{"message": "try wrapping the expression in `Some`", "level": "help", "children": [], "spans": [
+                {"file_name": "gen.rs", "byte_start": x, "byte_end": x, "is_primary": true, "suggested_replacement": "Some(", "suggestion_applicability": "MachineApplicable"},
+                {"file_name": "gen.rs", "byte_start": x + 1, "byte_end": x + 1, "is_primary": true, "suggested_replacement": ")", "suggestion_applicability": "MachineApplicable"}]}],
+            "rendered": null
+        })).unwrap();
+        let mapped = vec![remapper.remap(&d)];
+        let fx = Fx {
+            name: "synthetic".into(),
+            src: src.into(),
+            program: program.clone(),
+            generated_file: "gen.rs".into(),
+            prefix: String::new(),
+            diags: vec![],
+        };
+        let r = render_with(&fx, &mapped, &opts(Detail::Context));
+        let flat = r.human.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(flat.contains("= edit: one edit with 2 parts, apply all or none: (1) insert `Some(` at 1:31; (2) insert `)` at 1:32;"), "{}", r.human);
+        let parts = r.json["diagnostics"][0]["suggestions"][0]["parts"]
+            .as_array()
+            .unwrap();
+        assert_eq!(parts.len(), 2);
+        assert_eq!(
+            (
+                parts[0]["replacement"].as_str(),
+                parts[1]["replacement"].as_str()
+            ),
+            (Some("Some("), Some(")"))
+        );
+        let mut broken = mapped.clone();
+        broken[0].children[0].secondary[0]
+            .suggestion
+            .as_mut()
+            .unwrap()
+            .applicable_to_marigold = false;
+        let r2 = render_with(&fx, &broken, &opts(Detail::Context));
+        assert!(
+            edit_lines(&r2.human)
+                .iter()
+                .all(|l| !l.contains("one edit")),
+            "one inapplicable part makes the whole edit inapplicable\n{}",
+            r2.human
+        );
+        assert_eq!(
+            r2.json["diagnostics"][0]["suggestions"][0]["applicable"],
+            false
+        );
+    }
+}
+
+#[test]
+fn t61_a_name_that_does_not_match_the_text_keeps_rustcs_title() {
+    let fx = load("remap", "f01_undefined_fn");
+    let mut mapped = remap_all(&fx);
+    mapped[0].message = "cannot find value `other_name` in this scope".to_string();
+    let r = render_with(&fx, &mapped, &opts(Detail::Snippet));
+    assert_eq!(
+        r.json["diagnostics"][0]["title"],
+        "cannot find value `other_name` in this scope"
+    );
+    assert_eq!(r.json["diagnostics"][0]["explanation"], Value::Null);
+    mapped[0].message = "cannot find value `undefined_fn` in this scope".to_string();
+    mapped[0].code = Some("E0599".to_string());
+    let r = render_with(&fx, &mapped, &opts(Detail::Snippet));
+    assert_eq!(
+        r.json["diagnostics"][0]["explanation"],
+        Value::Null,
+        "the code is part of the evidence"
+    );
+    mapped[0].code = Some("E0425".to_string());
+    mapped[0].level = marigold_grammar::rustc_json::Level::Warning;
+    let r = render_with(&fx, &mapped, &opts(Detail::Snippet));
+    assert_eq!(
+        r.json["diagnostics"][0]["title"],
+        "function `undefined_fn` is not defined"
+    );
+}
+
+#[test]
+fn t62_ids_and_order_do_not_depend_on_the_options() {
+    let fx = load("remap", "f19_assert_macro_in_library_file");
+    let mapped = remap_all(&fx);
+    let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+    let report = Report::new(&ctx, &mapped);
+    let all = report.json_value(&opts(Detail::Summary).with_show_noise(true).with_limit(50));
+    let base: Vec<(String, String)> = all["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| {
+            (
+                d["id"].as_str().unwrap().into(),
+                d["rustc_message"].as_str().unwrap().into(),
+            )
+        })
+        .collect();
+    for detail in Detail::ALL {
+        for width in [60, 80, 200] {
+            for limit in [0, 1, 5] {
+                let j = report.json_value(
+                    &opts(detail)
+                        .with_width(width)
+                        .with_limit(limit)
+                        .with_show_noise(true),
+                );
+                let got: Vec<(String, String)> = j["diagnostics"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|d| {
+                        (
+                            d["id"].as_str().unwrap().into(),
+                            d["rustc_message"].as_str().unwrap().into(),
+                        )
+                    })
+                    .collect();
+                assert_eq!(got, base);
+            }
+        }
+    }
+    let only = report.json_value(&opts(Detail::Snippet).with_only(["d3", "d1"]));
+    let got: Vec<&str> = only["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        got,
+        ["d1", "d3"],
+        "ids are shown in canonical order whatever order they were asked in"
+    );
+}
+
+#[test]
+fn t63_rustcs_text_is_capped_and_says_so() {
+    let fx = load("remap", "f01_undefined_fn");
+    let mut mapped = remap_all(&fx);
+    mapped[0].rendered = Some(format!("error[E0425]: x\n{}\n", "y".repeat(100_000)));
+    let r = render_with(&fx, &mapped, &opts(Detail::Raw));
+    assert!(
+        r.human.contains("   | [truncated]"),
+        "{}",
+        &r.human[r.human.len().saturating_sub(300)..]
+    );
+    assert!(r.human.len() < MAX_RAW_BYTES + 4096, "{}", r.human.len());
+    let shown = r.json["diagnostics"][0]["rendered"].as_str().unwrap();
+    assert_eq!(shown.len(), MAX_RAW_BYTES);
+}
+
+#[test]
+fn t64_counts_are_pluralised_and_ordered_errors_then_warnings_then_other() {
+    let r = render_fx(
+        "remap",
+        "f19_assert_macro_in_library_file",
+        &opts(Detail::Summary).with_show_noise(true),
+    );
+    assert!(
+        r.human.contains("\n3 errors, 3 warnings shown\n"),
+        "{}",
+        r.human
+    );
+    let one = render_fx("remap", "f09_unused_warning_in_fn", &opts(Detail::Summary));
+    assert!(
+        one.human
+            .contains("\n1 warning shown; hidden: 3 warnings from generated code\n"),
+        "{}",
+        one.human
+    );
+    let single = render_fx("remap", "f13_into_suggestion", &opts(Detail::Summary));
+    assert!(
+        single
+            .human
+            .contains("\n1 error shown; hidden: 3 warnings from generated code\n"),
+        "{}",
+        single.human
+    );
+}
+
+#[test]
+fn t65_a_window_never_starts_inside_a_wide_character_and_keeps_combining_marks_with_their_base() {
+    let mut rendered = 0;
+    for width in 60..=84usize {
+        for lead in 0..4usize {
+            for combining in [false, true] {
+                let unit = if combining { "日\u{301}a" } else { "日a" };
+                let body = format!(
+                    "{}{}let b: u8 = \"y\"; b",
+                    "a".repeat(lead),
+                    unit.repeat(40)
+                );
+                let s = synth(&body, false);
+                let y = s.at("\"y\"", "", Some("expected `u8`"));
+                let r = s.render(vec![y], &opts(Detail::Snippet).with_width(width));
+                let row = lines_of(&r.human)
+                    .into_iter()
+                    .find(|l| l.starts_with("1 | "))
+                    .unwrap()
+                    .to_string();
+                assert!(row.starts_with("1 | ..."), "{width}/{lead}: {row:?}");
+                assert!(
+                    !row[7..].starts_with('\u{301}'),
+                    "{width}/{lead}: a combining mark must not start the window: {row:?}"
+                );
+                rendered += 1;
+            }
+        }
+    }
+    assert_eq!(rendered, 25 * 4 * 2);
+}

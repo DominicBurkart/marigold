@@ -1,0 +1,678 @@
+=== detail=summary limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 0,
+    "name": "summary"
+  },
+  "counts": {
+    "errors": 0,
+    "warnings": 4,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 0
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "warning",
+      "code": "unused_variables",
+      "title": "unused variable: `unused`",
+      "rustc_message": "unused variable: `unused`",
+      "location": {
+        "role": "primary",
+        "label": null,
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 53,
+          "end": 59,
+          "start_line": 2,
+          "start_column": 27,
+          "end_line": 2,
+          "end_column": 33
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "help"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d1 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--show-noise"
+        ],
+        "command": "marigold build --show-noise"
+      }
+    ]
+  }
+}
+=== detail=snippet limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 1,
+    "name": "snippet"
+  },
+  "counts": {
+    "errors": 0,
+    "warnings": 4,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 0
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "warning",
+      "code": "unused_variables",
+      "title": "unused variable: `unused`",
+      "rustc_message": "unused variable: `unused`",
+      "location": {
+        "role": "primary",
+        "label": null,
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 53,
+          "end": 59,
+          "start_line": 2,
+          "start_column": 27,
+          "end_line": 2,
+          "end_column": 33
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 1,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 2,
+          "text": "fn g(x: i32) -> i32 { let unused = 5; x }",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 27,
+              "end_line": 2,
+              "end_column": 33,
+              "marks": "exact",
+              "label": null
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `g`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "g",
+            "text": "fn g(x: i32) -> i32 { let u...",
+            "range": {
+              "start": 27,
+              "end": 68,
+              "start_line": 2,
+              "start_column": 1,
+              "end_line": 2,
+              "end_column": 42
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ let unused = 5; x }",
+            "range": {
+              "start": 47,
+              "end": 68,
+              "start_line": 2,
+              "start_column": 21,
+              "end_line": 2,
+              "end_column": 42
+            }
+          }
+        ]
+      },
+      "explanation": null
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--show-noise"
+        ],
+        "command": "marigold build --show-noise"
+      }
+    ]
+  }
+}
+=== detail=context limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 2,
+    "name": "context"
+  },
+  "counts": {
+    "errors": 0,
+    "warnings": 4,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 0
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "warning",
+      "code": "unused_variables",
+      "title": "unused variable: `unused`",
+      "rustc_message": "unused variable: `unused`",
+      "location": {
+        "role": "primary",
+        "label": null,
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 53,
+          "end": 59,
+          "start_line": 2,
+          "start_column": 27,
+          "end_line": 2,
+          "end_column": 33
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 2,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 2,
+          "text": "fn g(x: i32) -> i32 { let unused = 5; x }",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 27,
+              "end_line": 2,
+              "end_column": 33,
+              "marks": "exact",
+              "label": null
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `g`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "g",
+            "text": "fn g(x: i32) -> i32 { let u...",
+            "range": {
+              "start": 27,
+              "end": 68,
+              "start_line": 2,
+              "start_column": 1,
+              "end_line": 2,
+              "end_column": 42
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ let unused = 5; x }",
+            "range": {
+              "start": 47,
+              "end": 68,
+              "start_line": 2,
+              "start_column": 21,
+              "end_line": 2,
+              "end_column": 42
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 5,
+          "kind": "function_body",
+          "name": null,
+          "expr_index": 1
+        },
+        "via_macro": null
+      },
+      "related": [],
+      "notes": [
+        {
+          "level": "help",
+          "message": "if this is intentional, prefix it with an underscore",
+          "depth": 0,
+          "location": {
+            "role": "primary",
+            "label": null,
+            "precision": "exact",
+            "approximate": false,
+            "range": {
+              "start": 53,
+              "end": 59,
+              "start_line": 2,
+              "start_column": 27,
+              "end_line": 2,
+              "end_column": 33
+            }
+          }
+        }
+      ],
+      "suggestions": [
+        {
+          "message": "if this is intentional, prefix it with an underscore",
+          "applicable": true,
+          "applicability": "MachineApplicable",
+          "alternatives": 1,
+          "parts": [
+            {
+              "range": {
+                "start": 53,
+                "end": 59,
+                "start_line": 2,
+                "start_column": 27,
+                "end_line": 2,
+                "end_column": 33
+              },
+              "old": "unused",
+              "replacement": "_unused"
+            }
+          ]
+        }
+      ],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 5,
+        "column": 27,
+        "text": "unused"
+      },
+      "same_cause_as": null,
+      "echoes": 0
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--show-noise"
+        ],
+        "command": "marigold build --show-noise"
+      }
+    ]
+  }
+}
+=== detail=raw limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 3,
+    "name": "raw"
+  },
+  "counts": {
+    "errors": 0,
+    "warnings": 4,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 0
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "warning",
+      "code": "unused_variables",
+      "title": "unused variable: `unused`",
+      "rustc_message": "unused variable: `unused`",
+      "location": {
+        "role": "primary",
+        "label": null,
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 53,
+          "end": 59,
+          "start_line": 2,
+          "start_column": 27,
+          "end_line": 2,
+          "end_column": 33
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 3,
+        "next": []
+      },
+      "snippet": [
+        {
+          "line": 2,
+          "text": "fn g(x: i32) -> i32 { let unused = 5; x }",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 27,
+              "end_line": 2,
+              "end_column": 33,
+              "marks": "exact",
+              "label": null
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `g`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "g",
+            "text": "fn g(x: i32) -> i32 { let u...",
+            "range": {
+              "start": 27,
+              "end": 68,
+              "start_line": 2,
+              "start_column": 1,
+              "end_line": 2,
+              "end_column": 42
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ let unused = 5; x }",
+            "range": {
+              "start": 47,
+              "end": 68,
+              "start_line": 2,
+              "start_column": 21,
+              "end_line": 2,
+              "end_column": 42
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 5,
+          "kind": "function_body",
+          "name": null,
+          "expr_index": 1
+        },
+        "via_macro": null
+      },
+      "related": [],
+      "notes": [
+        {
+          "level": "help",
+          "message": "if this is intentional, prefix it with an underscore",
+          "depth": 0,
+          "location": {
+            "role": "primary",
+            "label": null,
+            "precision": "exact",
+            "approximate": false,
+            "range": {
+              "start": 53,
+              "end": 59,
+              "start_line": 2,
+              "start_column": 27,
+              "end_line": 2,
+              "end_column": 33
+            }
+          }
+        }
+      ],
+      "suggestions": [
+        {
+          "message": "if this is intentional, prefix it with an underscore",
+          "applicable": true,
+          "applicability": "MachineApplicable",
+          "alternatives": 1,
+          "parts": [
+            {
+              "range": {
+                "start": 53,
+                "end": 59,
+                "start_line": 2,
+                "start_column": 27,
+                "end_line": 2,
+                "end_column": 33
+              },
+              "old": "unused",
+              "replacement": "_unused"
+            }
+          ]
+        }
+      ],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 5,
+        "column": 27,
+        "text": "unused"
+      },
+      "same_cause_as": null,
+      "echoes": 0,
+      "rendered": "warning: unused variable: `unused`\n --> src/gen.rs:5:27\n  |\n5 | fn g(x: i32) -> i32 { let unused = 5; x }\n  |                           ^^^^^^ help: if this is intentional, prefix it with an underscore: `_unused`\n  |\n  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default\n\n"
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--show-noise"
+        ],
+        "command": "marigold build --show-noise"
+      }
+    ]
+  }
+}

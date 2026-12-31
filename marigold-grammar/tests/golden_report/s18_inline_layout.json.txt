@@ -1,0 +1,517 @@
+=== detail=summary limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 0,
+    "name": "summary"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 0,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 0,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0425",
+      "title": "function `undefined_fn` is not defined",
+      "rustc_message": "cannot find value `undefined_fn` in this scope",
+      "location": {
+        "role": "primary",
+        "label": "not found in this scope",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 17,
+          "end": 29,
+          "start_line": 1,
+          "start_column": 18,
+          "end_line": 1,
+          "end_column": 30
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "help"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d1 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": []
+  }
+}
+=== detail=snippet limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 1,
+    "name": "snippet"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 0,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 0,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0425",
+      "title": "function `undefined_fn` is not defined",
+      "rustc_message": "cannot find value `undefined_fn` in this scope",
+      "location": {
+        "role": "primary",
+        "label": "not found in this scope",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 17,
+          "end": 29,
+          "start_line": 1,
+          "start_column": 18,
+          "end_line": 1,
+          "end_column": 30
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 1,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 1,
+          "text": "range(0, 10).map(undefined_fn).write_file(\"out.csv\", csv)",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 18,
+              "end_line": 1,
+              "end_column": 30,
+              "marks": "exact",
+              "label": "not found in this scope"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in `.map(undefined_fn)` of the output stream at 1:1",
+        "path": [
+          {
+            "kind": "non_returning_stream",
+            "name": null,
+            "text": "range(0, 10).map(undefined_...",
+            "range": {
+              "start": 0,
+              "end": 57,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 1,
+              "end_column": 58
+            }
+          },
+          {
+            "kind": "stream_map",
+            "name": null,
+            "text": "map(undefined_fn)",
+            "range": {
+              "start": 13,
+              "end": 30,
+              "start_line": 1,
+              "start_column": 14,
+              "end_line": 1,
+              "end_column": 31
+            }
+          }
+        ]
+      },
+      "explanation": {
+        "rule": "undefined-function",
+        "help": "define `fn undefined_fn(...)` in this program, or fix the name used in `.map(...)`"
+      }
+    }
+  ],
+  "hidden": [],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": []
+  }
+}
+=== detail=context limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 2,
+    "name": "context"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 0,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 0,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0425",
+      "title": "function `undefined_fn` is not defined",
+      "rustc_message": "cannot find value `undefined_fn` in this scope",
+      "location": {
+        "role": "primary",
+        "label": "not found in this scope",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 17,
+          "end": 29,
+          "start_line": 1,
+          "start_column": 18,
+          "end_line": 1,
+          "end_column": 30
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 2,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 1,
+          "text": "range(0, 10).map(undefined_fn).write_file(\"out.csv\", csv)",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 18,
+              "end_line": 1,
+              "end_column": 30,
+              "marks": "exact",
+              "label": "not found in this scope"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in `.map(undefined_fn)` of the output stream at 1:1",
+        "path": [
+          {
+            "kind": "non_returning_stream",
+            "name": null,
+            "text": "range(0, 10).map(undefined_...",
+            "range": {
+              "start": 0,
+              "end": 57,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 1,
+              "end_column": 58
+            }
+          },
+          {
+            "kind": "stream_map",
+            "name": null,
+            "text": "map(undefined_fn)",
+            "range": {
+              "start": 13,
+              "end": 30,
+              "start_line": 1,
+              "start_column": 14,
+              "end_line": 1,
+              "end_column": 31
+            }
+          }
+        ]
+      },
+      "explanation": {
+        "rule": "undefined-function",
+        "help": "define `fn undefined_fn(...)` in this program, or fix the name used in `.map(...)`"
+      },
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 3,
+          "kind": "stream_map",
+          "name": null,
+          "expr_index": 0
+        },
+        "via_macro": null
+      },
+      "related": [],
+      "notes": [],
+      "suggestions": [],
+      "generated": {
+        "file": "src/main.rs",
+        "line": 37,
+        "column": 72,
+        "text": "undefined_fn"
+      },
+      "same_cause_as": null,
+      "echoes": 0
+    }
+  ],
+  "hidden": [],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": []
+  }
+}
+=== detail=raw limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 3,
+    "name": "raw"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 0,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 0,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0425",
+      "title": "function `undefined_fn` is not defined",
+      "rustc_message": "cannot find value `undefined_fn` in this scope",
+      "location": {
+        "role": "primary",
+        "label": "not found in this scope",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 17,
+          "end": 29,
+          "start_line": 1,
+          "start_column": 18,
+          "end_line": 1,
+          "end_column": 30
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 3,
+        "next": []
+      },
+      "snippet": [
+        {
+          "line": 1,
+          "text": "range(0, 10).map(undefined_fn).write_file(\"out.csv\", csv)",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 18,
+              "end_line": 1,
+              "end_column": 30,
+              "marks": "exact",
+              "label": "not found in this scope"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in `.map(undefined_fn)` of the output stream at 1:1",
+        "path": [
+          {
+            "kind": "non_returning_stream",
+            "name": null,
+            "text": "range(0, 10).map(undefined_...",
+            "range": {
+              "start": 0,
+              "end": 57,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 1,
+              "end_column": 58
+            }
+          },
+          {
+            "kind": "stream_map",
+            "name": null,
+            "text": "map(undefined_fn)",
+            "range": {
+              "start": 13,
+              "end": 30,
+              "start_line": 1,
+              "start_column": 14,
+              "end_line": 1,
+              "end_column": 31
+            }
+          }
+        ]
+      },
+      "explanation": {
+        "rule": "undefined-function",
+        "help": "define `fn undefined_fn(...)` in this program, or fix the name used in `.map(...)`"
+      },
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 3,
+          "kind": "stream_map",
+          "name": null,
+          "expr_index": 0
+        },
+        "via_macro": null
+      },
+      "related": [],
+      "notes": [],
+      "suggestions": [],
+      "generated": {
+        "file": "src/main.rs",
+        "line": 37,
+        "column": 72,
+        "text": "undefined_fn"
+      },
+      "same_cause_as": null,
+      "echoes": 0,
+      "rendered": "error[E0425]: cannot find value `undefined_fn` in this scope\n  --> src/main.rs:37:72\n   |\n37 |            ::marigold::marigold_impl::futures::stream::iter(0..10).map(undefined_fn)\n   |                                                                        ^^^^^^^^^^^^ not found in this scope\n\n"
+    }
+  ],
+  "hidden": [],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": []
+  }
+}

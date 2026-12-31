@@ -1,0 +1,815 @@
+=== detail=summary limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 0,
+    "name": "summary"
+  },
+  "counts": {
+    "errors": 2,
+    "warnings": 0,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 0,
+    "hidden_echo": 1,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0631",
+      "title": "type mismatch in function arguments",
+      "rustc_message": "type mismatch in function arguments",
+      "location": {
+        "role": "primary",
+        "label": "expected due to this",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 62,
+          "end": 67,
+          "start_line": 2,
+          "start_column": 17,
+          "end_line": 2,
+          "end_column": 22
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "help"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d1 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_echo"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--show-noise"
+        ],
+        "command": "marigold build --show-noise"
+      }
+    ]
+  }
+}
+=== detail=snippet limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 1,
+    "name": "snippet"
+  },
+  "counts": {
+    "errors": 2,
+    "warnings": 0,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 0,
+    "hidden_echo": 1,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0631",
+      "title": "type mismatch in function arguments",
+      "rustc_message": "type mismatch in function arguments",
+      "location": {
+        "role": "primary",
+        "label": "expected due to this",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 62,
+          "end": 67,
+          "start_line": 2,
+          "start_column": 17,
+          "end_line": 2,
+          "end_column": 22
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 1,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 1,
+          "text": "fn shout(s: String) -> i32 { s.len() as i32 }",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 1,
+              "end_line": 1,
+              "end_column": 27,
+              "marks": "exact",
+              "label": "found signature defined here"
+            }
+          ]
+        },
+        {
+          "line": 2,
+          "text": "range(0, 3).map(shout).return",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 17,
+              "end_line": 2,
+              "end_column": 22,
+              "marks": "exact",
+              "label": "expected due to this"
+            },
+            {
+              "role": "secondary",
+              "start_column": 13,
+              "end_line": 2,
+              "end_column": 16,
+              "marks": "exact",
+              "label": "required by a bound introduced by this call"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in `.map(shout)` of the returned stream at 2:1",
+        "path": [
+          {
+            "kind": "returning_stream",
+            "name": null,
+            "text": "range(0, 3).map(shout).return",
+            "range": {
+              "start": 46,
+              "end": 75,
+              "start_line": 2,
+              "start_column": 1,
+              "end_line": 2,
+              "end_column": 30
+            }
+          },
+          {
+            "kind": "stream_map",
+            "name": null,
+            "text": "map(shout)",
+            "range": {
+              "start": 58,
+              "end": 68,
+              "start_line": 2,
+              "start_column": 13,
+              "end_line": 2,
+              "end_column": 23
+            }
+          }
+        ]
+      },
+      "explanation": {
+        "rule": "stage-function-argument-type",
+        "help": "`.map(f)` calls `f` once per item: the parameter of `f` must have the type of the stream's items"
+      }
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_echo"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--show-noise"
+        ],
+        "command": "marigold build --show-noise"
+      }
+    ]
+  }
+}
+=== detail=context limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 2,
+    "name": "context"
+  },
+  "counts": {
+    "errors": 2,
+    "warnings": 0,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 0,
+    "hidden_echo": 1,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0631",
+      "title": "type mismatch in function arguments",
+      "rustc_message": "type mismatch in function arguments",
+      "location": {
+        "role": "primary",
+        "label": "expected due to this",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 62,
+          "end": 67,
+          "start_line": 2,
+          "start_column": 17,
+          "end_line": 2,
+          "end_column": 22
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 2,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 1,
+          "text": "fn shout(s: String) -> i32 { s.len() as i32 }",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 1,
+              "end_line": 1,
+              "end_column": 27,
+              "marks": "exact",
+              "label": "found signature defined here"
+            }
+          ]
+        },
+        {
+          "line": 2,
+          "text": "range(0, 3).map(shout).return",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 17,
+              "end_line": 2,
+              "end_column": 22,
+              "marks": "exact",
+              "label": "expected due to this"
+            },
+            {
+              "role": "secondary",
+              "start_column": 13,
+              "end_line": 2,
+              "end_column": 16,
+              "marks": "exact",
+              "label": "required by a bound introduced by this call"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in `.map(shout)` of the returned stream at 2:1",
+        "path": [
+          {
+            "kind": "returning_stream",
+            "name": null,
+            "text": "range(0, 3).map(shout).return",
+            "range": {
+              "start": 46,
+              "end": 75,
+              "start_line": 2,
+              "start_column": 1,
+              "end_line": 2,
+              "end_column": 30
+            }
+          },
+          {
+            "kind": "stream_map",
+            "name": null,
+            "text": "map(shout)",
+            "range": {
+              "start": 58,
+              "end": 68,
+              "start_line": 2,
+              "start_column": 13,
+              "end_line": 2,
+              "end_column": 23
+            }
+          }
+        ]
+      },
+      "explanation": {
+        "rule": "stage-function-argument-type",
+        "help": "`.map(f)` calls `f` once per item: the parameter of `f` must have the type of the stream's items"
+      },
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 5,
+          "kind": "stream_map",
+          "name": null,
+          "expr_index": 1
+        },
+        "via_macro": null
+      },
+      "related": [
+        {
+          "role": "secondary",
+          "label": "found signature defined here",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 0,
+            "end": 26,
+            "start_line": 1,
+            "start_column": 1,
+            "end_line": 1,
+            "end_column": 27
+          }
+        },
+        {
+          "role": "secondary",
+          "label": "required by a bound introduced by this call",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 58,
+            "end": 61,
+            "start_line": 2,
+            "start_column": 13,
+            "end_line": 2,
+            "end_column": 16
+          }
+        }
+      ],
+      "notes": [
+        {
+          "level": "note",
+          "message": "expected function signature `fn({integer}) -> _`\n   found function signature `fn(String) -> _`",
+          "depth": 0,
+          "location": null
+        },
+        {
+          "level": "note",
+          "message": "required by a bound in `marigold::marigold_impl::StreamExt::map`",
+          "depth": 0,
+          "location": null
+        },
+        {
+          "level": "help",
+          "message": "consider wrapping the function in a closure",
+          "depth": 0,
+          "location": {
+            "role": "primary",
+            "label": null,
+            "precision": "exact",
+            "approximate": false,
+            "range": {
+              "start": 62,
+              "end": 62,
+              "start_line": 2,
+              "start_column": 17,
+              "end_line": 2,
+              "end_column": 17
+            }
+          }
+        }
+      ],
+      "suggestions": [
+        {
+          "message": "consider wrapping the function in a closure",
+          "applicable": false,
+          "applicability": "MaybeIncorrect",
+          "alternatives": 1,
+          "parts": [
+            {
+              "range": null,
+              "old": null,
+              "replacement": "|arg0| "
+            },
+            {
+              "range": null,
+              "old": null,
+              "replacement": "(/* String */)"
+            }
+          ]
+        }
+      ],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 5,
+        "column": 129,
+        "text": "shout"
+      },
+      "same_cause_as": null,
+      "echoes": 1
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_echo"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--show-noise"
+        ],
+        "command": "marigold build --show-noise"
+      }
+    ]
+  }
+}
+=== detail=raw limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 3,
+    "name": "raw"
+  },
+  "counts": {
+    "errors": 2,
+    "warnings": 0,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 0,
+    "hidden_echo": 1,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0631",
+      "title": "type mismatch in function arguments",
+      "rustc_message": "type mismatch in function arguments",
+      "location": {
+        "role": "primary",
+        "label": "expected due to this",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 62,
+          "end": 67,
+          "start_line": 2,
+          "start_column": 17,
+          "end_line": 2,
+          "end_column": 22
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 3,
+        "next": []
+      },
+      "snippet": [
+        {
+          "line": 1,
+          "text": "fn shout(s: String) -> i32 { s.len() as i32 }",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 1,
+              "end_line": 1,
+              "end_column": 27,
+              "marks": "exact",
+              "label": "found signature defined here"
+            }
+          ]
+        },
+        {
+          "line": 2,
+          "text": "range(0, 3).map(shout).return",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 17,
+              "end_line": 2,
+              "end_column": 22,
+              "marks": "exact",
+              "label": "expected due to this"
+            },
+            {
+              "role": "secondary",
+              "start_column": 13,
+              "end_line": 2,
+              "end_column": 16,
+              "marks": "exact",
+              "label": "required by a bound introduced by this call"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in `.map(shout)` of the returned stream at 2:1",
+        "path": [
+          {
+            "kind": "returning_stream",
+            "name": null,
+            "text": "range(0, 3).map(shout).return",
+            "range": {
+              "start": 46,
+              "end": 75,
+              "start_line": 2,
+              "start_column": 1,
+              "end_line": 2,
+              "end_column": 30
+            }
+          },
+          {
+            "kind": "stream_map",
+            "name": null,
+            "text": "map(shout)",
+            "range": {
+              "start": 58,
+              "end": 68,
+              "start_line": 2,
+              "start_column": 13,
+              "end_line": 2,
+              "end_column": 23
+            }
+          }
+        ]
+      },
+      "explanation": {
+        "rule": "stage-function-argument-type",
+        "help": "`.map(f)` calls `f` once per item: the parameter of `f` must have the type of the stream's items"
+      },
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 5,
+          "kind": "stream_map",
+          "name": null,
+          "expr_index": 1
+        },
+        "via_macro": null
+      },
+      "related": [
+        {
+          "role": "secondary",
+          "label": "found signature defined here",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 0,
+            "end": 26,
+            "start_line": 1,
+            "start_column": 1,
+            "end_line": 1,
+            "end_column": 27
+          }
+        },
+        {
+          "role": "secondary",
+          "label": "required by a bound introduced by this call",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 58,
+            "end": 61,
+            "start_line": 2,
+            "start_column": 13,
+            "end_line": 2,
+            "end_column": 16
+          }
+        }
+      ],
+      "notes": [
+        {
+          "level": "note",
+          "message": "expected function signature `fn({integer}) -> _`\n   found function signature `fn(String) -> _`",
+          "depth": 0,
+          "location": null
+        },
+        {
+          "level": "note",
+          "message": "required by a bound in `marigold::marigold_impl::StreamExt::map`",
+          "depth": 0,
+          "location": null
+        },
+        {
+          "level": "help",
+          "message": "consider wrapping the function in a closure",
+          "depth": 0,
+          "location": {
+            "role": "primary",
+            "label": null,
+            "precision": "exact",
+            "approximate": false,
+            "range": {
+              "start": 62,
+              "end": 62,
+              "start_line": 2,
+              "start_column": 17,
+              "end_line": 2,
+              "end_column": 17
+            }
+          }
+        }
+      ],
+      "suggestions": [
+        {
+          "message": "consider wrapping the function in a closure",
+          "applicable": false,
+          "applicability": "MaybeIncorrect",
+          "alternatives": 1,
+          "parts": [
+            {
+              "range": null,
+              "old": null,
+              "replacement": "|arg0| "
+            },
+            {
+              "range": null,
+              "old": null,
+              "replacement": "(/* String */)"
+            }
+          ]
+        }
+      ],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 5,
+        "column": 129,
+        "text": "shout"
+      },
+      "same_cause_as": null,
+      "echoes": 1,
+      "rendered": "error[E0631]: type mismatch in function arguments\n   --> src/gen.rs:5:129\n    |\n  3 |     fn shout(s: String) -> i32 { s.len() as i32 }\n    |     -------------------------- found signature defined here\n  4 |\n  5 | let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..3).map(shout)});\n    |                                                                                                                             --- ^^^^^ expected due to this\n    |                                                                                                                             |\n    |                                                                                                                             required by a bound introduced by this call\n    |\n    = note: expected function signature `fn({integer}) -> _`\n               found function signature `fn(String) -> _`\nnote: required by a bound in `marigold::marigold_impl::StreamExt::map`\n   --> /cargo/registry/futures-util-0.3.34/src/stream/stream/mod.rs:343:12\n    |\n249 | pub trait StreamExt: Stream {\n...\n341 |     fn map<T, F>(self, f: F) -> Map<Self, F>\n342 |     where\n343 |         F: FnMut(Self::Item) -> T,\n    |            ^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `StreamExt::map`\nhelp: consider wrapping the function in a closure\n    |\n  5 | let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..3).map(|arg0| shout(/* String */))});\n    |                                                                                                                                 ++++++      ++++++++++++++\n\n"
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_echo"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--show-noise"
+        ],
+        "command": "marigold build --show-noise"
+      }
+    ]
+  }
+}

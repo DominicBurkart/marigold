@@ -1,0 +1,62 @@
+=== detail=summary limit=3 show_noise=false width=80 ===
+warning[unused_variables]: unused variable: `unused` --> prog.marigold:2:27 [d1]
+
+1 warning shown; hidden: 3 warnings from generated code
+more: marigold build --show-noise   (show hidden generated-code diagnostics)
+more: marigold build --only d1 --detail snippet   (expand one diagnostic)
+=== detail=snippet limit=3 show_noise=false width=80 ===
+warning[unused_variables]: unused variable: `unused`
+ --> prog.marigold:2:27 [d1]
+  |
+2 | fn g(x: i32) -> i32 { let unused = 5; x }
+  |                           ^^^^^^
+  = in the body of fn `g`
+  = more: marigold build --only d1 --detail context
+
+1 warning shown; hidden: 3 warnings from generated code
+more: marigold build --show-noise   (show hidden generated-code diagnostics)
+=== detail=context limit=3 show_noise=false width=80 ===
+warning[unused_variables]: unused variable: `unused`
+ --> prog.marigold:2:27 [d1]
+  |
+2 | fn g(x: i32) -> i32 { let unused = 5; x }
+  |                           ^^^^^^
+  = in the body of fn `g`
+  = mapped: exactly: the generated text is identical to yours
+  = help: if this is intentional, prefix it with an underscore
+  = edit: one edit: replace `unused` at 2:27 with `_unused`
+  = note: 1 more note hidden (long type names and lint switches that mean
+          nothing in Marigold; see the raw level)
+  = generated Rust: src/gen.rs:5:27
+5 | fn g(x: i32) -> i32 { let unused = 5; x }
+  |                           ^^^^^^
+  = more: marigold build --only d1 --detail raw
+
+1 warning shown; hidden: 3 warnings from generated code
+more: marigold build --show-noise   (show hidden generated-code diagnostics)
+=== detail=raw limit=3 show_noise=false width=80 ===
+warning[unused_variables]: unused variable: `unused`
+ --> prog.marigold:2:27 [d1]
+  |
+2 | fn g(x: i32) -> i32 { let unused = 5; x }
+  |                           ^^^^^^
+  = in the body of fn `g`
+  = mapped: exactly: the generated text is identical to yours
+  = help: if this is intentional, prefix it with an underscore
+  = edit: one edit: replace `unused` at 2:27 with `_unused`
+  = note: 1 more note hidden (long type names and lint switches that mean
+          nothing in Marigold; see the raw level)
+  = generated Rust: src/gen.rs:5:27
+5 | fn g(x: i32) -> i32 { let unused = 5; x }
+  |                           ^^^^^^
+  = rustc said (about the generated Rust, verbatim):
+    | warning: unused variable: `unused`
+    |  --> src/gen.rs:5:27
+    |   |
+    | 5 | fn g(x: i32) -> i32 { let unused = 5; x }
+    |   |                           ^^^^^^ help: if this is intentional, prefix it with an underscore: `_unused`
+    |   |
+    |   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+1 warning shown; hidden: 3 warnings from generated code
+more: marigold build --show-noise   (show hidden generated-code diagnostics)

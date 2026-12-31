@@ -90,6 +90,7 @@ pub mod nodes;
 pub mod parser;
 mod recovery;
 pub mod remap;
+pub mod report;
 mod resolver;
 pub mod rustc_json;
 pub mod sizes;

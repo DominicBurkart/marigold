@@ -1,0 +1,12 @@
+=== detail=summary limit=3 show_noise=false width=80 ===
+no diagnostics shown; hidden: 3 warnings from generated code
+more: marigold build --show-noise   (show hidden generated-code diagnostics)
+=== detail=snippet limit=3 show_noise=false width=80 ===
+no diagnostics shown; hidden: 3 warnings from generated code
+more: marigold build --show-noise   (show hidden generated-code diagnostics)
+=== detail=context limit=3 show_noise=false width=80 ===
+no diagnostics shown; hidden: 3 warnings from generated code
+more: marigold build --show-noise   (show hidden generated-code diagnostics)
+=== detail=raw limit=3 show_noise=false width=80 ===
+no diagnostics shown; hidden: 3 warnings from generated code
+more: marigold build --show-noise   (show hidden generated-code diagnostics)

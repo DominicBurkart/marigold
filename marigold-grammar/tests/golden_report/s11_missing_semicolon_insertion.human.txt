@@ -1,0 +1,64 @@
+=== detail=summary limit=3 show_noise=false width=80 ===
+error: expected `;`, found `a` --> prog.marigold:2:18 [d1]
+
+1 error shown; hidden: 3 warnings from generated code
+more: marigold build --show-noise   (show hidden generated-code diagnostics)
+more: marigold build --only d1 --detail snippet   (expand one diagnostic)
+=== detail=snippet limit=3 show_noise=false width=80 ===
+error: expected `;`, found `a`
+ --> prog.marigold:2:18 [d1]
+  |
+2 |     let a = x + 1
+  |                  ^
+3 |     a
+  |     - unexpected token
+  = in the body of fn `bad`
+  = more: marigold build --only d1 --detail context
+
+1 error shown; hidden: 3 warnings from generated code
+more: marigold build --show-noise   (show hidden generated-code diagnostics)
+=== detail=context limit=3 show_noise=false width=80 ===
+error: expected `;`, found `a`
+ --> prog.marigold:2:18 [d1]
+  |
+2 |     let a = x + 1
+  |                  ^
+3 |     a
+  |     - unexpected token
+  = in the body of fn `bad`
+  = mapped: exactly: the generated text is identical to yours
+  = help: add `;` here
+  = edit: one edit: insert `;` at 2:18
+  = generated Rust: src/gen.rs:4:18
+4 |     let a = x + 1
+  |                  ^
+  = more: marigold build --only d1 --detail raw
+
+1 error shown; hidden: 3 warnings from generated code
+more: marigold build --show-noise   (show hidden generated-code diagnostics)
+=== detail=raw limit=3 show_noise=false width=80 ===
+error: expected `;`, found `a`
+ --> prog.marigold:2:18 [d1]
+  |
+2 |     let a = x + 1
+  |                  ^
+3 |     a
+  |     - unexpected token
+  = in the body of fn `bad`
+  = mapped: exactly: the generated text is identical to yours
+  = help: add `;` here
+  = edit: one edit: insert `;` at 2:18
+  = generated Rust: src/gen.rs:4:18
+4 |     let a = x + 1
+  |                  ^
+  = rustc said (about the generated Rust, verbatim):
+    | error: expected `;`, found `a`
+    |  --> src/gen.rs:4:18
+    |   |
+    | 4 |     let a = x + 1
+    |   |                  ^ help: add `;` here
+    | 5 |     a
+    |   |     - unexpected token
+
+1 error shown; hidden: 3 warnings from generated code
+more: marigold build --show-noise   (show hidden generated-code diagnostics)

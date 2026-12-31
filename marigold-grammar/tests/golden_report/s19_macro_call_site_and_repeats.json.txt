@@ -1,0 +1,1031 @@
+=== detail=summary limit=1 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 0,
+    "name": "summary"
+  },
+  "counts": {
+    "errors": 3,
+    "warnings": 3,
+    "other": 0,
+    "shown": 2,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 2
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0277",
+      "title": "`Foo` doesn't implement `Debug`",
+      "rustc_message": "`Foo` doesn't implement `Debug`",
+      "location": {
+        "role": "primary",
+        "label": "the trait `Debug` is not implemented for `Foo`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 38,
+          "end": 58,
+          "start_line": 1,
+          "start_column": 39,
+          "end_line": 1,
+          "end_column": 59
+        }
+      },
+      "unmapped": null,
+      "repeats": 2,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "help"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d1 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d2",
+      "level": "error",
+      "code": "E0369",
+      "title": "binary operation `==` cannot be applied to type `Foo`",
+      "rustc_message": "binary operation `==` cannot be applied to type `Foo`",
+      "location": {
+        "role": "primary",
+        "label": null,
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 38,
+          "end": 58,
+          "start_line": 1,
+          "start_column": 39,
+          "end_line": 1,
+          "end_column": 59
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "help"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d2 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d2 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d2 --detail raw"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d4",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--show-noise"
+        ],
+        "command": "marigold build --show-noise"
+      }
+    ]
+  }
+}
+=== detail=snippet limit=1 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 1,
+    "name": "snippet"
+  },
+  "counts": {
+    "errors": 3,
+    "warnings": 3,
+    "other": 0,
+    "shown": 2,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 2
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0277",
+      "title": "`Foo` doesn't implement `Debug`",
+      "rustc_message": "`Foo` doesn't implement `Debug`",
+      "location": {
+        "role": "primary",
+        "label": "the trait `Debug` is not implemented for `Foo`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 38,
+          "end": 58,
+          "start_line": 1,
+          "start_column": 39,
+          "end_line": 1,
+          "end_column": 59
+        }
+      },
+      "unmapped": null,
+      "repeats": 2,
+      "disclosure": {
+        "level": 1,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 1,
+          "text": "fn check(x: i32) -> i32 { struct Foo; assert_eq!(Foo, Foo); x }",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 39,
+              "end_line": 1,
+              "end_column": 59,
+              "marks": "exact",
+              "label": "the trait `Debug` is not implemented for `Foo`"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `check`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "check",
+            "text": "fn check(x: i32) -> i32 { s...",
+            "range": {
+              "start": 0,
+              "end": 63,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 1,
+              "end_column": 64
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ struct Foo; assert_eq!(Fo...",
+            "range": {
+              "start": 24,
+              "end": 63,
+              "start_line": 1,
+              "start_column": 25,
+              "end_line": 1,
+              "end_column": 64
+            }
+          }
+        ]
+      },
+      "explanation": null
+    },
+    {
+      "id": "d2",
+      "level": "error",
+      "code": "E0369",
+      "title": "binary operation `==` cannot be applied to type `Foo`",
+      "rustc_message": "binary operation `==` cannot be applied to type `Foo`",
+      "location": {
+        "role": "primary",
+        "label": null,
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 38,
+          "end": 58,
+          "start_line": 1,
+          "start_column": 39,
+          "end_line": 1,
+          "end_column": 59
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "help"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d2 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d2 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d2 --detail raw"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d4",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--show-noise"
+        ],
+        "command": "marigold build --show-noise"
+      },
+      {
+        "why": "expand_more",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "more_diagnostics"
+        ],
+        "args": [
+          "--limit",
+          "4"
+        ],
+        "command": "marigold build --limit 4"
+      }
+    ]
+  }
+}
+=== detail=context limit=1 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 2,
+    "name": "context"
+  },
+  "counts": {
+    "errors": 3,
+    "warnings": 3,
+    "other": 0,
+    "shown": 2,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 2
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0277",
+      "title": "`Foo` doesn't implement `Debug`",
+      "rustc_message": "`Foo` doesn't implement `Debug`",
+      "location": {
+        "role": "primary",
+        "label": "the trait `Debug` is not implemented for `Foo`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 38,
+          "end": 58,
+          "start_line": 1,
+          "start_column": 39,
+          "end_line": 1,
+          "end_column": 59
+        }
+      },
+      "unmapped": null,
+      "repeats": 2,
+      "disclosure": {
+        "level": 2,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 1,
+          "text": "fn check(x: i32) -> i32 { struct Foo; assert_eq!(Foo, Foo); x }",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 39,
+              "end_line": 1,
+              "end_column": 59,
+              "marks": "exact",
+              "label": "the trait `Debug` is not implemented for `Foo`"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `check`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "check",
+            "text": "fn check(x: i32) -> i32 { s...",
+            "range": {
+              "start": 0,
+              "end": 63,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 1,
+              "end_column": 64
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ struct Foo; assert_eq!(Fo...",
+            "range": {
+              "start": 24,
+              "end": 63,
+              "start_line": 1,
+              "start_column": 25,
+              "end_line": 1,
+              "end_column": 64
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 2,
+          "kind": "function_body",
+          "name": null,
+          "expr_index": 0
+        },
+        "via_macro": "assert_eq!"
+      },
+      "related": [],
+      "notes": [
+        {
+          "level": "note",
+          "message": "add `#[derive(Debug)]` to `Foo` or manually `impl Debug for Foo`",
+          "depth": 0,
+          "location": null
+        },
+        {
+          "level": "help",
+          "message": "consider annotating `Foo` with `#[derive(Debug)]`",
+          "depth": 0,
+          "location": {
+            "role": "primary",
+            "label": null,
+            "precision": "exact",
+            "approximate": false,
+            "range": {
+              "start": 26,
+              "end": 26,
+              "start_line": 1,
+              "start_column": 27,
+              "end_line": 1,
+              "end_column": 27
+            }
+          }
+        }
+      ],
+      "suggestions": [
+        {
+          "message": "consider annotating `Foo` with `#[derive(Debug)]`",
+          "applicable": false,
+          "applicability": "MaybeIncorrect",
+          "alternatives": 1,
+          "parts": [
+            {
+              "range": null,
+              "old": null,
+              "replacement": "#[derive(Debug)]\n"
+            }
+          ]
+        }
+      ],
+      "generated": {
+        "file": "/rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/macros/mod.rs",
+        "line": 51,
+        "column": 60,
+        "text": "      .loc"
+      },
+      "same_cause_as": null,
+      "echoes": 0
+    },
+    {
+      "id": "d2",
+      "level": "error",
+      "code": "E0369",
+      "title": "binary operation `==` cannot be applied to type `Foo`",
+      "rustc_message": "binary operation `==` cannot be applied to type `Foo`",
+      "location": {
+        "role": "primary",
+        "label": null,
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 38,
+          "end": 58,
+          "start_line": 1,
+          "start_column": 39,
+          "end_line": 1,
+          "end_column": 59
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "help"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d2 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d2 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d2 --detail raw"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d4",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--show-noise"
+        ],
+        "command": "marigold build --show-noise"
+      },
+      {
+        "why": "expand_more",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "more_diagnostics"
+        ],
+        "args": [
+          "--limit",
+          "4"
+        ],
+        "command": "marigold build --limit 4"
+      }
+    ]
+  }
+}
+=== detail=raw limit=1 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 3,
+    "name": "raw"
+  },
+  "counts": {
+    "errors": 3,
+    "warnings": 3,
+    "other": 0,
+    "shown": 2,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 2
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0277",
+      "title": "`Foo` doesn't implement `Debug`",
+      "rustc_message": "`Foo` doesn't implement `Debug`",
+      "location": {
+        "role": "primary",
+        "label": "the trait `Debug` is not implemented for `Foo`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 38,
+          "end": 58,
+          "start_line": 1,
+          "start_column": 39,
+          "end_line": 1,
+          "end_column": 59
+        }
+      },
+      "unmapped": null,
+      "repeats": 2,
+      "disclosure": {
+        "level": 3,
+        "next": []
+      },
+      "snippet": [
+        {
+          "line": 1,
+          "text": "fn check(x: i32) -> i32 { struct Foo; assert_eq!(Foo, Foo); x }",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 39,
+              "end_line": 1,
+              "end_column": 59,
+              "marks": "exact",
+              "label": "the trait `Debug` is not implemented for `Foo`"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `check`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "check",
+            "text": "fn check(x: i32) -> i32 { s...",
+            "range": {
+              "start": 0,
+              "end": 63,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 1,
+              "end_column": 64
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ struct Foo; assert_eq!(Fo...",
+            "range": {
+              "start": 24,
+              "end": 63,
+              "start_line": 1,
+              "start_column": 25,
+              "end_line": 1,
+              "end_column": 64
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 2,
+          "kind": "function_body",
+          "name": null,
+          "expr_index": 0
+        },
+        "via_macro": "assert_eq!"
+      },
+      "related": [],
+      "notes": [
+        {
+          "level": "note",
+          "message": "add `#[derive(Debug)]` to `Foo` or manually `impl Debug for Foo`",
+          "depth": 0,
+          "location": null
+        },
+        {
+          "level": "help",
+          "message": "consider annotating `Foo` with `#[derive(Debug)]`",
+          "depth": 0,
+          "location": {
+            "role": "primary",
+            "label": null,
+            "precision": "exact",
+            "approximate": false,
+            "range": {
+              "start": 26,
+              "end": 26,
+              "start_line": 1,
+              "start_column": 27,
+              "end_line": 1,
+              "end_column": 27
+            }
+          }
+        }
+      ],
+      "suggestions": [
+        {
+          "message": "consider annotating `Foo` with `#[derive(Debug)]`",
+          "applicable": false,
+          "applicability": "MaybeIncorrect",
+          "alternatives": 1,
+          "parts": [
+            {
+              "range": null,
+              "old": null,
+              "replacement": "#[derive(Debug)]\n"
+            }
+          ]
+        }
+      ],
+      "generated": {
+        "file": "/rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/macros/mod.rs",
+        "line": 51,
+        "column": 60,
+        "text": "      .loc"
+      },
+      "same_cause_as": null,
+      "echoes": 0,
+      "rendered": "error[E0277]: `Foo` doesn't implement `Debug`\n --> src/gen.rs:3:43\n  |\n3 |     fn check(x: i32) -> i32 { struct Foo; assert_eq!(Foo, Foo); x }\n  |                                           ^^^^^^^^^^^^^^^^^^^^ the trait `Debug` is not implemented for `Foo`\n  |\n  = note: add `#[derive(Debug)]` to `Foo` or manually `impl Debug for Foo`\nhelp: consider annotating `Foo` with `#[derive(Debug)]`\n  |\n3 |     fn check(x: i32) -> i32 { #[derive(Debug)]\n  |                               ++++++++++++++++\n\n"
+    },
+    {
+      "id": "d2",
+      "level": "error",
+      "code": "E0369",
+      "title": "binary operation `==` cannot be applied to type `Foo`",
+      "rustc_message": "binary operation `==` cannot be applied to type `Foo`",
+      "location": {
+        "role": "primary",
+        "label": null,
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 38,
+          "end": 58,
+          "start_line": 1,
+          "start_column": 39,
+          "end_line": 1,
+          "end_column": 59
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "help"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d2 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d2 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d2 --detail raw"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d4",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--show-noise"
+        ],
+        "command": "marigold build --show-noise"
+      },
+      {
+        "why": "expand_more",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "more_diagnostics"
+        ],
+        "args": [
+          "--limit",
+          "4"
+        ],
+        "command": "marigold build --limit 4"
+      }
+    ]
+  }
+}
