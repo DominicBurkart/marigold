@@ -25,10 +25,12 @@
 
 use crate::node_ids::{node_infos, site_hash, NodeKind};
 use crate::nodes::{
-    any_awaits_whole_input, defer_until_polled, NamedStreamNode, OutputFunctionNode,
-    StreamFunctionKind, StreamFunctionNode, StreamVariableFromPriorStreamVariableNode,
-    StreamVariableNode, UnnamedStreamNode, DEFERRED_RECEIVER,
+    any_awaits_whole_input, defer_until_polled, emit_output_postfix, emit_output_prefix,
+    InputFunctionNode, NamedStreamNode, OutputFunctionNode, StreamFunctionKind, StreamFunctionNode,
+    StreamVariableFromPriorStreamVariableNode, StreamVariableNode, UnnamedStreamNode,
+    DEFERRED_RECEIVER,
 };
+use crate::source_map::{Emit, Role};
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -251,111 +253,175 @@ impl Plan {
         }
     }
 
-    fn call(function: &str, code: &str, node: &PlanNode, results: bool) -> String {
+    fn call(function: &str, code: Emit, node: &PlanNode, results: bool) -> Emit {
         let suffix = if results { "_results" } else { "" };
-        format!("{TELEMETRY}::{function}{suffix}({code}, {})", node.meta)
+        let mut emit = Emit::default();
+        emit.push(&format!("{TELEMETRY}::{function}{suffix}("));
+        emit.splice(code);
+        emit.push(&format!(", {})", node.meta));
+        emit
     }
 
     fn chain(
-        start: String,
+        start: Emit,
         input: &PlanNode,
         funs: &[StreamFunctionNode],
         fun_nodes: &[&PlanNode],
-    ) -> String {
-        let mut code = Self::call("instrument", &start, input, input.yields_results);
-        for (fun, node) in funs.iter().zip(fun_nodes) {
+    ) -> Emit {
+        let mut code = Self::call("instrument", start, input, input.yields_results);
+        for (index, (fun, node)) in funs.iter().zip(fun_nodes).enumerate() {
             let consumes_results = matches!(
                 fun.kind,
                 StreamFunctionKind::Ok | StreamFunctionKind::OkOrPanic
             );
-            let entered = Self::call("instrument_in", &code, node, consumes_results);
-            code = Self::call(
-                "instrument",
-                &format!("{entered}.{}", fun.code),
-                node,
-                false,
-            );
+            let mut entered = Self::call("instrument_in", code, node, consumes_results);
+            entered.push(".");
+            entered.piece(Role::Fn(index), |e| e.push(&fun.code));
+            code = Self::call("instrument", entered, node, false);
         }
         code
     }
 
-    fn output(chain: &str, node: &PlanNode, out: &OutputFunctionNode) -> String {
+    fn output(chain: Emit, node: &PlanNode, out: &OutputFunctionNode) -> Emit {
         let entered = Self::call("instrument_in", chain, node, false);
-        let body = format!("{}{entered}{}", out.stream_prefix, out.stream_postfix);
-        let wrapped = Self::call("instrument", &body, node, false);
-        format!("{{use ::marigold::marigold_impl::*; {wrapped}}}")
+        let mut body = Emit::default();
+        emit_output_prefix(&mut body, out);
+        body.splice(entered);
+        emit_output_postfix(&mut body, out);
+        let wrapped = Self::call("instrument", body, node, false);
+        let mut emit = Emit::default();
+        emit.push("{use ::marigold::marigold_impl::*; ");
+        emit.splice(wrapped);
+        emit.push("}");
+        emit
+    }
+
+    fn input_of(variable: &str) -> Emit {
+        let mut emit = Emit::default();
+        emit.piece(Role::Input, |e| {
+            e.push(variable);
+            e.push(".get()");
+        });
+        emit
+    }
+
+    fn input_node(node: &InputFunctionNode) -> Emit {
+        let mut emit = Emit::default();
+        emit.piece(Role::Input, |e| e.push_with(&node.code, &node.layout));
+        emit
     }
 
     pub(crate) fn unnamed(
         &self,
         expr_index: usize,
         node: &UnnamedStreamNode,
-    ) -> Result<String, String> {
+    ) -> Result<Emit, String> {
         let funs = &node.inp_and_funs.funs;
         let nodes = self.expr_nodes(expr_index, funs.len() + 2)?;
         let chain = Self::chain(
-            node.inp_and_funs.inp.code.clone(),
+            Self::input_node(&node.inp_and_funs.inp),
             nodes[0],
             funs,
             &nodes[1..=funs.len()],
         );
-        Ok(Self::output(&chain, nodes[funs.len() + 1], &node.out))
+        Ok(Self::output(chain, nodes[funs.len() + 1], &node.out))
     }
 
-    pub(crate) fn named(
-        &self,
-        expr_index: usize,
-        node: &NamedStreamNode,
-    ) -> Result<String, String> {
-        let nodes = self.expr_nodes(expr_index, node.funs.len() + 2)?;
-        let deferred = any_awaits_whole_input(&node.funs);
-        let start = if deferred {
-            DEFERRED_RECEIVER.to_string()
+    fn source_of(variable: &str, funs: &[StreamFunctionNode]) -> (Emit, bool) {
+        if any_awaits_whole_input(funs) {
+            (Emit::text(DEFERRED_RECEIVER.to_string()), true)
         } else {
-            format!("{}.get()", node.stream_variable)
-        };
+            (Self::input_of(variable), false)
+        }
+    }
+
+    pub(crate) fn named(&self, expr_index: usize, node: &NamedStreamNode) -> Result<Emit, String> {
+        let nodes = self.expr_nodes(expr_index, node.funs.len() + 2)?;
+        let (start, deferred) = Self::source_of(&node.stream_variable, &node.funs);
         let mut chain = Self::chain(start, nodes[0], &node.funs, &nodes[1..=node.funs.len()]);
         if deferred {
-            chain = defer_until_polled(&node.stream_variable, &chain, false);
+            chain = defer_until_polled(&node.stream_variable, chain, false);
         }
-        Ok(Self::output(&chain, nodes[node.funs.len() + 1], &node.out))
+        Ok(Self::output(chain, nodes[node.funs.len() + 1], &node.out))
     }
 
-    fn declaration(name: &str, chain: &str) -> String {
-        format!("let mut {name} = {{use ::marigold::marigold_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new({chain})}};")
+    fn declaration(name: &str, chain: Emit) -> Emit {
+        let mut emit = Emit::default();
+        emit.push(&format!("let mut {name} = {{use ::marigold::marigold_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new("));
+        emit.splice(chain);
+        emit.push(")};");
+        emit
     }
 
     pub(crate) fn variable(
         &self,
         expr_index: usize,
         node: &StreamVariableNode,
-    ) -> Result<String, String> {
+    ) -> Result<Emit, String> {
         let nodes = self.expr_nodes(expr_index, node.funs.len() + 1)?;
         let chain = Self::chain(
-            node.inp.code.clone(),
+            Self::input_node(&node.inp),
             nodes[0],
             &node.funs,
             &nodes[1..=node.funs.len()],
         );
-        Ok(Self::declaration(&node.variable_name, &chain))
+        Ok(Self::declaration(&node.variable_name, chain))
     }
 
     pub(crate) fn variable_from_prior(
         &self,
         expr_index: usize,
         node: &StreamVariableFromPriorStreamVariableNode,
-    ) -> Result<String, String> {
+    ) -> Result<Emit, String> {
         let nodes = self.expr_nodes(expr_index, node.funs.len() + 1)?;
-        let deferred = any_awaits_whole_input(&node.funs);
-        let start = if deferred {
-            DEFERRED_RECEIVER.to_string()
-        } else {
-            format!("{}.get()", node.prior_stream_variable)
-        };
+        let (start, deferred) = Self::source_of(&node.prior_stream_variable, &node.funs);
         let mut chain = Self::chain(start, nodes[0], &node.funs, &nodes[1..=node.funs.len()]);
         if deferred {
-            chain = defer_until_polled(&node.prior_stream_variable, &chain, true);
+            chain = defer_until_polled(&node.prior_stream_variable, chain, true);
         }
-        Ok(Self::declaration(&node.variable_name, &chain))
+        Ok(Self::declaration(&node.variable_name, chain))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::source_map::{reset_subspan_steps, subspan_steps};
+
+    fn chain(n: usize) -> String {
+        let mut src = String::from("range(0, 1)");
+        for i in 0..n {
+            src.push_str(&format!(".map(f{i})"));
+        }
+        src.push_str(".return");
+        src
+    }
+
+    fn mapped_steps(n: usize) -> usize {
+        let src = chain(n);
+        reset_subspan_steps();
+        let program =
+            crate::marigold_generate_instrumented(&src, &CodegenOptions::new("demo")).unwrap();
+        assert_eq!(program.map.segments().len(), n + 2);
+        subspan_steps()
+    }
+
+    #[test]
+    fn mapped_work_is_linear_in_the_chain() {
+        let (small, big) = (mapped_steps(100), mapped_steps(400));
+        assert!(small >= 100, "the counter sees every part: {small}");
+        assert!(big >= 400, "{big}");
+        assert!(
+            big <= small * 4 + 64,
+            "work grew superlinearly: {small} -> {big}"
+        );
+    }
+
+    #[test]
+    fn parsing_records_no_layout_however_long_the_chain() {
+        let src = chain(300);
+        reset_subspan_steps();
+        crate::marigold_parse_instrumented(&src, &CodegenOptions::new("demo")).unwrap();
+        assert_eq!(subspan_steps(), 0);
     }
 }
