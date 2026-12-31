@@ -24,6 +24,9 @@ use std::collections::HashMap;
 /// At most this many [`AsmNote`]s are kept; [`AsmStats::notes_total`] counts all.
 pub const MAX_NOTES: usize = 64;
 
+/// Input beyond this many bytes is not read; see [`parse`].
+pub const MAX_INPUT_BYTES: usize = 32 * 1024 * 1024;
+
 #[cfg(test)]
 thread_local! {
     pub(crate) static SCANNED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -127,6 +130,10 @@ pub enum NoteKind {
     BadFile,
     /// A second `.file` for a number with a different path; the first one is kept.
     ConflictingFile,
+    /// A line that is not a label, directive, comment or instruction of any supported dialect.
+    UnrecognizedLine,
+    /// The input was longer than [`MAX_INPUT_BYTES`]; the rest was not read.
+    InputTruncated,
 }
 
 /// A recorded oddity, at most [`MAX_NOTES`] of them.
@@ -155,6 +162,10 @@ pub struct AsmStats {
     pub bad_files: usize,
     /// `.file` directives that disagree with an earlier one.
     pub conflicting_files: usize,
+    /// Lines that are none of: blank, comment, label, directive, instruction.
+    pub unrecognized_lines: usize,
+    /// The input was cut at [`MAX_INPUT_BYTES`].
+    pub truncated: bool,
     /// All notes, kept or not.
     pub notes_total: usize,
 }
@@ -367,6 +378,17 @@ fn label_end(s: &str) -> Option<(String, &str)> {
     (end > 0 && bytes.get(end) == Some(&b':')).then(|| (s[..end].to_string(), &s[end + 1..]))
 }
 
+fn section_key(args: &str, macho: bool) -> String {
+    scanned(args.len() + 1);
+    let mut parts = args.split(',');
+    let first = parts.next().unwrap_or("").trim();
+    if macho {
+        format!("{first},{}", parts.next().unwrap_or("").trim())
+    } else {
+        first.trim_matches('"').to_string()
+    }
+}
+
 fn looks_like_macho(text: &str) -> bool {
     text.split('\n').any(|line| {
         scanned(line.len() + 1);
@@ -465,17 +487,6 @@ impl<'a> Parser<'a> {
 
     fn switch_to_id(&mut self, id: usize) {
         self.previous = Some(std::mem::replace(&mut self.current, id));
-    }
-
-    fn section_key(&self, args: &str) -> String {
-        scanned(args.len() + 1);
-        let mut parts = args.split(',');
-        let first = parts.next().unwrap_or("").trim();
-        if self.macho {
-            format!("{first},{}", parts.next().unwrap_or("").trim())
-        } else {
-            first.trim_matches('"').to_string()
-        }
     }
 
     fn is_local(&self, name: &str) -> bool {
@@ -635,14 +646,14 @@ impl<'a> Parser<'a> {
                 self.loc_directive(line, &mut c, true);
             }
             ".section" => {
-                let key = self.section_key(c.rest());
+                let key = section_key(c.rest(), self.macho);
                 self.switch_to(&key);
             }
             ".text" => self.switch_to(if self.macho { "__TEXT,__text" } else { ".text" }),
             ".data" => self.switch_to(if self.macho { "__DATA,__data" } else { ".data" }),
             ".bss" => self.switch_to(".bss"),
             ".pushsection" => {
-                let key = self.section_key(c.rest());
+                let key = section_key(c.rest(), self.macho);
                 self.pushed.push(self.current);
                 self.switch_to(&key);
             }
@@ -724,6 +735,10 @@ impl<'a> Parser<'a> {
 /// assert_eq!(listing.file(loc.file).unwrap().path, "/w/src/a.rs");
 /// ```
 pub fn parse(text: &str) -> AsmListing<'_> {
+    parse_capped(text, MAX_INPUT_BYTES)
+}
+
+fn parse_capped(text: &str, _cap: usize) -> AsmListing<'_> {
     let mut parser = Parser::new(text);
     let mut line_count = 0;
     for raw in text.split('\n') {
@@ -749,6 +764,8 @@ pub fn parse(text: &str) -> AsmListing<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const EXACT_WORK_NOP: usize = 0;
 
     fn work(text: &str) -> usize {
         SCANNED.with(|c| c.set(0));
@@ -829,6 +846,154 @@ mod tests {
             assert!(w2 * 2 <= w1 * 9 + 400, "{name}: 4x the input must cost about 4x the work, not more than 4.5x ({w1} -> {w2})");
             assert!(w1 > 0 && w2 > 0, "{name}: the counter must see the work");
         }
+    }
+
+    fn counted<T>(f: impl FnOnce() -> T) -> (T, usize) {
+        SCANNED.with(|c| c.set(0));
+        let value = f();
+        (value, SCANNED.with(|c| c.get()))
+    }
+
+    fn assert_counts_between(what: &str, got: usize, examined: usize) {
+        assert!(
+            got > examined && got <= 2 * examined + 4,
+            "{what}: {got} units for {examined} bytes examined"
+        );
+    }
+
+    #[test]
+    fn every_scanning_function_reports_its_bytes_to_the_counter() {
+        let text = "  abc d";
+        let (token, n) = counted(|| Cursor::new(text).token());
+        assert_eq!(token, Some("abc"));
+        assert_counts_between("token", n, 5);
+
+        let text = "  \"ab\\\"c\" x";
+        let (quoted, n) = counted(|| Cursor::new(text).quoted());
+        assert!(matches!(quoted, Quoted::Text(t) if t == "ab\"c"));
+        assert_counts_between("quoted", n, 10);
+
+        let (quoted, n) = counted(|| Cursor::new("\"abcdefgh").quoted());
+        assert!(matches!(quoted, Quoted::Unterminated));
+        assert_counts_between("quoted, unterminated", n, 9);
+
+        let (label, n) = counted(|| label_end("\"a b\": nop"));
+        assert_eq!(label.map(|(name, _)| name), Some("a b".to_string()));
+        assert_counts_between("quoted label", n, 5);
+
+        let (label, n) = counted(|| label_end("\"abcdefgh"));
+        assert!(label.is_none());
+        assert_counts_between("unterminated quoted label", n, 9);
+
+        let (label, n) = counted(|| label_end("name: nop"));
+        assert_eq!(label.map(|(name, _)| name), Some("name".to_string()));
+        assert_counts_between("label", n, 5);
+
+        let (key, n) = counted(|| section_key(" .text.a,\"ax\",@progbits", false));
+        assert_eq!(key, ".text.a");
+        assert_counts_between("section_key", n, 25);
+
+        let (key, n) = counted(|| section_key("__TEXT,__text,regular", true));
+        assert_eq!(key, "__TEXT,__text");
+        assert_counts_between("section_key, mach-o", n, 21);
+
+        let (macho, n) = counted(|| looks_like_macho("\tnop\n\t.long 1\n"));
+        assert!(!macho);
+        assert_counts_between("looks_like_macho", n, 15);
+    }
+
+    #[test]
+    fn the_counter_has_an_exact_value_on_a_hand_example() {
+        let (listing, n) = counted(|| parse("nop\n"));
+        assert_eq!(listing.rows.len(), 1);
+        assert_eq!(n, EXACT_WORK_NOP);
+    }
+
+    #[test]
+    fn many_labels_on_one_line_are_linear() {
+        let small = "a:".repeat(400) + "nop\n";
+        let large = "a:".repeat(1600) + "nop\n";
+        let (_, w1) = counted(|| parse(&small));
+        let (_, w2) = counted(|| parse(&large));
+        assert!(w1 > 0 && w1 <= 6 * (small.len() + 2), "{w1}");
+        assert!(w2 > 0 && w2 <= 6 * (large.len() + 2), "{w2}");
+        assert!(
+            w2 <= 5 * w1,
+            "4x the labels must cost about 4x ({w1} -> {w2})"
+        );
+    }
+
+    #[test]
+    fn the_cap_keeps_whole_lines_and_says_so() {
+        let text = "nop\n".repeat(10);
+        let listing = parse_capped(&text, 8);
+        assert_eq!(listing.rows.len(), 2);
+        assert_eq!(listing.stats.lines, 2);
+        assert!(listing.stats.truncated);
+        assert_eq!(listing.stats.notes_total, 1);
+        assert_eq!(listing.notes.len(), 1);
+        assert_eq!(listing.notes[0].kind, NoteKind::InputTruncated);
+        assert_eq!(listing.notes[0].line, 3);
+    }
+
+    #[test]
+    fn a_cap_inside_a_line_cuts_back_to_the_last_newline() {
+        let listing = parse_capped("nop\nnop\nnop\n", 10);
+        assert_eq!(listing.rows.len(), 2);
+        assert!(listing.stats.truncated);
+    }
+
+    #[test]
+    fn text_at_or_under_the_cap_is_not_truncated() {
+        let text = "nop\nnop\n";
+        for cap in [text.len(), text.len() + 1, usize::MAX] {
+            let listing = parse_capped(text, cap);
+            assert_eq!(listing.rows.len(), 2, "cap {cap}");
+            assert!(!listing.stats.truncated, "cap {cap}");
+            assert!(listing.notes.is_empty(), "cap {cap}");
+        }
+        let listing = parse_capped(text, text.len() - 1);
+        assert!(listing.stats.truncated);
+        assert_eq!(listing.rows.len(), 1);
+    }
+
+    #[test]
+    fn a_cap_inside_one_long_line_cuts_at_a_character_boundary() {
+        let listing = parse_capped("# \u{e9}\u{e9}\u{e9}\u{e9}", 5);
+        assert!(listing.stats.truncated);
+        assert_eq!(listing.stats.lines, 1);
+        let listing = parse_capped("nop nop nop", 6);
+        assert_eq!(listing.rows.len(), 1);
+        assert_eq!(listing.rows[0].text, "nop no");
+        assert_eq!(listing.notes[0].line, 1);
+    }
+
+    #[test]
+    fn a_zero_cap_reads_nothing() {
+        let listing = parse_capped("nop\n", 0);
+        assert!(listing.rows.is_empty());
+        assert!(listing.stats.truncated);
+        assert_eq!(listing.stats.lines, 0);
+        assert!(!parse_capped("", 0).stats.truncated);
+    }
+
+    #[test]
+    fn the_cap_applies_before_the_mach_o_probe_and_the_notes_cap() {
+        let text = format!("nop\n{}\t.build_version macos, 11, 0\n", "nop\n".repeat(3));
+        let listing = parse_capped(&text, 16);
+        assert!(listing.stats.truncated);
+        assert_eq!(listing.rows.len(), 4);
+        let many = "!\n".repeat(200);
+        let listing = parse_capped(&many, 400);
+        assert_eq!(listing.notes.len(), MAX_NOTES);
+        assert_eq!(listing.stats.notes_total, 200);
+    }
+
+    #[test]
+    fn the_public_parse_uses_the_documented_cap() {
+        let listing = parse("nop\n");
+        assert!(!listing.stats.truncated);
+        assert_eq!(MAX_INPUT_BYTES, 32 * 1024 * 1024);
     }
 
     #[test]

@@ -1,7 +1,9 @@
 """Independent reference parser for rustc/LLVM `--emit asm` text.
 
-Written from the semantics in TESTSPEC-T8.md, deliberately in a different style from the
-Rust implementation (regexes, dicts), so that agreement is evidence.
+Written from the rules in the module documentation of `marigold_grammar::asm` and from what
+`llvm-mc` does with the same text, deliberately in a different style from the Rust
+implementation (regexes, dicts), so that agreement is evidence. A disagreement between the two
+is settled by `llvm-mc` (see xcheck.py), never by "whichever is newer".
 
 parse(text) -> dict with keys:
   files:   {id: {"dir": str|None, "name": str, "path": str, "md5": hex|None}}
@@ -13,7 +15,23 @@ parse(text) -> dict with keys:
 """
 import re
 
-OCT = re.compile(r"\\([0-7]{1,3})")
+QUOTED = r'"((?:[^"\\]|\\.)*)"'
+FILE_RE = re.compile(r"^\.file\s+(\S+)\s+" + QUOTED + r"(?:\s+" + QUOTED + r")?(.*)$", re.I)
+MODFILE_RE = re.compile(r"^\.file\s+" + QUOTED + r"\s*$", re.I)
+CV_FILE_RE = re.compile(r"^\.cv_file\s+(\S+)\s+" + QUOTED + r"(.*)$")
+LABEL_RE = re.compile(r'^(?:"((?:[^"\\]|\\.)*)"|([^\s:"]+)):(.*)$')
+PTX_FUNC_RE = re.compile(r"^(?:\.(?:visible|weak|extern|global)\s+)*\.(?:func|entry)\s+(?:\([^)]*\)\s*)?([^\s(]+)\s*\(")
+BPF_REG = re.compile(r"^[rw](?:[0-9]|10)$")
+PREFIX_ONLY = re.compile(r"^(?:data16|addr32|rex|rex64|rex\.[A-Za-z]+)$")
+COMMENT_STARTS = ("#", "//", ";", "@")
+U32 = 0xFFFFFFFF
+PRIVATE_DOLLAR = ("$BB", "$tmp", "$L", "$func_", "$JTI", "$CPI", "$eh_", "$exception")
+
+DATA_DIRECTIVES = {
+    ".byte", ".short", ".word", ".hword", ".half", ".dword", ".xword", ".2byte", ".4byte", ".8byte",
+    ".int", ".long", ".quad", ".octa", ".value", ".ascii", ".asciz", ".string", ".float", ".single",
+    ".double", ".fill", ".incbin",
+}
 
 
 def unescape(s: str) -> str:
@@ -27,16 +45,14 @@ def unescape(s: str) -> str:
             d = s[i + 1]
             if d in "01234567":
                 m = re.match(r"[0-7]{1,3}", s[i + 1 :])
-                v = int(m.group(0), 8) & 0xFF
-                out.append(v)
+                out.append(int(m.group(0), 8) & 0xFF)
                 i += 1 + len(m.group(0))
                 continue
-            mapping = {"n": 10, "t": 9, "r": 13, "b": 8, "f": 12, '"': 34, "\\": 92}
+            mapping = {"n": 10, "t": 9, "r": 13, "b": 8, "f": 12}
             if d in mapping:
                 out.append(mapping[d])
-                i += 2
-                continue
-            out.extend(d.encode("utf-8"))
+            else:
+                out.extend(d.encode("utf-8"))
             i += 2
             continue
         out.extend(c.encode("utf-8"))
@@ -44,24 +60,19 @@ def unescape(s: str) -> str:
     return out.decode("utf-8", errors="replace")
 
 
-QUOTED = r'"((?:[^"\\]|\\.)*)"'
-FILE_RE = re.compile(r"^\.file\s+(\S+)\s+" + QUOTED + r"(?:\s+" + QUOTED + r")?(.*)$")
-MODFILE_RE = re.compile(r"^\.file\s+" + QUOTED + r"\s*$")
-LOC_RE = re.compile(r"^\.loc\s+(\S+)\s+(\S+)(?:\s+(\S+))?(.*)$")
-CV_FILE_RE = re.compile(r"^\.cv_file\s+(\S+)\s+" + QUOTED + r"(.*)$")
-CV_LOC_RE = re.compile(r"^\.cv_loc\s+(\S+)\s+(\S+)\s+(\S+)(?:\s+(\S+))?(.*)$")
-UINT = re.compile(r"^[0-9]+$")
-LABEL_RE = re.compile(r'^(?:"((?:[^"\\]|\\.)*)"|([^\s:"]+)):(.*)$')
-
-U32 = 0xFFFFFFFF
-
-
 def num(tok):
-    if tok is not None and UINT.match(tok):
+    """The assembler's integer syntax: decimal, 0x hex, leading-0 octal; must fit 32 bits."""
+    if tok is None:
+        return None
+    if re.fullmatch(r"0[xX][0-9a-fA-F]+", tok):
+        v = int(tok[2:], 16)
+    elif re.fullmatch(r"0[0-7]+", tok):
+        v = int(tok[1:], 8)
+    elif re.fullmatch(r"(?:0|[1-9][0-9]*)", tok):
         v = int(tok)
-        if v <= U32:
-            return v
-    return None
+    else:
+        return None
+    return v if v <= U32 else None
 
 
 def join_path(d, n):
@@ -75,38 +86,40 @@ def join_path(d, n):
     return d + sep + n
 
 
-SECTION_DIRS = {".text", ".data", ".bss", ".rodata"}
-
-
-def rest_md5(rest):
-    """First `md5 0x<32 hex>` among the whitespace tokens of `rest`, skipping `source "..."`."""
-    i, n = 0, len(rest)
-    found = None
-    toks = []
+def words(s):
+    """Whitespace separated tokens of `s` (space and tab only), a quoted string is one token."""
+    out = []
+    i, n = 0, len(s)
     while i < n:
-        while i < n and rest[i] in " \t":
+        while i < n and s[i] in " \t":
             i += 1
         if i >= n:
             break
         j = i
-        if rest[i] == '"':
+        if s[i] == '"':
             j = i + 1
-            while j < n and rest[j] != '"':
-                j += 2 if rest[j] == "\\" else 1
+            while j < n and s[j] != '"':
+                j += 2 if s[j] == "\\" else 1
             j += 1
         else:
-            while j < n and rest[j] not in " \t":
+            while j < n and s[j] not in " \t":
                 j += 1
-        toks.append(rest[i:j])
+        out.append(s[i:j])
         i = j
+    return out
+
+
+def rest_md5(rest):
+    """First `md5 0x<32 hex>` among the tokens of `rest`, skipping `source "..."`."""
+    toks = words(rest)
+    found = None
     k = 0
     while k < len(toks):
         t = toks[k]
-        if t.startswith("#") or t.startswith("//"):
+        if t.startswith(COMMENT_STARTS):
             break
         if t == "md5" and k + 1 < len(toks):
-            h = toks[k + 1]
-            m = re.fullmatch(r"0[xX]([0-9a-fA-F]{32})", h)
+            m = re.fullmatch(r"0[xX]([0-9a-fA-F]{32})", toks[k + 1])
             if m and found is None:
                 found = m.group(1).lower()
             k += 2
@@ -116,6 +129,45 @@ def rest_md5(rest):
             continue
         k += 1
     return found
+
+
+def parse_loc(toks, codeview):
+    """-> None if the directive is invalid, else (file, line, col, flags, is_stmt, isa)."""
+    toks = list(toks)
+    if codeview:
+        if not toks or num(toks.pop(0)) is None:
+            return None
+    if len(toks) < 2:
+        return None
+    f, l = num(toks[0]), num(toks[1])
+    if f is None or l is None:
+        return None
+    rest = toks[2:]
+    col = 0
+    if rest and rest[0][0] in "0123456789-+":
+        col = num(rest[0])
+        if col is None:
+            return None
+        rest = rest[1:]
+    flags = dict(prologue_end=False, epilogue_begin=False, basic_block=False, discriminator=0,
+                 is_stmt=None, isa=0)
+    i = 0
+    while i < len(rest):
+        t = rest[i]
+        if t.startswith(COMMENT_STARTS):
+            break
+        if t in ("prologue_end", "epilogue_begin", "basic_block"):
+            flags[t] = True
+        elif t in ("is_stmt", "isa", "discriminator"):
+            v = num(rest[i + 1]) if i + 1 < len(rest) else None
+            if v is None or (t == "is_stmt" and v > 1):
+                return None
+            flags[t] = bool(v) if t == "is_stmt" else v
+            i += 1
+        elif t == "view":
+            i += 1
+        i += 1
+    return f, l, col, flags
 
 
 def parse(text: str):
@@ -130,85 +182,89 @@ def parse(text: str):
     rows = []
     symbols = []
     stats = dict(lines=len(lines), instructions=0, locs=0, files=0, bad_locs=0,
-                 bad_files=0, conflicting_files=0, cv=0)
+                 bad_files=0, conflicting_files=0, unrecognized_lines=0, cv=0)
     sect = "__TEXT,__text" if macho else ".text"
     stack = []
     prev = None
-    state = {}  # section -> {"symbol": idx|None, "loc": dict|None}
+    state = {}
     is_stmt = True
-    isa = 0
     pending = None
 
-    def skey(s):
-        parts = s.split(None, 1)
-        args = parts[1] if len(parts) > 1 else ""
-        a = args.split(",")
-        if macho:
-            return a[0].strip() + "," + (a[1].strip() if len(a) > 1 else "")
-        return a[0].strip().strip('"')
+    def section_key(args):
+        args = args.strip(" \t")
+        if args.startswith('"'):
+            m = re.match(QUOTED, args)
+            name = unescape(m.group(1)) if m else args
+            rest = args[m.end():] if m else ""
+        else:
+            m = re.match(r"[^,\s]*", args)
+            name = m.group(0)
+            rest = args[m.end():]
+        if not macho:
+            return name
+        second = rest.lstrip(" \t")
+        second = re.match(r"(?:,\s*)?([^,\s]*)", second).group(1) if second.startswith(",") else ""
+        return name + "," + second
 
     def st():
         return state.setdefault(sect, {"symbol": None, "loc": None})
 
+    def switch(key):
+        nonlocal sect, prev, pending
+        if key != sect:
+            pending = None
+        prev = sect
+        sect = key
+        st()
+
     def is_local(name):
-        if name.startswith(".L"):
+        if name.startswith(".L") or name.startswith(PRIVATE_DOLLAR) or re.fullmatch(r"[0-9]+", name):
             return True
-        if macho and (name.startswith("L") or name.startswith("l")):
+        if re.match(r"L(?:BB|JTI|CPI)[0-9]", name):
             return True
-        return False
+        return macho and name.startswith(("L", "l"))
+
+    def consume():
+        nonlocal pending
+        if pending is not None:
+            st()["loc"] = pending
+            pending = None
 
     for ln, raw in enumerate(lines, 1):
-        line = raw.rstrip("\r")
-        s = line.strip()
-        if not s:
+        s = raw.rstrip("\r").strip(" \t")
+        while s and not s.startswith(COMMENT_STARTS):
+            m = LABEL_RE.match(s)
+            if not m:
+                break
+            name = unescape(m.group(1)) if m.group(1) is not None else m.group(2)
+            if not is_local(name):
+                symbols.append({"name": name, "line": ln})
+                st()["symbol"] = len(symbols) - 1
+            s = m.group(3).strip(" \t")
+        if not s or s.startswith(("#", "//", ";")):
             continue
-        while True:
-            m = LABEL_RE.match(s) if not s.startswith((".", "#", "//", "@", ";")) else None
-            if m and not s.split()[0].endswith(("::",)):
-                name = m.group(1) if m.group(1) is not None else m.group(2)
-                if m.group(1) is not None:
-                    name = unescape(name)
-                rest = m.group(3).strip()
-                # an instruction like `movq %fs:40, %rax` has a space before the colon-token
-                # only when the first token carries the colon; labels end the first token.
-                if not is_local(name):
-                    symbols.append({"name": name, "line": ln})
-                    st()["symbol"] = len(symbols) - 1
-                s = rest
-                if not s:
-                    break
-                continue
-            break
-        if not s:
+        if s.startswith("@") and not s.startswith(("@%", "@!")):
             continue
-        if s.startswith(("#", "//", "@", ";")):
+        if s[0] in "{}()":
             continue
         if s.startswith("."):
             head = s.split(None, 1)[0]
-            if head == ".file":
-                mf = MODFILE_RE.match(s)
-                if mf:
+            low = head.lower()
+            if low == ".file":
+                if MODFILE_RE.match(s):
                     continue
                 m = FILE_RE.match(s)
                 if not m:
                     stats["bad_files"] += 1
                     continue
                 fid = num(m.group(1))
-                if fid is None:
-                    stats["bad_files"] += 1
-                    continue
-                if m.group(3) is None and m.group(4).lstrip().startswith('"'):
+                if fid is None or (m.group(3) is None and m.group(4).lstrip().startswith('"')):
                     stats["bad_files"] += 1
                     continue
                 a = unescape(m.group(2))
                 b = unescape(m.group(3)) if m.group(3) is not None else None
-                rest = m.group(4)
-                if b is None:
-                    d, n = None, a
-                else:
-                    d, n = a, b
-                md5 = rest_md5(rest)
-                ent = {"dir": d, "name": n, "path": join_path(d, n), "md5": md5}
+                d, n = (None, a) if b is None else (a, b)
+                ent = {"dir": d, "name": n, "path": join_path(d, n), "md5": rest_md5(m.group(4))}
                 if fid in files:
                     if files[fid]["path"] != ent["path"]:
                         stats["conflicting_files"] += 1
@@ -228,89 +284,55 @@ def parse(text: str):
                     stats["files"] += 1
                 else:
                     stats["conflicting_files"] += files[fid]["path"] != p
-            elif head in (".loc", ".cv_loc"):
-                if head == ".loc":
-                    m = LOC_RE.match(s)
-                    if not m:
-                        stats["bad_locs"] += 1
-                        continue
-                    f, l, c, rest = m.group(1), m.group(2), m.group(3), m.group(4)
-                    if c is not None and not UINT.match(c):
-                        rest = " " + c + " " + rest
-                        c = None
-                else:
-                    m = CV_LOC_RE.match(s)
+            elif low == ".loc" or head == ".cv_loc":
+                codeview = head == ".cv_loc"
+                if codeview:
                     stats["cv"] += 1
-                    if not m:
-                        stats["bad_locs"] += 1
-                        continue
-                    if num(m.group(1)) is None:
-                        stats["bad_locs"] += 1
-                        continue
-                    f, l, c, rest = m.group(2), m.group(3), m.group(4), m.group(5)
-                    if c is not None and not UINT.match(c):
-                        rest = " " + c + " " + rest
-                        c = None
-                fv, lv = num(f), num(l)
-                cv = 0 if c is None else num(c)
-                if fv is None or lv is None or cv is None:
+                parsed = parse_loc(words(s)[1:], codeview)
+                if parsed is None:
                     stats["bad_locs"] += 1
-                    pending = None
                     continue
-                toks = rest.split()
-                flags = dict(prologue_end=False, epilogue_begin=False, basic_block=False,
-                             discriminator=0)
-                i = 0
-                while i < len(toks):
-                    t = toks[i]
-                    if t in ("prologue_end", "epilogue_begin", "basic_block"):
-                        flags[t] = True
-                    elif t == "is_stmt" and i + 1 < len(toks):
-                        is_stmt = toks[i + 1] != "0"
-                        i += 1
-                    elif t == "isa" and i + 1 < len(toks):
-                        isa = num(toks[i + 1]) or 0
-                        i += 1
-                    elif t == "discriminator" and i + 1 < len(toks):
-                        flags["discriminator"] = num(toks[i + 1]) or 0
-                        i += 1
-                    elif t == "view" and i + 1 < len(toks):
-                        i += 1
-                    elif t.startswith(("#", "//", ";", "@")):
-                        break
-                    i += 1
-                pending = dict(file=fv, line=lv, col=cv, is_stmt=is_stmt, isa=isa,
-                               loc_line=ln, **flags)
+                f, l, c, fl = parsed
+                if fl["is_stmt"] is not None:
+                    is_stmt = fl["is_stmt"]
+                if pending is not None:
+                    st()["loc"] = pending
+                pending = dict(file=f, line=l, col=c, is_stmt=is_stmt, isa=fl["isa"], loc_line=ln,
+                               prologue_end=fl["prologue_end"], epilogue_begin=fl["epilogue_begin"],
+                               basic_block=fl["basic_block"], discriminator=fl["discriminator"])
                 stats["locs"] += 1
             elif head == ".section":
-                prev = sect
-                sect = skey(s)
-                st()
-            elif head in SECTION_DIRS:
-                prev = sect
-                sect = {".text": "__TEXT,__text", ".data": "__DATA,__data"}.get(head, head) if macho else head
-                st()
+                switch(section_key(s[len(head):]))
+            elif head in (".text", ".data", ".bss"):
+                switch({".text": "__TEXT,__text", ".data": "__DATA,__data"}.get(head, head) if macho else head)
             elif head == ".pushsection":
                 stack.append(sect)
-                prev = sect
-                sect = skey(s)
+                switch(section_key(s[len(head):]))
             elif head == ".popsection":
                 if stack:
-                    sect = stack.pop()
+                    switch(stack.pop())
             elif head == ".previous":
                 if prev is not None:
-                    sect, prev = prev, sect
+                    switch(prev)
+            elif head in DATA_DIRECTIVES:
+                consume()
+            else:
+                m = PTX_FUNC_RE.match(s)
+                if m:
+                    symbols.append({"name": m.group(1), "line": ln})
+                    st()["symbol"] = len(symbols) - 1
             continue
-        if not (s[0].isalpha() or s[0] in "_$"):
+        first = s[0]
+        if first.isascii() and (first.isalpha() or first in "_$*@"):
+            parts = s.split(None, 2)
+            if PREFIX_ONLY.match(s):
+                continue
+            if len(parts) >= 2 and parts[1] == "=" and not BPF_REG.match(parts[0]):
+                continue
+            consume()
+            stats["instructions"] += 1
+            sti = st()
+            rows.append({"line": ln, "text": s, "symbol": sti["symbol"], "loc": sti["loc"]})
             continue
-        parts2 = s.split(None, 2)
-        if len(parts2) >= 2 and parts2[1] == "=":
-            continue
-        if pending is not None:
-            st()["loc"] = pending
-            pending = None
-        stats["instructions"] += 1
-        sti = st()
-        rows.append({"line": ln, "text": s, "symbol": sti["symbol"], "loc": sti["loc"]})
-        # note: section switches via .section remember the previous one for .previous
+        stats["unrecognized_lines"] += 1
     return {"files": files, "rows": rows, "symbols": symbols, "stats": stats}

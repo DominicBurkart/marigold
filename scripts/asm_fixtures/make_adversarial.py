@@ -10,8 +10,10 @@ H = "0123456789abcdef0123456789abcdef"
 cases = []
 
 
-def case(name, inp, rows=None, files=None, symbols=None, stats=None, notes=None, dialect="gas", why=""):
+def case(name, inp, rows=None, files=None, symbols=None, stats=None, notes=None, dialect="gas", why="", llvm_differs=False):
     c = dict(name=name, why=why, input=inp, rows=rows or [], files=files or {}, symbols=symbols or [], stats=stats or {}, dialect=dialect)
+    if llvm_differs:
+        c["llvm_differs"] = True
     if notes is not None:
         c["notes"] = notes
     cases.append(c)
@@ -61,11 +63,12 @@ case("loc_basic_and_run_until_next", F + '1 "/w" "a.rs"\nf:\n' + LOC + '1 1 1\n\
      rows=[["nop", "f", L(1, 1, 1)], ["nop", "f", L(1, 1, 1)], ["nop", "f", L(1, 2, 2)]], files={"1": ["/w/a.rs", None]}, symbols=["f"])
 case("loc_flags_any_order", LOC + '1 2 3 is_stmt 0 prologue_end discriminator 4\n\tnop\n', rows=[["nop", None, L(1, 2, 3, is_stmt=False, prologue_end=True, discriminator=4)]])
 case("loc_flags_epilogue_basic_block_isa", LOC + '1 2 3 epilogue_begin basic_block isa 2\n\tnop\n', rows=[["nop", None, L(1, 2, 3, epilogue_begin=True, basic_block=True, isa=2)]])
-case("loc_is_stmt_and_isa_are_sticky_others_are_not",
+case("loc_is_stmt_is_sticky_isa_and_the_others_are_not",
      LOC + '1 1 1 is_stmt 0 isa 3 prologue_end discriminator 9\n\tnop\n' + LOC + '1 2 2\n\tnop\n' + LOC + '1 3 3 is_stmt 1\n\tnop\n',
      rows=[["nop", None, L(1, 1, 1, is_stmt=False, isa=3, prologue_end=True, discriminator=9)],
-           ["nop", None, L(1, 2, 2, is_stmt=False, isa=3)],
-           ["nop", None, L(1, 3, 3, isa=3)]])
+           ["nop", None, L(1, 2, 2, is_stmt=False)],
+           ["nop", None, L(1, 3, 3)]],
+     why="llvm-mc: is_stmt carries over to the next .loc, isa is reset by every .loc (GNU as keeps it; LLVM output never prints it)")
 case("loc_is_stmt_is_global_across_sections",
      '\t.section\t.text.a,"ax",@progbits\na:\n' + LOC + '1 1 1 is_stmt 0\n\tnop\n\t.section\t.text.b,"ax",@progbits\nb:\n' + LOC + '1 2 2\n\tnop\n',
      rows=[["nop", "a", L(1, 1, 1, is_stmt=False)], ["nop", "b", L(1, 2, 2, is_stmt=False)]], symbols=["a", "b"],
@@ -78,9 +81,22 @@ case("loc_trailing_arm_and_darwin_comments_hide_flags", LOC + '1 9 2 ; is_stmt 0
 case("loc_view_operand_is_skipped", LOC + '1 2 3 view .LVU1 is_stmt 0\n\tnop\n', rows=[["nop", None, L(1, 2, 3, is_stmt=False)]])
 case("loc_line_zero_with_column", LOC + '1 0 9\n\tnop\n', rows=[["nop", None, L(1, 0, 9)]], why="reported as is; the mapper decides line 0 means compiler-generated")
 case("loc_bad_forms_are_ignored_and_previous_stays",
-     LOC + '1 5 5\n\tnop\n' + LOC + '1 -3 2\n\tnop\n' + LOC + '0x1 2 3\n\tnop\n' + LOC + '1\n\tnop\n' + LOC + '1 2 99999999999\n\tnop\n',
-     rows=[["nop", None, L(1, 5, 5)]] * 5, stats={"bad_locs": 4, "locs": 1}, notes=["bad_loc"] * 4,
-     why="an invalid .loc changes nothing: the instruction after it keeps the earlier location")
+     LOC + '1 5 5\n\tnop\n' + LOC + '1 -3 2\n\tnop\n' + LOC + '1 2 -3\n\tnop\n' + LOC + '1\n\tnop\n' + LOC + '1 2 99999999999\n\tnop\n'
+     + LOC + '1 2 3 is_stmt 2\n\tnop\n' + LOC + '1 2 3 discriminator\n\tnop\n' + LOC + '1 2 08\n\tnop\n',
+     rows=[["nop", None, L(1, 5, 5)]] * 8, stats={"bad_locs": 7, "locs": 1}, notes=["bad_loc"] * 7,
+     why="an invalid .loc changes nothing: the instruction after it keeps the earlier location (llvm-mc rejects every one of these)")
+case("loc_bad_form_does_not_cancel_a_pending_loc", LOC + '1 5 5\n' + LOC + '1 -2 3\n\tnop\n', rows=[["nop", None, L(1, 5, 5)]], stats={"bad_locs": 1, "locs": 1},
+     why="the bad directive is ignored, so the earlier .loc is still waiting for its instruction")
+case("loc_numbers_use_the_assemblers_syntax",
+     LOC + '1 0x5 0x2\n\tnop\n' + LOC + '1 010 3 is_stmt 0x0\n\tnop\n' + LOC + '0 7 0X1 discriminator 0x10\n\tnop\n',
+     rows=[["nop", None, L(1, 5, 2)], ["nop", None, L(1, 8, 3, is_stmt=False)], ["nop", None, L(0, 7, 1, is_stmt=False, discriminator=16)]],
+     why="llvm-mc: hex, leading-0 octal (010 is 8); is_stmt takes 0 or 1 in any spelling")
+case("loc_column_glued_to_a_comment_is_noted_not_guessed", LOC + '1 5 5\n\tnop\n' + LOC + '1 2 3#c\n\tnop\n', rows=[["nop", None, L(1, 5, 5)]] * 2,
+     stats={"bad_locs": 1, "locs": 1}, notes=["bad_loc"],
+     why="the assembler reads 3 and a comment; the parser does not split tokens, so it says so instead of returning a column it did not read",
+     llvm_differs=True)
+case("loc_hash_and_slashes_end_the_flags", LOC + '1 9 2 # is_stmt 0\n\tnop\n' + LOC + '1 9 3 // is_stmt 0 prologue_end\n\tnop\n',
+     rows=[["nop", None, L(1, 9, 2)], ["nop", None, L(1, 9, 3)]], why="x86 and riscv write # comments, aarch64 //; flags after them are text")
 case("loc_overridden_before_any_instruction", LOC + '1 1 1\n' + LOC + '1 2 2\n\tnop\n', rows=[["nop", None, L(1, 2, 2)]], stats={"locs": 2})
 case("loc_survives_labels_and_directives", LOC + '1 4 4\n.LBB0_1:\n\t.cfi_def_cfa_offset 16\n\t.p2align 4\n\tnop\n', rows=[["nop", None, L(1, 4, 4)]])
 case("instructions_before_any_loc_have_none", 'f:\n\tpushq\t%rbp\n' + LOC + '1 1 1\n\tnop\n', rows=[["pushq\t%rbp", "f", None], ["nop", "f", L(1, 1, 1)]], symbols=["f"])
@@ -114,7 +130,11 @@ case("data_directives_are_not_rows", '\t.byte 1\n\t.quad foo\n\t.asciz "retq"\n\
 case("wasm_style_mnemonics", 'f:\n\tlocal.get\t0\n\ti32.const\t3\n\tend_function\n', rows=[["local.get\t0", "f", None], ["i32.const\t3", "f", None], ["end_function", "f", None]], symbols=["f"])
 case("crlf_everywhere", F + '1 "/w" "a.rs"\r\nf:\r\n' + LOC + '1 3 4 prologue_end\r\n\tnop\r\n', rows=[["nop", "f", L(1, 3, 4, prologue_end=True)]], files={"1": ["/w/a.rs", None]}, symbols=["f"])
 case("tabs_and_spaces", '   .loc  1\t2   3  \n \tnop\n', rows=[["nop", None, L(1, 2, 3)]])
-case("uppercase_directive_is_unknown", '\t.LOC 1 2 3\n\t.FILE 1 "/w" "a.rs"\n\tnop\n', rows=[["nop", None, None]], files={}, why="LLVM writes lower case; unknown directives are ignored")
+case("uppercase_loc_and_file_are_accepted", '\t.FILE 1 "/w" "a.rs"\n\t.LOC 1 2 3\n\tnop\n', rows=[["nop", None, L(1, 2, 3)]], files={"1": ["/w/a.rs", None]},
+     why="llvm-mc takes .LOC and .FILE in any case (it rejects .TEXT and .SECTION: see the next case)")
+case("uppercase_section_directives_are_unknown", '\t.loc 1 1 1\n\t.SECTION .text.b,"ax"\n\tnop\n\t.TEXT\n\tnop\n',
+     rows=[["nop", None, L(1, 1, 1)], ["nop", None, L(1, 1, 1)]],
+     why="llvm-mc rejects these; the parser never refuses, it ignores them, so no section switch happens")
 case("no_trailing_newline", '\tnop', rows=[["nop", None, None]], stats={"lines": 1})
 case("empty_input", '', stats={"lines": 0, "instructions": 0})
 case("only_newline", '\n', stats={"lines": 1, "instructions": 0})
@@ -154,6 +174,94 @@ case("loc_view_operand_is_never_a_flag", LOC + '1 2 3 view prologue_end is_stmt 
      why="GNU as parses the operand of `view` as an expression (a symbol here), so prologue_end is not set; llvm-mc has no `view`")
 case("cv_file_alone_is_the_codeview_dialect", '\t.cv_file\t1 "C:\\\\w\\\\a.rs" "ABCD" 3\n\tnop\n', rows=[["nop", None, None]], files={"1": ["C:\\w\\a.rs", None]}, dialect="code_view",
      why="the dialect is the directive family of the file, not only of the locations")
+
+
+SEC = '\t.section\t'
+case("loc_before_a_section_change_is_dropped",
+     LOC + '1 5 1\n' + SEC + '.text.b,"ax",@progbits\nb:\n\tnop\n\t.text\n\tnop\n',
+     rows=[["nop", "b", None], ["nop", None, None]], symbols=["b"],
+     why="llvm-mc and rustc --emit obj: a .loc waiting for its instruction is dropped when the section really changes, even if it changes back")
+case("loc_before_the_same_section_is_kept", LOC + '1 5 1\n\t.text\n\tnop\n\t.pushsection .text\n\tnop\n\t.popsection\n\tnop\n',
+     rows=[["nop", None, L(1, 5, 1)]] * 3, why="re-entering the section you are in is not a change")
+case("a_second_loc_flushes_the_first_into_its_section",
+     LOC + '1 5 1\n' + LOC + '1 6 1\n' + SEC + '.text.y,"ax"\n\tnop\n\t.text\n\tnop\n',
+     rows=[["nop", None, None], ["nop", None, L(1, 5, 1)]],
+     why="llvm-mc: the first .loc becomes a line-table row in .text at once; the second is dropped by the section change")
+DATA_CONSUMING = [".byte 0x90", ".short 1", ".word 1", ".2byte 1", ".4byte 1", ".8byte 1", ".int 1", ".long 1", ".quad 1", ".octa 1",
+                  '.ascii "\\220"', '.asciz "x"', '.string "x"', ".float 0", ".single 0", ".double 0", ".fill 3,1,0x90"]
+DATA_IGNORING = [".zero 4", ".space 4", ".skip 3", ".p2align 4", ".balign 8", ".align 4", ".org 64", ".size f, 1"]
+
+
+def data_probe(directives, consumed):
+    text = ''
+    rows = []
+    for i, d in enumerate(directives):
+        text += SEC + '.text.r%d,"ax",@progbits\n' % i + LOC + '1 5 1\n\t' + d + '\n' + SEC + '.text.d%d,"ax",@progbits\n\tnop\n' % i
+        text += SEC + '.text.r%d,"ax",@progbits\n\tnop\n' % i
+        rows += [["nop", None, None], ["nop", None, L(1, 5, 1) if consumed else None]]
+    return text, rows
+
+
+t, r = data_probe(DATA_CONSUMING, True)
+case("data_directives_take_a_waiting_loc", t, rows=r,
+     why="llvm-mc: bytes emitted into a section carry the pending .loc, so it is not dropped by the next section change")
+t, r = data_probe(DATA_IGNORING, False)
+case("padding_and_size_directives_leave_a_waiting_loc_alone", t, rows=r, why="llvm-mc: these emit no line-table row, so the section change drops the .loc")
+case("section_name_is_the_whole_quoted_name",
+     SEC + 'a,"ax"\n' + LOC + '1 1 1\n\tnop\n' + SEC + '"a,b","ax"\n\tnop\n' + SEC + 'a,"ax"\n\tnop\n',
+     rows=[["nop", None, L(1, 1, 1)], ["nop", None, None], ["nop", None, L(1, 1, 1)]], why="\"a,b\" is one section name, not a followed by a flag")
+case("section_name_stops_at_a_comment",
+     SEC + '.text.q,"ax"\n' + LOC + '1 1 1\n\tnop\n\t.text\n\tnop\n' + SEC + '.text.q # why\n\tnop\n',
+     rows=[["nop", None, L(1, 1, 1)], ["nop", None, None], ["nop", None, L(1, 1, 1)]], why="llvm-mc ignores the trailing comment")
+case("dot_label_then_instruction_on_one_line", '.L3: nop\nf: .L4: nop\n.L1: ' + LOC[1:] + '1 5 6\n\tnop\n',
+     rows=[["nop", None, None], ["nop", "f", None], ["nop", "f", L(1, 5, 6)]], symbols=["f"], why="llvm-mc and GNU as: a label and what follows it on the line")
+case("numeric_labels_are_not_symbols", 'f:\n1:\n\tnop\n2: jmp 1b\n', rows=[["nop", "f", None], ["jmp 1b", "f", None]], symbols=["f"])
+case("prefix_only_lines_are_not_instructions",
+     LOC + '1 5 1\n\tleaq\tx@TLSGD(%rip), %rdi\n\tdata16\n\tdata16\n\trex64\n\tcallq\t__tls_get_addr@PLT\n\taddr32\n\trex.W\n\tnop\n',
+     rows=[["leaq\tx@TLSGD(%rip), %rdi", None, L(1, 5, 1)], ["callq\t__tls_get_addr@PLT", None, L(1, 5, 1)], ["nop", None, L(1, 5, 1)]],
+     stats={"instructions": 3}, why="the assembler glues prefix lines to the instruction after them: one instruction, not three")
+case("bpf_register_assignments_are_instructions",
+     'f:\nLBB0_2:\n\tr0 = 5\n\tr0 = *(u64 *)(r1 + 0)\n\t*(u64 *)(r10 - 8) = r1\n\tw1 = 7\n\tif r1 > 5 goto +1\n\texit\n\tfoo = 3\n',
+     rows=[["r0 = 5", "f", None], ["r0 = *(u64 *)(r1 + 0)", "f", None], ["*(u64 *)(r10 - 8) = r1", "f", None], ["w1 = 7", "f", None],
+           ["if r1 > 5 goto +1", "f", None], ["exit", "f", None]], symbols=["f"], stats={"instructions": 6},
+     why="BPF writes its instructions as assignments; a symbol assignment (foo = 3) is still not a row")
+case("nvptx_predicated_instructions_and_private_labels",
+     '.visible .func  (.param .b32 func_retval0) count(\n\t.param .b64 count_param_0\n)\n{\n\t.reg .pred \t%p<8>;\n$L__func_begin1:\n' + LOC + '1 4 0\n'
+     '\tld.param.b64 \t%rd4, [count_param_0];\n$L__BB1_1:\n\t@%p1 bra \t$L__BB1_6;\n\t@!%p2 bra \t$L__BB1_6;\n\tret;\n}\n// .globl\tcount\n',
+     rows=[["ld.param.b64 \t%rd4, [count_param_0];", "count", L(1, 4, 0)], ["@%p1 bra \t$L__BB1_6;", "count", L(1, 4, 0)],
+           ["@!%p2 bra \t$L__BB1_6;", "count", L(1, 4, 0)], ["ret;", "count", L(1, 4, 0)]], symbols=["count"],
+     stats={"unrecognized_lines": 0}, why="PTX: the function name is in .func, $L labels are private, @%p / @!%p are predicates, not comments")
+case("nvptx_entry_point_names", '.visible .entry kernel(\n\t.param .u64 kernel_param_0\n)\n{\n\tret;\n}\n.func helper(\n)\n{\n\tret;\n}\n',
+     rows=[["ret;", "kernel", None], ["ret;", "helper", None]], symbols=["kernel", "helper"])
+case("msvc_dollar_names_are_symbols", 'f:\n\tnop\n$cppxdata$f:\n\t.long 1\n\tnop\n', rows=[["nop", "f", None], ["nop", "$cppxdata$f", None]], symbols=["f", "$cppxdata$f"],
+     why="only the private $ prefixes of MIPS and PTX are local, a COFF helper symbol is not")
+case("mips_private_labels_start_with_a_dollar", 'sort:\n$tmp0:\n\t.set\t$func_begin0, ($tmp0)\n$BB0_2:\n\taddiu\t$sp, $sp, -56\n\tjr\t$ra\n',
+     rows=[["addiu\t$sp, $sp, -56", "sort", None], ["jr\t$ra", "sort", None]], symbols=["sort"], why="MIPS: private prefix is $, a symbol assignment .set is a directive")
+case("at_comments_with_colons_are_comments", '@ note: x\n@foo: bar\nf:\n\tnop\n', rows=[["nop", "f", None]], symbols=["f"], why="ARM comments")
+case("unrecognized_lines_are_counted_and_noted", '!!!\n\t~x\n1 2 3\nnop\n', rows=[["nop", None, None]], stats={"unrecognized_lines": 3},
+     notes=["unrecognized_line"] * 3, why="text that is none of label, directive, comment or instruction in any supported dialect is counted instead of silently dropped")
+case("quoted_label_escapes_are_decoded", '"a\\nb":\n\tnop\n"c\\303\\251":\n\tnop\n', rows=[["nop", "a\nb", None], ["nop", "c\u00e9", None]], symbols=["a\nb", "c\u00e9"])
+case("chained_labels_all_define_symbols_the_last_owns_the_rows", 'a: b: nop\n', rows=[["nop", "b", None]], symbols=["a", "b"])
+case("instructions_may_start_with_underscore_or_dollar", '\t_mnem x\n\t$mnem y\n', rows=[["_mnem x", None, None], ["$mnem y", None, None]])
+case("instructions_before_any_section_directive_share_text_with_text",
+     LOC + '1 1 1\n\tnop\n\t.data\n\t.text\n\tnop\n', rows=[["nop", None, L(1, 1, 1)]] * 2, why="the initial section is .text")
+case("push_pop_previous_sequence",
+     SEC + '.text.a,"ax"\na:\n' + LOC + '1 1 1\n\tnop\n\t.pushsection .text.b,"ax"\nb:\n\tnop\n\t.popsection\n\tnop\n\t.previous\n\tnop\n',
+     rows=[["nop", "a", L(1, 1, 1)], ["nop", "b", None], ["nop", "a", L(1, 1, 1)], ["nop", "b", None]], symbols=["a", "b"],
+     why=".popsection leaves b as the previous section, so .previous goes back to it")
+for trigger in ["__TEXT,__text,regular,pure_instructions", "__DATA,__data", "__DWARF,__debug_info,regular,debug"]:
+    case("macho_is_recognised_by_a_%s_section_alone" % trigger.split(",")[0].strip("_").lower(),
+         SEC + trigger + '\nLfoo:\nltmp0:\n_f:\n\tnop\n', rows=[["nop", "_f", None]], symbols=["_f"],
+         why="no .build_version and no .subsections_via_symbols: the segment name is enough, and L / l labels are private there")
+case("file_md5_after_a_comment_is_not_read", F + '1 "/w" "a.rs" # md5 0x' + H + '\n', files={"1": ["/w/a.rs", None]})
+case("file_md5_with_too_many_digits_is_not_a_checksum", F + '1 "/w" "a.rs" md5 0x' + H + '0\n', files={"1": ["/w/a.rs", None]})
+case("file_windows_unc_dir", F + '1 "\\\\\\\\srv\\\\share" "x.rs"\n', files={"1": ["\\\\srv\\share\\x.rs", None]})
+case("file_dir_with_trailing_backslash", F + '1 "C:\\\\w\\\\" "x.rs"\n', files={"1": ["C:\\w\\x.rs", None]})
+case("file_drive_relative_name_is_relative", F + '1 "/w" "C:x.rs"\n', files={"1": ["/w/C:x.rs", None]})
+case("file_conflict_is_decided_by_the_whole_path", F + '1 "/a" "b.rs"\n' + F + '1 "/c" "b.rs"\n', files={"1": ["/a/b.rs", None]}, stats={"conflicting_files": 1}, notes=["conflicting_file"])
+case("file_octal_escape_takes_at_most_three_digits", F + '1 "/w" "a\\3031.rs"\n', files={"1": ["/w/a\ufffd1.rs", None]},
+     why="\\303 is one byte (invalid UTF-8 on its own), the 1 after it is text")
+case("file_backslash_digits_8_and_9_are_not_octal", F + '1 "/w" "a\\8b\\9c.rs"\n', files={"1": ["/w/a8b9c.rs", None]})
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "marigold-grammar", "tests", "fixtures", "asm", "adversarial.json")
 json.dump(cases, open(OUT, "w"), indent=1, ensure_ascii=False)

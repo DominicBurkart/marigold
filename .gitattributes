@@ -7,3 +7,4 @@ marigold-grammar/tests/programs/** -text
 marigold-grammar/tests/fixtures/codegen_golden/** -text
 marigold-lsp/tests/golden/** -text
 marigold-grammar/tests/fixtures/asm/** -text
+scripts/asm_fixtures/shim/** eol=lf

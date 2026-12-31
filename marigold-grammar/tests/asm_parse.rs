@@ -1,4 +1,4 @@
-use marigold_grammar::asm::{parse, AsmListing, Dialect, NoteKind, MAX_NOTES};
+use marigold_grammar::asm::{parse, AsmListing, Dialect, NoteKind, MAX_INPUT_BYTES, MAX_NOTES};
 use proptest::prelude::*;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -247,38 +247,77 @@ fn after_label(t: &str) -> Option<&str> {
 
 fn loc_text(line: &str) -> Option<&str> {
     let mut t = line.trim_end_matches('\r').trim_matches([' ', '\t']);
-    while !t.starts_with(['.', '#', '@', ';']) && !t.starts_with("//") {
+    while !t.starts_with(['#', '@', ';']) && !t.starts_with("//") {
         let Some(rest) = after_label(t) else { break };
         t = rest.trim_matches([' ', '\t']);
     }
-    matches!(t.split([' ', '\t']).next(), Some(".loc" | ".cv_loc")).then_some(t)
+    let head = t.split([' ', '\t']).next().unwrap_or("");
+    (head.eq_ignore_ascii_case(".loc") || head == ".cv_loc").then_some(t)
+}
+
+fn assembler_number(token: &str) -> Option<u32> {
+    let (digits, radix) = if let Some(h) = token.strip_prefix("0x").or(token.strip_prefix("0X")) {
+        (h, 16)
+    } else if token.len() > 1 && token.starts_with('0') {
+        (&token[1..], 8)
+    } else {
+        (token, 10)
+    };
+    if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
+        return None;
+    }
+    u32::try_from(u64::from_str_radix(digits, radix).ok()?).ok()
 }
 
 fn ok_loc_line(t: &str) -> bool {
-    let mut it = t.split_whitespace().skip(1);
-    if t.starts_with(".cv_loc") {
-        let _ = it.next();
-    }
-    let digits = |s: Option<&str>| {
-        s.is_some_and(|s| {
-            !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && s.parse::<u32>().is_ok()
-        })
-    };
-    let (file, line) = (it.next(), it.next());
-    if !(digits(file) && digits(line)) {
+    let mut it = t.split([' ', '\t']).filter(|w| !w.is_empty()).skip(1);
+    if t.starts_with(".cv_loc") && it.next().and_then(assembler_number).is_none() {
         return false;
     }
-    match it.next() {
-        Some(c) if c.bytes().all(|b| b.is_ascii_digit()) => digits(Some(c)),
-        _ => true,
+    let (Some(_), Some(_)) = (
+        it.next().and_then(assembler_number),
+        it.next().and_then(assembler_number),
+    ) else {
+        return false;
+    };
+    let mut rest: Vec<&str> = it.collect();
+    if rest.first().is_some_and(|c| {
+        c.starts_with(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '+'])
+    }) {
+        if assembler_number(rest[0]).is_none() {
+            return false;
+        }
+        rest.remove(0);
     }
+    let mut i = 0;
+    while i < rest.len() {
+        let w = rest[i];
+        if w.starts_with(['#', ';', '@']) || w.starts_with("//") {
+            break;
+        }
+        match w {
+            "is_stmt" | "isa" | "discriminator" => {
+                let Some(v) = rest.get(i + 1).and_then(|v| assembler_number(v)) else {
+                    return false;
+                };
+                if w == "is_stmt" && v > 1 {
+                    return false;
+                }
+                i += 1;
+            }
+            "view" => i += 1,
+            _ => {}
+        }
+        i += 1;
+    }
+    true
 }
 
 #[test]
 fn hand_written_adversarial_cases() {
     let text = std::fs::read_to_string(fixtures().join("adversarial.json")).unwrap();
     let cases: Vec<Value> = serde_json::from_str(&text).unwrap();
-    assert!(cases.len() >= 60, "the table lost cases: {}", cases.len());
+    assert!(cases.len() >= 110, "the table lost cases: {}", cases.len());
     let failures: Vec<String> = cases.iter().filter_map(|c| check_case(c).err()).collect();
     assert!(
         failures.is_empty(),
@@ -325,7 +364,7 @@ fn fnv64(bytes: &[u8]) -> u64 {
 #[test]
 fn fixtures_agree_with_the_independent_python_parser() {
     let names = fixture_names();
-    assert!(names.len() >= 25, "{} fixtures", names.len());
+    assert!(names.len() >= 41, "{} fixtures", names.len());
     let mut full = 0;
     for name in &names {
         let text = std::fs::read_to_string(fixtures().join(format!("{name}.s"))).unwrap();
@@ -355,6 +394,7 @@ fn fixtures_agree_with_the_independent_python_parser() {
             "bad_locs",
             "bad_files",
             "conflicting_files",
+            "unrecognized_lines",
         ] {
             assert_eq!(stats[k], oracle["stats"][k], "{name}: stats.{k}");
         }
@@ -393,7 +433,7 @@ fn fixtures_agree_with_the_independent_python_parser() {
             listing.notes
         );
     }
-    assert!(full >= 8, "only {full} fixtures have row-by-row oracles");
+    assert!(full >= 22, "only {full} fixtures have row-by-row oracles");
 }
 
 #[test]
@@ -415,6 +455,10 @@ fn every_dialect_and_architecture_is_present_and_nonempty() {
         "macho",
         "x86_64-pc-windows-gnu",
         "wasm32-unknown-unknown",
+        "bpf",
+        "mips-linux-gnu",
+        "bpfel-unknown-none",
+        "nvptx64-nvidia-cuda",
     ] {
         assert!(seen.iter().any(|(a, _)| a == want), "no fixture for {want}");
     }
@@ -510,18 +554,41 @@ proptest! {
 enum Step {
     Instr,
     Loc(u32, u32, u32, Option<bool>),
+    BadLoc(u8),
     Section(u8),
     Label(u8),
     File(u8),
+    Data(u8),
+    Padding(u8),
+    PrefixOnly,
 }
+
+const DATA_LINES: [&str; 5] = [
+    ".byte 0x90",
+    ".quad 1",
+    ".asciz \"x\"",
+    ".fill 2,1,0x90",
+    ".long 7",
+];
+const PADDING_LINES: [&str; 4] = [".zero 4", ".p2align 4", ".skip 3", ".fill 0,1,0x90"];
+const BAD_LOCS: [&str; 4] = [
+    ".loc 1 -2 3",
+    ".loc 1 2 -3",
+    ".loc 1 2 3 is_stmt 2",
+    ".loc 1",
+];
 
 fn arb_step() -> impl Strategy<Value = Step> {
     prop_oneof![
         4 => Just(Step::Instr),
         3 => (0u32..4, 0u32..50, 0u32..9, proptest::option::of(any::<bool>())).prop_map(|(f, l, c, s)| Step::Loc(f, l, c, s)),
+        1 => (0u8..4).prop_map(Step::BadLoc),
         2 => (0u8..3).prop_map(Step::Section),
         2 => (0u8..4).prop_map(Step::Label),
         1 => (0u8..4).prop_map(Step::File),
+        1 => (0u8..5).prop_map(Step::Data),
+        1 => (0u8..4).prop_map(Step::Padding),
+        1 => Just(Step::PrefixOnly),
     ]
 }
 
@@ -556,11 +623,18 @@ proptest! {
                         None => text.push_str(&format!("\t.loc\t{f} {l} {c}\n")),
                     }
                     if let Some(b) = s { is_stmt = *b; }
+                    if let Some(p) = pending.take() {
+                        cur_loc[section as usize] = Some(p);
+                    }
                     pending = Some(ModelLoc(*f, *l, *c, is_stmt));
                 }
+                Step::BadLoc(i) => text.push_str(&format!("\t{}\n", BAD_LOCS[*i as usize])),
                 Step::Section(i) => {
-                    section = *i;
                     text.push_str(&format!("\t.section\t.text.s{i},\"ax\",@progbits\n"));
+                    if section != *i {
+                        pending = None;
+                    }
+                    section = *i;
                 }
                 Step::Label(i) => {
                     let name = format!("sym{i}");
@@ -569,6 +643,14 @@ proptest! {
                     cur_sym[section as usize] = Some(labels.len() - 1);
                 }
                 Step::File(i) => text.push_str(&format!("\t.file\t{i} \"/m\" \"f{i}.rs\"\n")),
+                Step::Data(i) => {
+                    text.push_str(&format!("\t{}\n", DATA_LINES[*i as usize]));
+                    if let Some(p) = pending.take() {
+                        cur_loc[section as usize] = Some(p);
+                    }
+                }
+                Step::Padding(i) => text.push_str(&format!("\t{}\n", PADDING_LINES[*i as usize])),
+                Step::PrefixOnly => text.push_str("\tdata16\n"),
             }
         }
         let listing = parse(&text);
@@ -579,4 +661,140 @@ proptest! {
             prop_assert_eq!(got, *loc);
         }
     }
+}
+
+fn key_set(v: &Value) -> Vec<String> {
+    let mut keys: Vec<String> = v.as_object().unwrap().keys().cloned().collect();
+    keys.sort();
+    keys
+}
+
+fn keys_of(names: &[&str]) -> Vec<String> {
+    let mut keys: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+    keys.sort();
+    keys
+}
+
+#[test]
+fn serialized_field_names_are_a_stable_contract() {
+    let text = "\t.file\t1 \"/w\" \"a.rs\"\nf:\n\t.loc\t1 2 3\n\tnop\n\t.loc\t1\n";
+    let value = serde_json::to_value(parse(text)).unwrap();
+    assert_eq!(
+        key_set(&value),
+        keys_of(&["dialect", "files", "rows", "symbols", "stats", "notes"])
+    );
+    assert_eq!(
+        key_set(&value["files"][0]),
+        keys_of(&["id", "dir", "name", "path", "md5"])
+    );
+    assert_eq!(
+        key_set(&value["rows"][0]),
+        keys_of(&["line", "text", "symbol", "loc"])
+    );
+    assert_eq!(
+        key_set(&value["rows"][0]["loc"]),
+        keys_of(&[
+            "file",
+            "line",
+            "column",
+            "is_stmt",
+            "prologue_end",
+            "epilogue_begin",
+            "basic_block",
+            "discriminator",
+            "isa",
+            "directive_line"
+        ])
+    );
+    assert_eq!(
+        key_set(&value["symbols"][0]),
+        keys_of(&["name", "line", "instructions"])
+    );
+    assert_eq!(
+        key_set(&value["stats"]),
+        keys_of(&[
+            "lines",
+            "instructions",
+            "locs",
+            "bad_locs",
+            "bad_files",
+            "conflicting_files",
+            "unrecognized_lines",
+            "truncated",
+            "notes_total"
+        ])
+    );
+    assert_eq!(key_set(&value["notes"][0]), keys_of(&["line", "kind"]));
+    assert_eq!(value["dialect"], "gas");
+    assert_eq!(value["notes"][0]["kind"], "bad_loc");
+}
+
+#[test]
+fn serialized_enum_names_are_a_stable_contract() {
+    let names: Vec<String> = [
+        NoteKind::BadLoc,
+        NoteKind::BadFile,
+        NoteKind::ConflictingFile,
+        NoteKind::UnrecognizedLine,
+        NoteKind::InputTruncated,
+    ]
+    .into_iter()
+    .map(kind_name)
+    .collect();
+    assert_eq!(
+        names,
+        [
+            "bad_loc",
+            "bad_file",
+            "conflicting_file",
+            "unrecognized_line",
+            "input_truncated"
+        ]
+    );
+    assert_eq!(
+        serde_json::to_value(Dialect::CodeView).unwrap(),
+        "code_view"
+    );
+}
+
+#[test]
+fn file_lookup_finds_ids_and_misses_unknown_ones() {
+    let listing = parse("\t.file 3 \"/w\" \"c.rs\"\n\t.file 1 \"/w\" \"a.rs\"\n");
+    assert_eq!(listing.file(1).unwrap().name, "a.rs");
+    assert_eq!(listing.file(3).unwrap().name, "c.rs");
+    assert!(listing.file(2).is_none());
+    assert!(listing.file(0).is_none());
+    assert!(listing.file(u32::MAX).is_none());
+}
+
+#[test]
+fn many_labels_on_one_line_are_all_symbols_and_cost_linear_work() {
+    let text = format!("{}nop\n", "a:".repeat(5000));
+    let listing = parse(&text);
+    assert_eq!(listing.symbols.len(), 5000);
+    assert_eq!(listing.rows.len(), 1);
+    assert_eq!(listing.rows[0].symbol, Some(4999));
+    assert_eq!(listing.symbols[4999].instructions, 1);
+    assert_eq!(listing.symbols[0].instructions, 0);
+}
+
+#[test]
+fn the_input_cap_is_a_documented_constant() {
+    assert_eq!(MAX_INPUT_BYTES, 32 * 1024 * 1024);
+}
+
+#[test]
+fn a_listing_built_without_debug_info_has_no_locations() {
+    let listing = parse("f:\n\tpushq\t%rbp\n\tretq\n");
+    assert_eq!(listing.rows.len(), 2);
+    assert!(listing.rows.iter().all(|r| r.loc.is_none()));
+    assert!(listing.files.is_empty());
+    assert_eq!(listing.stats.locs, 0);
+}
+
+#[test]
+fn a_negative_column_is_a_bad_loc_not_column_zero() {
+    let listing = parse("\t.loc 1 2 -3\n\tnop\n");
+    assert_eq!(listing.stats.bad_locs, 1);
+    assert!(listing.rows[0].loc.is_none());
 }
