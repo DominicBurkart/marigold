@@ -365,7 +365,7 @@ async function main() {
     const srcOrder = [...Array(n).keys()].sort((a, b) => or.segs[a].source.start - or.segs[b].source.start || or.segs[b].source.end - or.segs[a].source.end || a - b);
     await page.eval(`document.getElementById('mv-source').focus()`);
     await page.key('ArrowDown', 1);
-    await assertState(page, or, [srcOrder[0]].concat(or.o.twins[srcOrder[0]].length ? [] : []), 'first in source order');
+    await assertState(page, or, [srcOrder[0]], 'first in source order');
     await page.key('ArrowDown', 1);
     const hash = await page.eval('location.hash');
     assert.equal(hash, `#seg=${srcOrder[1]}`);
