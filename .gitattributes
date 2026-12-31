@@ -6,3 +6,4 @@ marigold-grammar/tests/fixtures/remap/** -text
 marigold-grammar/tests/programs/** -text
 marigold-grammar/tests/fixtures/codegen_golden/** -text
 marigold-lsp/tests/golden/** -text
+marigold-grammar/tests/fixtures/otel_golden/** -text

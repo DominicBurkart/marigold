@@ -1,0 +1,31 @@
+async {
+    use ::marigold::marigold_impl::*;
+    let mut digits = {use ::marigold::marigold_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(::marigold::marigold_impl::telemetry::instrument(::marigold::marigold_impl::futures::stream::iter(0..10), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-4a5f8036ed3043bf", "demo", file!(), 9, 21)))};
+
+let mut odd_digits = {use ::marigold::marigold_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(::marigold::marigold_impl::telemetry::instrument(::marigold::marigold_impl::telemetry::instrument_in(::marigold::marigold_impl::telemetry::instrument(digits.get(), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-e8f90de1181a95e1", "demo", file!(), 36, 42)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-d8fb61eaf1dd39ff", "demo", file!(), 48, 62)).map(|v| async move { if is_odd(v) { Some(v) } else { None } }).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)).filter_map(|v| v), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-d8fb61eaf1dd39ff", "demo", file!(), 48, 62)))};
+
+let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::telemetry::instrument(::marigold::marigold_impl::telemetry::instrument_in(::marigold::marigold_impl::telemetry::instrument(::marigold::marigold_impl::telemetry::instrument_in(::marigold::marigold_impl::telemetry::instrument(odd_digits.get(), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-0245491b73a206bf", "demo", file!(), 64, 74)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-e229ff8b8857e9b5", "demo", file!(), 80, 91)).map(|v| async move {double(v)}).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-e229ff8b8857e9b5", "demo", file!(), 80, 91)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-a3ceb99c913117a9", "demo", file!(), 97, 103)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-a3ceb99c913117a9", "demo", file!(), 97, 103))});
+let returning_stream_1 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::telemetry::instrument(::marigold::marigold_impl::telemetry::instrument_in(::marigold::marigold_impl::telemetry::instrument(digits.get(), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-eb79747fee665347", "demo", file!(), 105, 111)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-ef649069800582d2", "demo", file!(), 112, 118)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-ef649069800582d2", "demo", file!(), 112, 118))});
+let stream_variable_runners_0 = Box::pin({
+                let runner_future = Box::pin(digits.run());
+                ::marigold::marigold_impl::multi_consumer_stream::RunFutureAsStream::new(runner_future)
+            });
+let stream_variable_runners_1 = Box::pin({
+                let runner_future = Box::pin(odd_digits.run());
+                ::marigold::marigold_impl::multi_consumer_stream::RunFutureAsStream::new(runner_future)
+            });
+
+        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that
+        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.
+        #[inline(always)]
+        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {
+         v
+        }
+        let streams_array = typed_stream_vec(vec![
+returning_stream_0,
+returning_stream_1,
+stream_variable_runners_0,
+stream_variable_runners_1,
+]
+);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams
+}

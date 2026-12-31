@@ -1,0 +1,25 @@
+async {
+    use ::marigold::marigold_impl::*;
+    let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::telemetry::instrument(::marigold::marigold_impl::telemetry::instrument_in(::marigold::marigold_impl::telemetry::instrument(::marigold::marigold_impl::telemetry::instrument_in_results(::marigold::marigold_impl::telemetry::instrument_results(
+           ::marigold::marigold_impl::csv_async::AsyncDeserializer::from_reader(
+             ::marigold::marigold_impl::async_compression::tokio::bufread::GzipDecoder::new(
+              ::marigold::marigold_impl::tokio::io::BufReader::new(
+                ::marigold::marigold_impl::tokio::fs::File::open("data.csv.gz")
+                  .await
+                  .expect("Marigold could not open file")
+              )
+             ).compat()
+           ).into_deserialize::<Data>()
+           , ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-1e079a20602d3373", "demo", file!(), 0, 42)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-eaf929257552f3e1", "demo", file!(), 43, 56)).map(|r| r.unwrap()), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-eaf929257552f3e1", "demo", file!(), 43, 56)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-671d8cc56ceaf985", "demo", file!(), 57, 63)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-671d8cc56ceaf985", "demo", file!(), 57, 63))});
+
+        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that
+        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.
+        #[inline(always)]
+        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {
+         v
+        }
+        let streams_array = typed_stream_vec(vec![
+returning_stream_0,
+]
+);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams
+}
