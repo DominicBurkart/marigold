@@ -14,12 +14,18 @@ H = "0123456789abcdef0123456789abcdef"
 cases = []
 
 
-def case(name, inp, rows=None, files=None, symbols=None, stats=None, notes=None, dialect="gas", why="", llvm_differs=False):
+def case(name, inp, rows=None, files=None, symbols=None, stats=None, notes=None, dialect="gas", why="", llvm_differs=False, note_lines=None, symbol_rows=None, llvm_probe_only=False):
     c = dict(name=name, why=why, input=inp, rows=rows or [], files=files or {}, symbols=symbols or [], stats=stats or {}, dialect=dialect)
     if llvm_differs:
         c["llvm_differs"] = True
+    if llvm_probe_only:
+        c["llvm_probe_only"] = True
     if notes is not None:
         c["notes"] = notes
+    if note_lines is not None:
+        c["note_lines"] = note_lines
+    if symbol_rows is not None:
+        c["symbol_rows"] = symbol_rows
     cases.append(c)
 
 
@@ -192,9 +198,13 @@ case("a_second_loc_flushes_the_first_into_its_section",
      rows=[["nop", None, None], ["nop", None, L(1, 5, 1)]],
      why="llvm-mc: the first .loc becomes a line-table row in .text at once; the second is dropped by the section change")
 DATA_CONSUMING = [".byte 0x90", ".short 1", ".word 1", ".2byte 1", ".4byte 1", ".8byte 1", ".int 1", ".long 1", ".quad 1", ".octa 1",
-                  '.ascii "\\220"', '.asciz "x"', '.string "x"', ".float 0", ".single 0", ".double 0", ".fill 3,1,0x90", ".value 1"]
-DATA_OTHER_TARGETS = [".hword 1", ".xword 1", ".dword 1", ".half 1", '.incbin "data.bin"']
-DATA_IGNORING = [".zero 4", ".space 4", ".skip 3", ".p2align 4", ".balign 8", ".align 4", ".org 64", ".size f, 1"]
+                  '.ascii "\\220"', '.asciz "x"', '.string "x"', ".float 0", ".single 0", ".double 0", ".fill 3,1,0x90", ".fill 3 , 1 , 0x90", ".value 1",
+                  ".dc.b 0x90", ".dc.w 0x9090", ".dc.l 0x90909090", ".dc.a 0x9090909090909090", ".dc.d 0", ".dc.s 0"]
+DATA_BYTES_THAT_BREAK_DISASSEMBLY = [".uleb128 1", ".sleb128 1"]
+DATA_OTHER_TARGETS = [".hword 1", ".xword 1", ".dword 1", ".half 1", '.incbin "data.bin"', ".inst 0xd503201f"]
+DATA_IGNORING = [".zero 4", ".space 4", ".skip 3", ".p2align 4", ".balign 8", ".align 4", ".org 64", ".size f, 1",
+                 ".fill 0,1,0x90", ".fill 0 , 1", ".fill 00,1", ".fill 0x0,1", ".globl f", ".type f,@function", ".set x, 1",
+                 '.ident "x"', ".comm cc,4", ".weak w", "# a comment", ".cfi_sections .debug_frame"]
 
 
 def data_probe(directives, consumed):
@@ -210,6 +220,9 @@ def data_probe(directives, consumed):
 t, r = data_probe(DATA_CONSUMING, True)
 case("data_directives_take_a_waiting_loc", t, rows=r,
      why="llvm-mc: bytes emitted into a section carry the pending .loc, so it is not dropped by the next section change")
+t, r = data_probe(DATA_BYTES_THAT_BREAK_DISASSEMBLY, True)
+case("leb128_directives_take_a_waiting_loc", t, rows=r, llvm_probe_only=True,
+     why="llvm-mc takes them (the line table gets the row), but their bytes make the objdump of the object undecodable, so llvm_check_adversarial.py cannot read them back")
 t, r = data_probe(DATA_OTHER_TARGETS, True)
 case("data_directives_of_other_targets_take_a_waiting_loc", t, rows=r,
      why="llvm-mc for aarch64 (.hword .xword .dword), riscv64 (.half) and x86-64 (.incbin) consumes the loc; an x86-64 assembler rejects most of them, so the llvm-mc check lists the case as rejected")
@@ -255,8 +268,8 @@ case("instructions_before_any_section_directive_share_text_with_text",
      LOC + '1 1 1\n\tnop\n\t.data\n\t.text\n\tnop\n', rows=[["nop", None, L(1, 1, 1)]] * 2, why="the initial section is .text")
 case("push_pop_previous_sequence",
      SEC + '.text.a,"ax"\na:\n' + LOC + '1 1 1\n\tnop\n\t.pushsection .text.b,"ax"\nb:\n\tnop\n\t.popsection\n\tnop\n\t.previous\n\tnop\n',
-     rows=[["nop", "a", L(1, 1, 1)], ["nop", "b", None], ["nop", "a", L(1, 1, 1)], ["nop", "b", None]], symbols=["a", "b"],
-     why=".popsection leaves b as the previous section, so .previous goes back to it")
+     rows=[["nop", "a", L(1, 1, 1)], ["nop", "b", None], ["nop", "a", L(1, 1, 1)], ["nop", None, None]], symbols=["a", "b"],
+     why="llvm-mc keeps (current, previous) per stack entry: .popsection restores the previous of the entry it returns to, which was .text")
 for trigger in ["__TEXT,__text,regular,pure_instructions", "__DATA,__data", "__DWARF,__debug_info,regular,debug"]:
     case("macho_is_recognised_by_a_%s_section_alone" % trigger.split(",")[0].strip("_").lower(),
          SEC + trigger + '\nLfoo:\nltmp0:\n_f:\n\tnop\n', rows=[["nop", "_f", None]], symbols=["_f"],
@@ -290,6 +303,73 @@ case("prefix_with_an_operand_is_an_instruction", '\trex64 jmpq\t*%rax\n\tdata16 
 case("ptx_declarations_without_a_parameter_list_are_not_functions",
      '.extern .func helper;\n.func nolist\n.visible .func real(\n)\n{\n\tret;\n}\n', rows=[["ret;", "real", None]], symbols=["real"])
 case("empty_quoted_label_is_a_symbol_with_an_empty_name", '"":\n\tnop\n', rows=[["nop", "", None]], symbols=[""])
+
+
+case("notes_carry_the_line_of_the_problem",
+     '\n\n' + LOC + '1\n' + F + 'x\n' + F + '1 "/a" "b.rs"\n' + F + '1 "/c" "d.rs"\n!!!\n' + LOC + '1 -2\n',
+     files={"1": ["/a/b.rs", None]}, stats={"bad_locs": 2, "bad_files": 1, "conflicting_files": 1, "unrecognized_lines": 1, "notes_total": 5},
+     notes=["bad_loc", "bad_file", "conflicting_file", "unrecognized_line", "bad_loc"], note_lines=[3, 4, 6, 7, 8],
+     why="the line of a note is the line of the text it is about, counted from 1 over blank lines too")
+case("cv_notes_carry_the_line_of_the_problem", '\n\t.cv_file x\n\t.cv_file 1 "a.rs"\n\t.cv_file 1 "b.rs"\n\t.cv_loc 1\n',
+     files={"1": ["a.rs", None]}, notes=["bad_file", "conflicting_file", "bad_loc"], note_lines=[2, 4, 5], dialect="code_view")
+case("label_does_not_take_a_waiting_loc", LOC + '1 5 1\nlbl:\n' + SEC + '.y,"ax"\n\tnop\n\t.text\n\tnop\n', rows=[["nop", None, None], ["nop", "lbl", None]], symbols=["lbl"])
+case("file_directive_does_not_take_a_waiting_loc", LOC + '1 5 1\n' + F + '2 "/w" "b.rs"\n' + SEC + '.y,"ax"\n\tnop\n\t.text\n\tnop\n', rows=[["nop", None, None]] * 2, files={"2": ["/w/b.rs", None]})
+case("a_bad_loc_does_not_change_is_stmt", LOC + '1 2 3 is_stmt 0 isa x\n' + LOC + '1 4 4\n\tnop\n', rows=[["nop", None, L(1, 4, 4)]], stats={"bad_locs": 1})
+case("cfi_directives_do_not_take_a_waiting_loc",
+     LOC + '1 5 1\n\t.cfi_startproc\n\t.cfi_def_cfa_offset 16\n\t.cfi_endproc\n' + SEC + '.y,"ax"\n\tnop\n\t.text\n\tnop\n', rows=[["nop", None, None]] * 2)
+case("same_section_push_and_pop_keep_a_waiting_loc", LOC + '1 5 1\n\t.pushsection .text\n\t.popsection\n\tnop\n', rows=[["nop", None, L(1, 5, 1)]])
+case("a_stray_popsection_changes_nothing", SEC + '.y,"ax"\n' + LOC + '1 5 1\n\t.popsection\n\tnop\n\t.text\n\tnop\n', rows=[["nop", None, L(1, 5, 1)], ["nop", None, None]],
+     why="llvm-mc reports an error for a pop with nothing pushed; the parser ignores it")
+case("data_section_is_not_text", LOC + '1 5 1\n\t.data\n\tnop\n\t.text\n\tnop\n', rows=[["nop", None, None]] * 2)
+case("previous_after_popsection_is_kept_per_stack_entry",
+     '\t.file 1 "/d" "a.rs"\n\t.text\n\t.pushsection .sa,"ax",@progbits\n\t.popsection\n\t.previous\n' + LOC + '1 5 5\n' + LOC + '1 6 6\nmm1:\n\tnop\n'
+     + SEC + '.sa,"ax",@progbits\nmm2:\n\tnop\n',
+     rows=[["nop", "mm1", L(1, 6, 6)], ["nop", "mm2", None]], symbols=["mm1", "mm2"], files={"1": ["/d/a.rs", None]},
+     why="llvm-mc: the pop returns to the entry (.text, no previous), so .previous has nowhere to go and the second .loc settles the first in .text")
+case("macho_by_build_version_alone", '\t.build_version macos, 11, 0\nLfoo:\n\tnop\n', rows=[["nop", None, None]], symbols=[], why="L names are private only on Mach-O")
+case("macho_by_subsections_via_symbols_alone", '\t.subsections_via_symbols\nLfoo:\n\tnop\n', rows=[["nop", None, None]], symbols=[])
+case("elf_L_names_are_symbols", 'Lfoo:\n\tnop\n', rows=[["nop", "Lfoo", None]], symbols=["Lfoo"])
+case("macho_initial_section_is_text_text",
+     LOC + '1 1 1\n\tnop\n' + SEC + '__TEXT,__text,regular,pure_instructions\n\tnop\n' + SEC + '__TEXT , __text , regular\n\tnop\n',
+     rows=[["nop", None, L(1, 1, 1)]] * 3, why="the initial section of a Mach-O listing is __TEXT,__text and blanks around the comma do not matter")
+case("every_private_L_prefix_is_private",
+     'f:\nLJTI0_0:\nLCPI0_0:\nLcfi0:\nLeh_func_end0:\nLexception0:\nLsec_end0:\nLBB0_1:\nLtmp0:\nLfunc_begin0:\nLdebug_x:\nLinfo_x:\nLstr_x:\nLline_table_start0:\n'
+     'Lsection_abbrev:\nLloclists_x:\nLrnglists_x:\nLcu_begin0:\nLaddr_x:\n\tnop\n', rows=[["nop", "f", None]], symbols=["f"])
+case("ptx_weak_global_extern_and_names",
+     '.weak .func (.param .b32 r) w(\n)\n{\n\tret;\n}\n.global .func g\t(\n)\n{\n\tret;\n}\n.extern .func (.param .b32 r) e(\n)\n{\n\tret;\n}\n'
+     '.visible .func (.param .b32 r) n2(.param .b32 p)\n{\n\tret;\n}\n',
+     rows=[["ret;", "w", None], ["ret;", "g", None], ["ret;", "e", None], ["ret;", "n2", None]], symbols=["w", "g", "e", "n2"],
+     why="the name ends at a blank or a parenthesis; the return list ends at its first closing parenthesis")
+case("file_unc_absolute_name", F + '1 "/d" "\\\\\\\\srv\\\\x.rs"\n', files={"1": ["\\\\srv\\x.rs", None]})
+case("file_non_alphabetic_drive_is_relative", F + '1 "/d" "1:/x.rs"\n', files={"1": ["/d/1:/x.rs", None]})
+case("file_drive_slash_name_is_absolute", F + '1 "/d" "C:/x.rs"\n', files={"1": ["C:/x.rs", None]})
+case("file_dir_with_both_separators_joins_with_slash", F + '1 "C:/a\\\\b" "x.rs"\n', files={"1": ["C:/a\\b/x.rs", None]})
+case("file_ids_in_assembler_number_syntax", F + '0x1 "/w" "a.rs"\n' + F + '010 "/w" "b.rs"\n' + LOC + '0x1 2 3\n\tnop\n',
+     rows=[["nop", None, L(1, 2, 3)]], files={"1": ["/w/a.rs", None], "8": ["/w/b.rs", None]})
+case("bare_rex_is_a_prefix_and_rex_dot_without_letters_is_not",
+     '\trex\n\trex.\n\trex.1\n\trex.WRXB\n', rows=[["rex.", None, None], ["rex.1", None, None]], stats={"instructions": 2})
+case("bpf_register_ten_and_assignments_to_other_names",
+     '\tr10 = r1\n\tw10 = 1\n\tr11 = 1\n\tfoo == 3\n', rows=[["r10 = r1", None, None], ["w10 = 1", None, None], ["foo == 3", None, None]],
+     why="r0..r10 and w0..w10 are registers; r11 is a symbol being assigned")
+case("uppercase_cv_loc_is_unknown", '\t.CV_LOC 1 1 5 5\n\tnop\n', rows=[["nop", None, None]], stats={"locs": 0})
+case("non_ascii_start_is_unrecognized_and_brackets_are_not", '\u00e9a\n(\n)\n{\n}\n', stats={"unrecognized_lines": 1}, notes=["unrecognized_line"], note_lines=[1])
+case("lock_and_other_prefixes_are_glued_to_the_next_line",
+     LOC + '1 5 1\n\tlock\n\tincl\t(%rdi)\n\txacquire\n\tlock\n\tincl\t(%rdi)\n\trep\n\tstosb\t%al, %es:(%rdi)\n\tcs\n\tnop\n\tbnd\n\tnotrack\n\tjmpq\t*%rax\n'
+     '\trepne\n\tscasb\t%es:(%rdi), %al\n\tfs\n\tmovq\t(%rax), %rbx\n\trepz\n\trepe\n\trepnz\n\trelease\n',
+     rows=[["incl\t(%rdi)", None, L(1, 5, 1)], ["incl\t(%rdi)", None, L(1, 5, 1)], ["stosb\t%al, %es:(%rdi)", None, L(1, 5, 1)], ["nop", None, L(1, 5, 1)],
+           ["jmpq\t*%rax", None, L(1, 5, 1)], ["scasb\t%es:(%rdi), %al", None, L(1, 5, 1)], ["movq\t(%rax), %rbx", None, L(1, 5, 1)], ["release", None, L(1, 5, 1)]],
+     why="rustc inline asm writes a prefix on a line of its own; the assembler makes one instruction of it and the next line")
+case("symbol_rows_span_interleaved_sections",
+     'a:\n\tnop\n' + SEC + '.y,"ax"\nb:\n\tnop\n\t.text\n\tnop\n' + SEC + '.y,"ax"\n\tnop\n\tnop\nc:\n',
+     rows=[["nop", "a", None], ["nop", "b", None], ["nop", "a", None], ["nop", "b", None], ["nop", "b", None]], symbols=["a", "b", "c"],
+     symbol_rows={"a": [0, 2], "b": [1, 4], "c": [None, None]}, why="first and last row of a symbol; the rows between them may belong to other symbols")
+case("loc_unknown_flag_words_are_skipped", LOC + '1 2 3 foo\n\tnop\n' + LOC + '1 4 5 prologue_end bar baz\n\tnop\n',
+     rows=[["nop", None, L(1, 2, 3)], ["nop", None, L(1, 4, 5, prologue_end=True)]], llvm_differs=True,
+     why="llvm-mc rejects words it does not know; the parser skips them so that a flag added by a newer LLVM does not lose the location")
+case("loc_column_above_65535_is_kept", LOC + '1 2 70000\n\tnop\n', rows=[["nop", None, L(1, 2, 70000)]], llvm_differs=True,
+     why="LLVM keeps 16 bits of the column; rustc never writes more")
+case("loc_binary_literals_are_not_understood", LOC + '1 5 5\n\tnop\n' + LOC + '1 2 3 is_stmt 0b1\n\tnop\n', rows=[["nop", None, L(1, 5, 5)]] * 2,
+     stats={"bad_locs": 1}, notes=["bad_loc"], llvm_differs=True, why="llvm-mc reads 0b1 as an expression")
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "marigold-grammar", "tests", "fixtures", "asm", "adversarial.json")
 json.dump(cases, open(OUT, "w"), indent=1, ensure_ascii=False)

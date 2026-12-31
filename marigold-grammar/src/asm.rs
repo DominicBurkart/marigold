@@ -151,7 +151,7 @@ fn scanned(_: usize) {}
 ///
 /// It names the directives the file uses (`.loc` or `.cv_loc`), not the target: a `Gas` listing
 /// can be for any architecture.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Dialect {
@@ -220,6 +220,10 @@ pub struct AsmSymbol {
     pub line: usize,
     /// Rows that belong to it.
     pub instructions: usize,
+    /// Index into [`AsmListing::rows`] of the first of them.
+    pub first_row: Option<usize>,
+    /// Index into [`AsmListing::rows`] of the last of them.
+    pub last_row: Option<usize>,
 }
 
 /// One instruction.
@@ -237,7 +241,7 @@ pub struct AsmRow<'a> {
 }
 
 /// What was odd.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum NoteKind {
@@ -855,6 +859,8 @@ impl<'a> Parser<'a> {
             name,
             line,
             instructions: 0,
+            first_row: None,
+            last_row: None,
         });
         self.sections[self.current].symbol = Some(self.symbols.len() - 1);
     }
@@ -1279,6 +1285,38 @@ mod tests {
         assert_eq!(listing.rows.len(), 1);
         assert_eq!(listing.rows[0].text, "nop no");
         assert_eq!(listing.notes[0].line, 1);
+    }
+
+    #[test]
+    fn a_complete_line_at_the_boundary_is_kept() {
+        let listing = parse_capped("nop\nnoop\nmore\n", 8);
+        let texts: Vec<&str> = listing.rows.iter().map(|r| r.text).collect();
+        assert_eq!(texts, ["nop", "noop"]);
+        assert!(listing.stats.truncated);
+        assert_eq!(listing.stats.lines, 2);
+        assert_eq!(listing.notes[0].line, 3);
+        let listing = parse_capped("nop\nnoop\nmore\n", 7);
+        let texts: Vec<&str> = listing.rows.iter().map(|r| r.text).collect();
+        assert_eq!(texts, ["nop"]);
+        assert_eq!(listing.notes[0].line, 2);
+        let listing = parse_capped("\nnop\n", 0);
+        assert!(listing.rows.is_empty());
+        assert_eq!(listing.notes[0].line, 1);
+    }
+
+    #[test]
+    fn the_cap_is_never_overshot_by_a_multibyte_character() {
+        for cap in 3..=5 {
+            let listing = parse_capped("nop\u{e9}x", cap);
+            assert_eq!(listing.rows.len(), 1, "cap {cap}");
+            assert!(listing.rows[0].text.len() <= cap, "cap {cap}");
+        }
+        let listing = parse_capped("nop\u{e9}x", 5);
+        assert_eq!(listing.rows[0].text, "nop\u{e9}");
+        let listing = parse_capped("nop\u{1f642}x", 5);
+        assert_eq!(listing.rows[0].text, "nop");
+        let listing = parse_capped("nop\u{1f642}x", 7);
+        assert_eq!(listing.rows[0].text, "nop\u{1f642}");
     }
 
     #[test]

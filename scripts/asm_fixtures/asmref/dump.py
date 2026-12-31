@@ -25,7 +25,7 @@ def canon(parsed, full=True):
         "rows_fnv64": "%016x" % h,
         "rows_count": len(rows),
         "files": [dict(id=k, dir=v["dir"], name=v["name"], path=v["path"], md5=v["md5"]) for k, v in sorted(parsed["files"].items())],
-        "symbols": [[s["name"], s["line"]] for s in parsed["symbols"]],
+        "symbols": [[s["name"], s["line"], s.get("first_row"), s.get("last_row")] for s in parsed["symbols"]],
         "rows": rows if full else None,
         "stats": {k: st[k] for k in ("lines", "instructions", "locs", "bad_locs", "bad_files", "conflicting_files", "unrecognized_lines")},
         "dialect": "code_view" if st["cv"] else "gas",

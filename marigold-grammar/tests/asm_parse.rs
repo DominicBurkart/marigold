@@ -87,6 +87,16 @@ fn check_case(case: &Value) -> Result<(), String> {
         ));
     }
 
+    if let Some(rows_of) = case.get("symbol_rows") {
+        for (name, want) in rows_of.as_object().unwrap() {
+            let found = listing.symbols.iter().find(|s| &s.name == name);
+            let got = found.map(|s| serde_json::json!([s.first_row, s.last_row]));
+            if got.as_ref() != Some(want) {
+                problems.push(format!("symbol_rows[{name}]: got {got:?} want {want}"));
+            }
+        }
+    }
+
     let want_symbols = case["symbols"].as_array().unwrap();
     if !want_symbols.is_empty() {
         let got: Vec<&str> = listing.symbols.iter().map(|s| s.name.as_str()).collect();
@@ -113,6 +123,18 @@ fn check_case(case: &Value) -> Result<(), String> {
             .collect();
         if got != want {
             problems.push(format!("notes: got {got:?} want {want:?}"));
+        }
+    }
+    if let Some(lines) = case.get("note_lines") {
+        let got: Vec<usize> = listing.notes.iter().map(|n| n.line).collect();
+        let want: Vec<usize> = lines
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap() as usize)
+            .collect();
+        if got != want {
+            problems.push(format!("note_lines: got {got:?} want {want:?}"));
         }
     }
 
@@ -207,6 +229,22 @@ fn check_invariants(input: &str, listing: &AsmListing<'_>, problems: &mut Vec<St
         }
     }
     for (s, sym) in listing.symbols.iter().enumerate() {
+        let mine: Vec<usize> = listing
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.symbol == Some(s))
+            .map(|(i, _)| i)
+            .collect();
+        if sym.first_row != mine.first().copied() || sym.last_row != mine.last().copied() {
+            problems.push(format!(
+                "symbol {s}: rows {:?}..{:?} but first_row/last_row are {:?}/{:?}",
+                mine.first(),
+                mine.last(),
+                sym.first_row,
+                sym.last_row
+            ));
+        }
         if sym.instructions != per_symbol[s] {
             problems.push(format!(
                 "symbol {s}: instructions {} != rows {}",
@@ -317,7 +355,7 @@ fn ok_loc_line(t: &str) -> bool {
 fn hand_written_adversarial_cases() {
     let text = std::fs::read_to_string(fixtures().join("adversarial.json")).unwrap();
     let cases: Vec<Value> = serde_json::from_str(&text).unwrap();
-    assert!(cases.len() >= 110, "the table lost cases: {}", cases.len());
+    assert!(cases.len() >= 150, "the table lost cases: {}", cases.len());
     let failures: Vec<String> = cases.iter().filter_map(|c| check_case(c).err()).collect();
     assert!(
         failures.is_empty(),
@@ -364,7 +402,7 @@ fn fnv64(bytes: &[u8]) -> u64 {
 #[test]
 fn fixtures_agree_with_the_independent_python_parser() {
     let names = fixture_names();
-    assert!(names.len() >= 41, "{} fixtures", names.len());
+    assert!(names.len() >= 42, "{} fixtures", names.len());
     let mut full = 0;
     for name in &names {
         let text = std::fs::read_to_string(fixtures().join(format!("{name}.s"))).unwrap();
@@ -383,7 +421,7 @@ fn fixtures_agree_with_the_independent_python_parser() {
         let symbols: Vec<Value> = listing
             .symbols
             .iter()
-            .map(|s| serde_json::json!([s.name, s.line]))
+            .map(|s| serde_json::json!([s.name, s.line, s.first_row, s.last_row]))
             .collect();
         assert_eq!(Value::Array(symbols), oracle["symbols"], "{name}: symbols");
         let stats = serde_json::to_value(&listing.stats).unwrap();
@@ -433,7 +471,7 @@ fn fixtures_agree_with_the_independent_python_parser() {
             listing.notes
         );
     }
-    assert!(full >= 22, "only {full} fixtures have row-by-row oracles");
+    assert!(full >= 23, "only {full} fixtures have row-by-row oracles");
 }
 
 #[test]
@@ -459,6 +497,7 @@ fn every_dialect_and_architecture_is_present_and_nonempty() {
         "mips-linux-gnu",
         "bpfel-unknown-none",
         "nvptx64-nvidia-cuda",
+        "x86_64-unknown-linux-gnu",
     ] {
         assert!(seen.iter().any(|(a, _)| a == want), "no fixture for {want}");
     }
@@ -708,7 +747,7 @@ fn serialized_field_names_are_a_stable_contract() {
     );
     assert_eq!(
         key_set(&value["symbols"][0]),
-        keys_of(&["name", "line", "instructions"])
+        keys_of(&["name", "line", "instructions", "first_row", "last_row"])
     );
     assert_eq!(
         key_set(&value["stats"]),

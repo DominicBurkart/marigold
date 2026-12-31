@@ -67,6 +67,10 @@ def main(path, work):
     for c in cases:
         inp = c["input"]
         rows = c["rows"]
+        if c.get("llvm_probe_only"):
+            print(f"checked with llvm-mc by hand (line table only): {c['name']}")
+            skipped += 1
+            continue
         if c.get("llvm_differs"):
             print(f"KNOWN DEVIATION from llvm-mc (documented leniency): {c['name']}")
             skipped += 1

@@ -22,7 +22,7 @@ CV_FILE_RE = re.compile(r"^\.cv_file\s+(\S+)\s+" + QUOTED + r"(.*)$")
 LABEL_RE = re.compile(r'^(?:"((?:[^"\\]|\\.)*)"|([^\s:"]+)):(.*)$')
 PTX_FUNC_RE = re.compile(r"^(?:\.(?:visible|weak|extern|global)\s+)*\.(?:func|entry)\s+(?:\([^)]*\)\s*)?([^\s(]+)\s*\(")
 BPF_REG = re.compile(r"^[rw](?:[0-9]|10)$")
-PREFIX_ONLY = re.compile(r"^(?:data16|addr32|rex|rex64|rex\.[A-Za-z]+)$")
+PREFIX_ONLY = re.compile(r"^(?:data16|addr32|rex|rex64|rex\.[A-Za-z]+|lock|xacquire|xrelease|rep|repe|repz|repne|repnz|bnd|notrack|cs|ds|es|fs|gs|ss)$")
 BLANKS = re.compile(r"[ \t]+")
 COMMENT_STARTS = ("#", "//", ";", "@")
 U32 = 0xFFFFFFFF
@@ -32,7 +32,7 @@ PRIVATE_L = ("LBB", "LJTI", "LCPI", "Lfunc_", "Ltmp", "Lcfi", "Leh_", "Lexceptio
 DATA_DIRECTIVES = {
     ".byte", ".short", ".word", ".hword", ".half", ".dword", ".xword", ".2byte", ".4byte", ".8byte",
     ".int", ".long", ".quad", ".octa", ".value", ".ascii", ".asciz", ".string", ".float", ".single",
-    ".double", ".incbin",
+    ".double", ".incbin", ".uleb128", ".sleb128", ".dc.b", ".dc.w", ".dc.l", ".dc.a", ".dc.d", ".dc.s", ".inst",
 }
 
 
@@ -184,10 +184,16 @@ def parse(text: str):
     rows = []
     symbols = []
     stats = dict(lines=len(lines), instructions=0, locs=0, files=0, bad_locs=0,
-                 bad_files=0, conflicting_files=0, unrecognized_lines=0, cv=0)
+                 bad_files=0, conflicting_files=0, unrecognized_lines=0, cv=0, notes_total=0)
     sect = "__TEXT,__text" if macho else ".text"
     stack = []
     prev = None
+    notes = []
+
+    def note(kind, ln):
+        stats["notes_total"] += 1
+        if len(notes) < 64:
+            notes.append((kind, ln))
     state = {}
     is_stmt = True
     pending = None
@@ -258,10 +264,12 @@ def parse(text: str):
                 m = FILE_RE.match(s)
                 if not m:
                     stats["bad_files"] += 1
+                    note("bad_file", ln)
                     continue
                 fid = num(m.group(1))
                 if fid is None or (m.group(3) is None and m.group(4).lstrip().startswith('"')):
                     stats["bad_files"] += 1
+                    note("bad_file", ln)
                     continue
                 a = unescape(m.group(2))
                 b = unescape(m.group(3)) if m.group(3) is not None else None
@@ -270,6 +278,7 @@ def parse(text: str):
                 if fid in files:
                     if files[fid]["path"] != ent["path"]:
                         stats["conflicting_files"] += 1
+                        note("conflicting_file", ln)
                 else:
                     files[fid] = ent
                     stats["files"] += 1
@@ -279,13 +288,15 @@ def parse(text: str):
                 fid = num(m.group(1)) if m else None
                 if fid is None:
                     stats["bad_files"] += 1
+                    note("bad_file", ln)
                     continue
                 p = unescape(m.group(2))
                 if fid not in files:
                     files[fid] = {"dir": None, "name": p, "path": p, "md5": None}
                     stats["files"] += 1
-                else:
-                    stats["conflicting_files"] += files[fid]["path"] != p
+                elif files[fid]["path"] != p:
+                    stats["conflicting_files"] += 1
+                    note("conflicting_file", ln)
             elif low == ".loc" or head == ".cv_loc":
                 codeview = head == ".cv_loc"
                 if codeview:
@@ -293,6 +304,7 @@ def parse(text: str):
                 parsed = parse_loc([t for t in BLANKS.split(s) if t][1:], codeview)
                 if parsed is None:
                     stats["bad_locs"] += 1
+                    note("bad_loc", ln)
                     continue
                 f, l, c, fl = parsed
                 if fl["is_stmt"] is not None:
@@ -308,11 +320,13 @@ def parse(text: str):
             elif head in (".text", ".data", ".bss"):
                 switch({".text": "__TEXT,__text", ".data": "__DATA,__data"}.get(head, head) if macho else head)
             elif head == ".pushsection":
-                stack.append(sect)
+                stack.append((sect, prev))
                 switch(section_key(s[len(head):]))
             elif head == ".popsection":
                 if stack:
-                    switch(stack.pop())
+                    back, back_prev = stack.pop()
+                    switch(back)
+                    prev = back_prev
             elif head == ".previous":
                 if prev is not None:
                     switch(prev)
@@ -339,6 +353,11 @@ def parse(text: str):
             stats["instructions"] += 1
             sti = st()
             rows.append({"line": ln, "text": s, "symbol": sti["symbol"], "loc": sti["loc"]})
+            if sti["symbol"] is not None:
+                sym = symbols[sti["symbol"]]
+                sym["last_row"] = len(rows) - 1
+                sym.setdefault("first_row", len(rows) - 1)
             continue
         stats["unrecognized_lines"] += 1
-    return {"files": files, "rows": rows, "symbols": symbols, "stats": stats}
+        note("unrecognized_line", ln)
+    return {"files": files, "rows": rows, "symbols": symbols, "stats": stats, "notes": notes}
