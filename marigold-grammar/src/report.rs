@@ -77,14 +77,14 @@
 //!                    "annotations": [ { "role", "start_column", "end_line", "end_column",
 //!                                       "marks": "exact" | "approximate", "label" } ] } ],
 //!                 "construct": null | { "sentence", "path": [ { "kind", "name", "text", "range" } ] },
-//!                 "explanation": null | { "rule", "help" }
+//!                 "explanation": null | { "rule", "help" },
+//!                 "same_cause_as": string | null, "echoes": integer, "echo_of": string | null
 //!   + level >= 2: "provenance": { "precision", "reason", "segment", "via_macro" },
 //!                 "related": [Location],
 //!                 "notes": [ { "level", "message", "depth", "location" } ],
 //!                 "suggestions": [ { "message", "applicable", "applicability", "alternatives",
 //!                                    "parts": [ { "range", "old", "replacement" } ] } ],
-//!                 "generated": null | { "file", "line", "column", "text" },
-//!                 "same_cause_as": string | null, "echoes": integer
+//!                 "generated": null | { "file", "line", "column", "text" }
 //!   + level 3:    "rendered": string | null
 //!
 //! Location := { "role": "primary" | "secondary" | "child", "label",
@@ -103,11 +103,17 @@
 //!   code; `location` where the diagnostic is, or `null` with `unmapped` naming the reason
 //!   (`glue`, `foreign_file`, `no_span`, ...). `explanation` is the Marigold-specific rule that
 //!   applied (`rule`, `help`), `construct` the chain of constructs the location is in,
+//!   `same_cause_as` the id of the diagnostic to fix first, `echoes` how many repeats inside
+//!   generated code were attributed to this diagnostic, `echo_of` the id of the diagnostic
+//!   this one repeats (set only on an echo, and only when exactly one original matched),
 //!   `provenance` how it was found, `related` the other locations, `notes` rustc's notes and
 //!   help, `suggestions` its edits (`applicable` only when proven for the Marigold source),
-//!   `generated` the generated Rust line, `same_cause_as` the id of the diagnostic to fix first,
-//!   `echoes` how many repeats inside generated code were attributed to this diagnostic, and
-//!   `rendered` rustc's own text.
+//!   `generated` the generated Rust line, and `rendered` rustc's own text.
+//! * `explanation.rule` is one of `undefined-function`, `undefined-stream-variable`,
+//!   `stage-function-argument-type`, `stage-function-argument-count`,
+//!   `stage-function-return-type` and `stream-variable-item-not-copy`. The set of rule ids is
+//!   open: later versions add ids without a bump of `version`, so treat an id you do not know as
+//!   opaque and keep using `help`.
 //! * Annotation and location: `role` says primary, secondary or child; `marks` and
 //!   `approximate` say whether the underline is exact; `precision` is `exact`, `segment` (the
 //!   whole construct) or `expression`; `end_column` is one past the last column; `alternatives`
@@ -134,8 +140,10 @@
 //!   (a non-default `--detail`, a non-default `--limit`, `--show-noise`) and changes only what it
 //!   says, so running `command` does what `adds` claims.
 //! * `title` is the title of the explanation rule if one applied, else the first line of rustc's
-//!   message; `rustc_message` is rustc's text unchanged. Control characters are never removed
-//!   from JSON strings, but JSON escapes them.
+//!   message; `rustc_message` is rustc's text unchanged. Strings keep every character:
+//!   [`Report::json_string`] writes control, bidirectional, invisible and private use characters
+//!   as `\uXXXX` escapes (the parsed text is unchanged); [`Report::json_value`] holds the text
+//!   as it is, for the caller to escape when it prints it.
 //!
 //! # Hint commands
 //!
@@ -144,6 +152,41 @@
 //! `--show-noise`. These flags are not accepted by any command-line tool yet: `marigold build`
 //! gains them in the follow-up (T6) that calls this module, and until then the hints are
 //! documentation of what the caller must implement.
+//!
+//! The command-line parser of the caller must accept exactly this grammar, so that every printed
+//! hint runs as printed:
+//!
+//! ```text
+//! --only <id>[,<id>]...        ids are `d` and a number; the list is comma-separated, no blanks
+//! --detail <name>              summary | snippet | context | raw, or the number 0 | 1 | 2 | 3
+//! --limit <N>                  a non-negative integer
+//! --show-noise                 no value
+//! ```
+//!
+//! The flags come after `command` in this order: `--only`, `--detail`, `--limit`,
+//! `--show-noise`; a flag that keeps the default is left out unless the hint needs it.
+//! [`Detail::parse`] reads a `--detail` value and the constants of [`flags`] spell the names.
+//!
+//! # What the caller supplies
+//!
+//! * `RenderOptions::command` is the command line that was run, without the flags above. For
+//!   the hints to be runnable it must carry everything the user needs to repeat the run: the
+//!   path of the file, `--format json` when the JSON output was asked for, and so on. This
+//!   module appends flags to it and does nothing else with it.
+//! * The caller owns shell quoting (T6): `command` is printed and put in the JSON as given
+//!   (the human output only escapes control characters and folds newlines to blanks), so a
+//!   path with blanks must already be quoted in it.
+//! * Paths in rustc's text are shown as rustc wrote them: `rendered` (level `raw`), `generated.file`
+//!   and the paths in notes are not rewritten. Replace absolute paths of the build directory
+//!   with stable ones before they reach this module (the caller normalises them); the golden
+//!   files of this crate pass only because their fixtures were normalised by hand. The display
+//!   name of the Marigold file comes from [`ReportContext::new`].
+//! * The diagnostics come from [`crate::rustc_json::parse_messages`] through
+//!   [`crate::remap::Remapper`]. The `errors` of the parsed messages (lines of the rustc stream
+//!   that could not be read) are not part of a [`Report`] or of [`Report::counts`]: print them,
+//!   and count them in the exit code, or a damaged stream looks like a clean build.
+//! * The exit code comes from [`Report::counts`], never from what was shown: a hidden error
+//!   still counts.
 //!
 //! # Example
 //!
@@ -328,7 +371,14 @@ impl Detail {
     fn adds(self) -> &'static [&'static str] {
         match self {
             Detail::Summary => &[],
-            Detail::Snippet => &["snippet", "construct", "help"],
+            Detail::Snippet => &[
+                "snippet",
+                "construct",
+                "explanation",
+                "same_cause_as",
+                "echoes",
+                "echo_of",
+            ],
             Detail::Context => &["generated", "provenance", "related", "notes", "suggestions"],
             Detail::Raw => &["rendered"],
         }
@@ -352,6 +402,12 @@ pub struct RenderOptions {
     /// List the hidden generated-code diagnostics like the others.
     pub show_noise: bool,
     /// The command that was run, without the flags of this module; hints append flags to it.
+    ///
+    /// It must carry the file path and `--format json` (or whatever else) the user needs for a
+    /// printed hint to be runnable as printed. The caller owns shell quoting: the text is used
+    /// as given, apart from the escaping of control characters and the folding of newlines in
+    /// the human output. The JSON `command` of a hint is this text, a blank and the `args`
+    /// joined by blanks.
     pub command: String,
 }
 
@@ -406,7 +462,9 @@ impl RenderOptions {
         self.show_noise = show_noise;
         self
     }
-    /// Set the command prefix.
+    /// Set the command prefix that every hint starts with: the command that was run, with the
+    /// file path and `--format json` if it was given, already shell-quoted, and without the
+    /// flags of [`flags`].
     #[must_use]
     pub fn with_command(mut self, command: impl Into<String>) -> Self {
         self.command = command.into();
@@ -508,18 +566,379 @@ impl Line {
     }
 }
 
-/// Display columns of a character: combining marks 0, East Asian Wide and Fullwidth characters
-/// (CJK, Hangul, kana, wide emoji; Unicode 15.1) 2, anything else 1.
+/// Unicode 15.1 nonspacing and enclosing marks (general categories Mn and Me): no column.
+const ZERO_WIDTH: &[(u32, u32)] = &[
+    (0x300, 0x36F),
+    (0x483, 0x489),
+    (0x591, 0x5BD),
+    (0x5BF, 0x5BF),
+    (0x5C1, 0x5C2),
+    (0x5C4, 0x5C5),
+    (0x5C7, 0x5C7),
+    (0x610, 0x61A),
+    (0x64B, 0x65F),
+    (0x670, 0x670),
+    (0x6D6, 0x6DC),
+    (0x6DF, 0x6E4),
+    (0x6E7, 0x6E8),
+    (0x6EA, 0x6ED),
+    (0x711, 0x711),
+    (0x730, 0x74A),
+    (0x7A6, 0x7B0),
+    (0x7EB, 0x7F3),
+    (0x7FD, 0x7FD),
+    (0x816, 0x819),
+    (0x81B, 0x823),
+    (0x825, 0x827),
+    (0x829, 0x82D),
+    (0x859, 0x85B),
+    (0x898, 0x89F),
+    (0x8CA, 0x8E1),
+    (0x8E3, 0x902),
+    (0x93A, 0x93A),
+    (0x93C, 0x93C),
+    (0x941, 0x948),
+    (0x94D, 0x94D),
+    (0x951, 0x957),
+    (0x962, 0x963),
+    (0x981, 0x981),
+    (0x9BC, 0x9BC),
+    (0x9C1, 0x9C4),
+    (0x9CD, 0x9CD),
+    (0x9E2, 0x9E3),
+    (0x9FE, 0x9FE),
+    (0xA01, 0xA02),
+    (0xA3C, 0xA3C),
+    (0xA41, 0xA42),
+    (0xA47, 0xA48),
+    (0xA4B, 0xA4D),
+    (0xA51, 0xA51),
+    (0xA70, 0xA71),
+    (0xA75, 0xA75),
+    (0xA81, 0xA82),
+    (0xABC, 0xABC),
+    (0xAC1, 0xAC5),
+    (0xAC7, 0xAC8),
+    (0xACD, 0xACD),
+    (0xAE2, 0xAE3),
+    (0xAFA, 0xAFF),
+    (0xB01, 0xB01),
+    (0xB3C, 0xB3C),
+    (0xB3F, 0xB3F),
+    (0xB41, 0xB44),
+    (0xB4D, 0xB4D),
+    (0xB55, 0xB56),
+    (0xB62, 0xB63),
+    (0xB82, 0xB82),
+    (0xBC0, 0xBC0),
+    (0xBCD, 0xBCD),
+    (0xC00, 0xC00),
+    (0xC04, 0xC04),
+    (0xC3C, 0xC3C),
+    (0xC3E, 0xC40),
+    (0xC46, 0xC48),
+    (0xC4A, 0xC4D),
+    (0xC55, 0xC56),
+    (0xC62, 0xC63),
+    (0xC81, 0xC81),
+    (0xCBC, 0xCBC),
+    (0xCBF, 0xCBF),
+    (0xCC6, 0xCC6),
+    (0xCCC, 0xCCD),
+    (0xCE2, 0xCE3),
+    (0xD00, 0xD01),
+    (0xD3B, 0xD3C),
+    (0xD41, 0xD44),
+    (0xD4D, 0xD4D),
+    (0xD62, 0xD63),
+    (0xD81, 0xD81),
+    (0xDCA, 0xDCA),
+    (0xDD2, 0xDD4),
+    (0xDD6, 0xDD6),
+    (0xE31, 0xE31),
+    (0xE34, 0xE3A),
+    (0xE47, 0xE4E),
+    (0xEB1, 0xEB1),
+    (0xEB4, 0xEBC),
+    (0xEC8, 0xECE),
+    (0xF18, 0xF19),
+    (0xF35, 0xF35),
+    (0xF37, 0xF37),
+    (0xF39, 0xF39),
+    (0xF71, 0xF7E),
+    (0xF80, 0xF84),
+    (0xF86, 0xF87),
+    (0xF8D, 0xF97),
+    (0xF99, 0xFBC),
+    (0xFC6, 0xFC6),
+    (0x102D, 0x1030),
+    (0x1032, 0x1037),
+    (0x1039, 0x103A),
+    (0x103D, 0x103E),
+    (0x1058, 0x1059),
+    (0x105E, 0x1060),
+    (0x1071, 0x1074),
+    (0x1082, 0x1082),
+    (0x1085, 0x1086),
+    (0x108D, 0x108D),
+    (0x109D, 0x109D),
+    (0x135D, 0x135F),
+    (0x1712, 0x1714),
+    (0x1732, 0x1733),
+    (0x1752, 0x1753),
+    (0x1772, 0x1773),
+    (0x17B4, 0x17B5),
+    (0x17B7, 0x17BD),
+    (0x17C6, 0x17C6),
+    (0x17C9, 0x17D3),
+    (0x17DD, 0x17DD),
+    (0x180B, 0x180D),
+    (0x180F, 0x180F),
+    (0x1885, 0x1886),
+    (0x18A9, 0x18A9),
+    (0x1920, 0x1922),
+    (0x1927, 0x1928),
+    (0x1932, 0x1932),
+    (0x1939, 0x193B),
+    (0x1A17, 0x1A18),
+    (0x1A1B, 0x1A1B),
+    (0x1A56, 0x1A56),
+    (0x1A58, 0x1A5E),
+    (0x1A60, 0x1A60),
+    (0x1A62, 0x1A62),
+    (0x1A65, 0x1A6C),
+    (0x1A73, 0x1A7C),
+    (0x1A7F, 0x1A7F),
+    (0x1AB0, 0x1ACE),
+    (0x1B00, 0x1B03),
+    (0x1B34, 0x1B34),
+    (0x1B36, 0x1B3A),
+    (0x1B3C, 0x1B3C),
+    (0x1B42, 0x1B42),
+    (0x1B6B, 0x1B73),
+    (0x1B80, 0x1B81),
+    (0x1BA2, 0x1BA5),
+    (0x1BA8, 0x1BA9),
+    (0x1BAB, 0x1BAD),
+    (0x1BE6, 0x1BE6),
+    (0x1BE8, 0x1BE9),
+    (0x1BED, 0x1BED),
+    (0x1BEF, 0x1BF1),
+    (0x1C2C, 0x1C33),
+    (0x1C36, 0x1C37),
+    (0x1CD0, 0x1CD2),
+    (0x1CD4, 0x1CE0),
+    (0x1CE2, 0x1CE8),
+    (0x1CED, 0x1CED),
+    (0x1CF4, 0x1CF4),
+    (0x1CF8, 0x1CF9),
+    (0x1DC0, 0x1DFF),
+    (0x20D0, 0x20F0),
+    (0x2CEF, 0x2CF1),
+    (0x2D7F, 0x2D7F),
+    (0x2DE0, 0x2DFF),
+    (0x302A, 0x302D),
+    (0x3099, 0x309A),
+    (0xA66F, 0xA672),
+    (0xA674, 0xA67D),
+    (0xA69E, 0xA69F),
+    (0xA6F0, 0xA6F1),
+    (0xA802, 0xA802),
+    (0xA806, 0xA806),
+    (0xA80B, 0xA80B),
+    (0xA825, 0xA826),
+    (0xA82C, 0xA82C),
+    (0xA8C4, 0xA8C5),
+    (0xA8E0, 0xA8F1),
+    (0xA8FF, 0xA8FF),
+    (0xA926, 0xA92D),
+    (0xA947, 0xA951),
+    (0xA980, 0xA982),
+    (0xA9B3, 0xA9B3),
+    (0xA9B6, 0xA9B9),
+    (0xA9BC, 0xA9BD),
+    (0xA9E5, 0xA9E5),
+    (0xAA29, 0xAA2E),
+    (0xAA31, 0xAA32),
+    (0xAA35, 0xAA36),
+    (0xAA43, 0xAA43),
+    (0xAA4C, 0xAA4C),
+    (0xAA7C, 0xAA7C),
+    (0xAAB0, 0xAAB0),
+    (0xAAB2, 0xAAB4),
+    (0xAAB7, 0xAAB8),
+    (0xAABE, 0xAABF),
+    (0xAAC1, 0xAAC1),
+    (0xAAEC, 0xAAED),
+    (0xAAF6, 0xAAF6),
+    (0xABE5, 0xABE5),
+    (0xABE8, 0xABE8),
+    (0xABED, 0xABED),
+    (0xFB1E, 0xFB1E),
+    (0xFE00, 0xFE0F),
+    (0xFE20, 0xFE2F),
+    (0x101FD, 0x101FD),
+    (0x102E0, 0x102E0),
+    (0x10376, 0x1037A),
+    (0x10A01, 0x10A03),
+    (0x10A05, 0x10A06),
+    (0x10A0C, 0x10A0F),
+    (0x10A38, 0x10A3A),
+    (0x10A3F, 0x10A3F),
+    (0x10AE5, 0x10AE6),
+    (0x10D24, 0x10D27),
+    (0x10EAB, 0x10EAC),
+    (0x10EFD, 0x10EFF),
+    (0x10F46, 0x10F50),
+    (0x10F82, 0x10F85),
+    (0x11001, 0x11001),
+    (0x11038, 0x11046),
+    (0x11070, 0x11070),
+    (0x11073, 0x11074),
+    (0x1107F, 0x11081),
+    (0x110B3, 0x110B6),
+    (0x110B9, 0x110BA),
+    (0x110C2, 0x110C2),
+    (0x11100, 0x11102),
+    (0x11127, 0x1112B),
+    (0x1112D, 0x11134),
+    (0x11173, 0x11173),
+    (0x11180, 0x11181),
+    (0x111B6, 0x111BE),
+    (0x111C9, 0x111CC),
+    (0x111CF, 0x111CF),
+    (0x1122F, 0x11231),
+    (0x11234, 0x11234),
+    (0x11236, 0x11237),
+    (0x1123E, 0x1123E),
+    (0x11241, 0x11241),
+    (0x112DF, 0x112DF),
+    (0x112E3, 0x112EA),
+    (0x11300, 0x11301),
+    (0x1133B, 0x1133C),
+    (0x11340, 0x11340),
+    (0x11366, 0x1136C),
+    (0x11370, 0x11374),
+    (0x11438, 0x1143F),
+    (0x11442, 0x11444),
+    (0x11446, 0x11446),
+    (0x1145E, 0x1145E),
+    (0x114B3, 0x114B8),
+    (0x114BA, 0x114BA),
+    (0x114BF, 0x114C0),
+    (0x114C2, 0x114C3),
+    (0x115B2, 0x115B5),
+    (0x115BC, 0x115BD),
+    (0x115BF, 0x115C0),
+    (0x115DC, 0x115DD),
+    (0x11633, 0x1163A),
+    (0x1163D, 0x1163D),
+    (0x1163F, 0x11640),
+    (0x116AB, 0x116AB),
+    (0x116AD, 0x116AD),
+    (0x116B0, 0x116B5),
+    (0x116B7, 0x116B7),
+    (0x1171D, 0x1171F),
+    (0x11722, 0x11725),
+    (0x11727, 0x1172B),
+    (0x1182F, 0x11837),
+    (0x11839, 0x1183A),
+    (0x1193B, 0x1193C),
+    (0x1193E, 0x1193E),
+    (0x11943, 0x11943),
+    (0x119D4, 0x119D7),
+    (0x119DA, 0x119DB),
+    (0x119E0, 0x119E0),
+    (0x11A01, 0x11A0A),
+    (0x11A33, 0x11A38),
+    (0x11A3B, 0x11A3E),
+    (0x11A47, 0x11A47),
+    (0x11A51, 0x11A56),
+    (0x11A59, 0x11A5B),
+    (0x11A8A, 0x11A96),
+    (0x11A98, 0x11A99),
+    (0x11C30, 0x11C36),
+    (0x11C38, 0x11C3D),
+    (0x11C3F, 0x11C3F),
+    (0x11C92, 0x11CA7),
+    (0x11CAA, 0x11CB0),
+    (0x11CB2, 0x11CB3),
+    (0x11CB5, 0x11CB6),
+    (0x11D31, 0x11D36),
+    (0x11D3A, 0x11D3A),
+    (0x11D3C, 0x11D3D),
+    (0x11D3F, 0x11D45),
+    (0x11D47, 0x11D47),
+    (0x11D90, 0x11D91),
+    (0x11D95, 0x11D95),
+    (0x11D97, 0x11D97),
+    (0x11EF3, 0x11EF4),
+    (0x11F00, 0x11F01),
+    (0x11F36, 0x11F3A),
+    (0x11F40, 0x11F40),
+    (0x11F42, 0x11F42),
+    (0x13440, 0x13440),
+    (0x13447, 0x13455),
+    (0x16AF0, 0x16AF4),
+    (0x16B30, 0x16B36),
+    (0x16F4F, 0x16F4F),
+    (0x16F8F, 0x16F92),
+    (0x16FE4, 0x16FE4),
+    (0x1BC9D, 0x1BC9E),
+    (0x1CF00, 0x1CF2D),
+    (0x1CF30, 0x1CF46),
+    (0x1D167, 0x1D169),
+    (0x1D17B, 0x1D182),
+    (0x1D185, 0x1D18B),
+    (0x1D1AA, 0x1D1AD),
+    (0x1D242, 0x1D244),
+    (0x1DA00, 0x1DA36),
+    (0x1DA3B, 0x1DA6C),
+    (0x1DA75, 0x1DA75),
+    (0x1DA84, 0x1DA84),
+    (0x1DA9B, 0x1DA9F),
+    (0x1DAA1, 0x1DAAF),
+    (0x1E000, 0x1E006),
+    (0x1E008, 0x1E018),
+    (0x1E01B, 0x1E021),
+    (0x1E023, 0x1E024),
+    (0x1E026, 0x1E02A),
+    (0x1E08F, 0x1E08F),
+    (0x1E130, 0x1E136),
+    (0x1E2AE, 0x1E2AE),
+    (0x1E2EC, 0x1E2EF),
+    (0x1E4EC, 0x1E4EF),
+    (0x1E8D0, 0x1E8D6),
+    (0x1E944, 0x1E94A),
+    (0xE0100, 0xE01EF),
+];
+
+/// Whether a character is a combining mark that takes no column of its own.
+fn is_zero_width(cp: u32) -> bool {
+    cp == 0x200C
+        || cp == 0x200D
+        || (cp >= 0x300
+            && ZERO_WIDTH
+                .binary_search_by(|&(lo, hi)| {
+                    if hi < cp {
+                        std::cmp::Ordering::Less
+                    } else if lo > cp {
+                        std::cmp::Ordering::Greater
+                    } else {
+                        std::cmp::Ordering::Equal
+                    }
+                })
+                .is_ok())
+}
+
+/// Display columns of a character: combining marks (Unicode Mn and Me, and the zero width
+/// joiners) 0, East Asian Wide and Fullwidth characters (CJK, Hangul, kana, wide emoji;
+/// Unicode 15.1) 2, anything else 1.
 fn char_cols(c: char) -> usize {
+    if is_zero_width(c as u32) {
+        return 0;
+    }
     match c as u32 {
-        0x300..=0x36F
-        | 0x1AB0..=0x1AFF
-        | 0x1DC0..=0x1DFF
-        | 0x20D0..=0x20FF
-        | 0xFE00..=0xFE0F
-        | 0xFE20..=0xFE2F
-        | 0x200C
-        | 0x200D => 0,
         0x1100..=0x115F
         | 0x2E80..=0x303E
         | 0x3041..=0x33FF
@@ -606,12 +1025,17 @@ fn char_cols(c: char) -> usize {
     }
 }
 
-/// Whether a character is shown as `\u{hex}` instead of itself.
+/// Whether a character is shown as `\u{hex}` instead of itself: control characters, the
+/// invisible and bidirectional format characters (Unicode Cf and Zl/Zp, except the joiners
+/// U+200C and U+200D, which emoji sequences and several scripts need) and private use characters.
 fn needs_escape(c: char) -> bool {
     c.is_control()
         || matches!(c as u32,
-            0x61C | 0x200B | 0x200E | 0x200F | 0x2028 | 0x2029 | 0x202A..=0x202E | 0x2060..=0x2064
-            | 0x2066..=0x206F | 0xFEFF | 0xFFF9..=0xFFFB | 0xE0001 | 0xE0020..=0xE007F)
+            0xAD | 0x600..=0x605 | 0x61C | 0x6DD | 0x70F | 0x890..=0x891 | 0x8E2 | 0x180E
+            | 0x200B | 0x200E | 0x200F | 0x2028..=0x202E | 0x2060..=0x206F | 0xE000..=0xF8FF
+            | 0xFEFF | 0xFFF9..=0xFFFB | 0x110BD | 0x110CD | 0x13430..=0x1343F
+            | 0x1BCA0..=0x1BCA3 | 0x1D173..=0x1D17A | 0xE0001 | 0xE0020..=0xE007F
+            | 0xF0000..=0xFFFFD | 0x100000..=0x10FFFD)
 }
 
 /// Display columns of a string.
@@ -787,6 +1211,26 @@ fn fit(mut line: Line, width: usize) -> Line {
     line
 }
 
+/// A line of text that is wrapped, not cut, when it is wider than `width`; the lines after the
+/// first are indented by two blanks.
+fn hanging(text: &str, width: usize) -> Vec<Line> {
+    if cols(text) <= width {
+        return vec![Line::plain(text)];
+    }
+    wrap(text, width.saturating_sub(2).max(10))
+        .into_iter()
+        .enumerate()
+        .map(|(i, w)| {
+            let mut line = Line::default();
+            if i > 0 {
+                line.push("  ", None);
+            }
+            line.push(&w, None);
+            fit(line, width)
+        })
+        .collect()
+}
+
 /// Joins lines, merging neighbouring runs of one style and ending every run with a reset.
 fn paint(lines: Vec<Line>, color: bool) -> String {
     let mut out = String::new();
@@ -862,6 +1306,7 @@ struct Entry<'a> {
     class: Class,
     repeats: usize,
     echoes: usize,
+    echo_of: Option<usize>,
     rule: Option<Rule>,
     same_cause: Option<usize>,
     title_clash: bool,
@@ -1072,7 +1517,7 @@ fn stage_kind(k: SegmentKind) -> bool {
 /// and printable, else how many characters it has. The flag tells whether it is the text itself.
 fn describe_text(text: &str) -> (String, bool) {
     let n = text.chars().count();
-    let plain = !text.chars().any(needs_escape);
+    let plain = !text.chars().any(|c| needs_escape(c) || c == '`');
     if plain && cols(text) <= MAX_EDIT_COLS {
         (format!("`{text}`"), true)
     } else if n == 1 {
@@ -1165,6 +1610,7 @@ impl<'a> Report<'a> {
                 },
                 repeats: 1,
                 echoes: 0,
+                echo_of: None,
                 rule: None,
                 same_cause: None,
                 title_clash: false,
@@ -1213,8 +1659,12 @@ impl<'a> Report<'a> {
                 }
             }
         }
-        let mut echo_counts: Vec<(usize, usize)> = Vec::new();
-        for e in merged.iter().filter(|e| e.class == Class::Echo) {
+        let mut echo_counts: Vec<(usize, usize, usize)> = Vec::new();
+        for (at, e) in merged
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.class == Class::Echo)
+        {
             let key = echo_key(e.d);
             let mut votes: BTreeMap<usize, usize> = BTreeMap::new();
             let mut crowded = false;
@@ -1243,15 +1693,22 @@ impl<'a> Report<'a> {
                     .map(|b| b.ids[0])
             };
             if let Some(i) = owner {
-                echo_counts.push((i, e.repeats));
+                echo_counts.push((at, i, e.repeats));
             }
         }
-        for (i, n) in echo_counts {
+        for (at, i, n) in echo_counts {
             merged[i].echoes += n;
+            merged[at].echo_of = Some(merged[i].input_index);
         }
         merged.sort_by_key(sort_key);
+        let position: BTreeMap<usize, usize> = merged
+            .iter()
+            .enumerate()
+            .map(|(n, e)| (e.input_index, n))
+            .collect();
         for (n, e) in merged.iter_mut().enumerate() {
             e.id = format!("d{}", n + 1);
+            e.echo_of = e.echo_of.and_then(|input| position.get(&input).copied());
         }
         let mut report = Report {
             ctx: *ctx,
@@ -1525,7 +1982,10 @@ impl<'a> Report<'a> {
     /// Occurrences of every kind of diagnostic, hidden ones included.
     ///
     /// Use it for the exit code: an error that is hidden as generated noise still counts. The
-    /// numbers do not depend on [`RenderOptions`].
+    /// numbers do not depend on [`RenderOptions`]. They cover only the diagnostics given to
+    /// [`Report::new`]: the `errors` of [`crate::rustc_json::parse_messages`] (unreadable lines
+    /// of the rustc stream) are not in them, so the caller must show them and fold them into the
+    /// exit code itself.
     pub fn counts(&self) -> Counts {
         let mut c = Counts {
             errors: 0,
@@ -1610,6 +2070,14 @@ impl<'a> Report<'a> {
                     }
                 }
             }
+            if opts.show_noise {
+                let selected: BTreeSet<usize> = sel.visible.iter().copied().collect();
+                for (k, e) in self.entries.iter().enumerate() {
+                    if e.echo_of.is_some_and(|o| selected.contains(&o)) && !selected.contains(&k) {
+                        sel.visible.push(k);
+                    }
+                }
+            }
             sel.visible.sort_unstable();
             let expanded = if opts.detail == Detail::Summary {
                 0
@@ -1624,8 +2092,9 @@ impl<'a> Report<'a> {
                 .copied()
                 .collect();
             sel.omitted = sel.visible[split..].len().saturating_sub(MAX_COLLAPSED);
+            let listed: BTreeSet<usize> = sel.visible.iter().copied().collect();
             sel.filtered = (0..self.entries.len())
-                .filter(|i| !sel.visible.contains(i))
+                .filter(|i| !listed.contains(i))
                 .collect();
         }
         sel
@@ -1673,11 +2142,13 @@ impl<'a> Report<'a> {
                     0
                 }
         });
-        let reserve = if compact { suffix } else { 0 };
-        let name = self.name_within(
-            room.saturating_sub(digits + reserve)
-                .clamp(10, MAX_NAME_COLS),
-        );
+        let name_for = |reserve: usize| {
+            self.name_within(
+                room.saturating_sub(digits + reserve)
+                    .clamp(10, MAX_NAME_COLS),
+            )
+        };
+        let mut name = name_for(if compact { suffix } else { 0 });
         match e
             .anchor
             .and_then(|(span, role)| Some((span, role, span.marigold?)))
@@ -1713,6 +2184,8 @@ impl<'a> Report<'a> {
                     if cols(&full) <= avail {
                         s.push_str(&full);
                     } else {
+                        name = name_for(suffix);
+                        s = format!("{name}:{}:{}", m.start.line, m.start.column);
                         match span.precision {
                             Precision::Segment => s.push('~'),
                             Precision::Expression => s.push_str("~~"),
@@ -1725,13 +2198,13 @@ impl<'a> Report<'a> {
                 }
                 s
             }
-            None if compact => format!("{name} (no location)"),
+            None if compact => format!("{} (no location)", name_for(" (no location)".len())),
             None => {
                 let full = format!("{name} (no source location: {})", self.why_unmapped(e.d));
                 if cols(&full) <= room {
                     full
                 } else {
-                    format!("{name} (no location)")
+                    format!("{} (no location)", name_for(" (no location)".len()))
                 }
             }
         }
@@ -1904,16 +2377,37 @@ impl<'a> Report<'a> {
                 lines.push(Line::plain(""));
             }
             first = false;
-            let valid = if self.entries.is_empty() {
+            let listed = self
+                .entries
+                .iter()
+                .filter(|e| e.class == Class::Visible)
+                .count();
+            let hidden = self.entries.len() - listed;
+            let mut valid = if self.entries.is_empty() {
                 "there are none".to_string()
+            } else if listed == 0 {
+                "none is listed by default".to_string()
             } else {
-                format!("ids run from d1 to d{}", self.entries.len())
+                format!("ids run from d1 to d{listed}")
             };
-            lines.push(fit(
-                Line::plain(format!(
+            if hidden > 0 && listed > 0 {
+                let more = if hidden == 1 {
+                    "1 more is hidden".to_string()
+                } else {
+                    format!("{hidden} more are hidden")
+                };
+                valid.push_str(&format!("; {more}, see {}", flags::SHOW_NOISE));
+            } else if hidden > 0 {
+                valid.push_str(&format!(
+                    "; {hidden} more are hidden, see {}",
+                    flags::SHOW_NOISE
+                ));
+            }
+            lines.extend(hanging(
+                &format!(
                     "error: no diagnostic with id `{}` ({valid})",
-                    sanitize(id)
-                )),
+                    sanitize(&capped(id, MAX_LABEL_BYTES / 4))
+                ),
                 width,
             ));
         }
@@ -1986,8 +2480,8 @@ impl<'a> Report<'a> {
         }
         let mut out = vec![fit(Line::plain(text), width)];
         if approx {
-            out.push(fit(
-                Line::plain("~ marks an approximate position: the whole construct (~~: the whole expression)"),
+            out.extend(hanging(
+                "~ marks an approximate position: the whole construct (~~: the whole expression)",
                 width,
             ));
         }
@@ -2076,6 +2570,16 @@ impl<'a> Report<'a> {
                 format!(
                     "same cause as {} (fix that one first)",
                     self.entries[root].id
+                ),
+            ));
+        }
+        if let Some(original) = e.echo_of {
+            notes.push((
+                Style::Note,
+                "note",
+                format!(
+                    "repeat of {} (the same error reported inside generated code)",
+                    self.entries[original].id
                 ),
             ));
         }
@@ -3385,16 +3889,43 @@ fn trim_end(mut l: Line) -> Line {
 
 impl<'a> Report<'a> {
     /// The JSON document as a [`serde_json::Value`]; its key order is not the document order.
+    ///
+    /// Strings hold the exact text, invisible characters included: whoever prints the value
+    /// should escape them, as [`Report::json_string`] does.
     pub fn json_value(&self, opts: &RenderOptions) -> Value {
         serde_json::to_value(self.document(opts)).unwrap_or(Value::Null)
     }
 
     /// The JSON document as pretty-printed text in the documented key order, ending in a newline.
+    ///
+    /// Every character that is escaped in the human output (control, bidirectional and other
+    /// invisible characters, private use characters) is written as a `\uXXXX` escape, so the
+    /// text is safe to print and the parsed strings are unchanged.
     pub fn json_string(&self, opts: &RenderOptions) -> String {
         let mut s = serde_json::to_string_pretty(&self.document(opts)).unwrap_or_default();
         s.push('\n');
-        s
+        escape_json_invisibles(s)
     }
+}
+
+/// Writes the characters that [`needs_escape`] as `\uXXXX` escapes. They can only be inside JSON
+/// strings, where the escape means the same character.
+fn escape_json_invisibles(text: String) -> String {
+    if !text.chars().any(|c| c != '\n' && needs_escape(c)) {
+        return text;
+    }
+    let mut out = String::with_capacity(text.len() + 32);
+    for c in text.chars() {
+        if c != '\n' && needs_escape(c) {
+            let mut units = [0u16; 2];
+            for unit in c.encode_utf16(&mut units) {
+                out.push_str(&format!("\\u{unit:04x}"));
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// The JSON document.
@@ -3491,6 +4022,12 @@ struct DiagJson {
     #[serde(skip_serializing_if = "Option::is_none")]
     explanation: Option<Option<ExplanationJson>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    same_cause_as: Option<Option<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    echoes: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    echo_of: Option<Option<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     provenance: Option<ProvenanceJson>,
     #[serde(skip_serializing_if = "Option::is_none")]
     related: Option<Vec<LocJson>>,
@@ -3500,10 +4037,6 @@ struct DiagJson {
     suggestions: Option<Vec<SuggestionJson>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     generated: Option<Option<GeneratedJson>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    same_cause_as: Option<Option<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    echoes: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     rendered: Option<Option<String>>,
 }
@@ -3803,6 +4336,7 @@ impl<'a> Report<'a> {
             generated: None,
             same_cause_as: None,
             echoes: None,
+            echo_of: None,
             rendered: None,
         };
         if level >= Detail::Snippet {
@@ -3828,6 +4362,9 @@ impl<'a> Report<'a> {
                 rule: r.id,
                 help: r.help.clone(),
             }));
+            j.same_cause_as = Some(e.same_cause.map(|i| self.entries[i].id.clone()));
+            j.echoes = Some(e.echoes);
+            j.echo_of = Some(e.echo_of.map(|i| self.entries[i].id.clone()));
         }
         if level >= Detail::Context {
             j.provenance = Some(match e.d.primary.as_ref() {
@@ -3922,8 +4459,6 @@ impl<'a> Report<'a> {
                         .map(|t| truncate_bytes(t, 200).0),
                 }
             }));
-            j.same_cause_as = Some(e.same_cause.map(|i| self.entries[i].id.clone()));
-            j.echoes = Some(e.echoes);
         }
         if level >= Detail::Raw {
             j.rendered = Some(

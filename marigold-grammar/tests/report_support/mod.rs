@@ -1239,16 +1239,15 @@ pub const JSON_DIAG_L0: &[&str] = &[
     "title",
     "unmapped",
 ];
-pub const JSON_DIAG_L1: &[&str] = &["construct", "explanation", "snippet"];
-pub const JSON_DIAG_L2: &[&str] = &[
+pub const JSON_DIAG_L1: &[&str] = &[
+    "construct",
+    "echo_of",
     "echoes",
-    "generated",
-    "notes",
-    "provenance",
-    "related",
+    "explanation",
     "same_cause_as",
-    "suggestions",
+    "snippet",
 ];
+pub const JSON_DIAG_L2: &[&str] = &["generated", "notes", "provenance", "related", "suggestions"];
 pub const JSON_DIAG_L3: &[&str] = &["rendered"];
 
 pub fn keys(v: &Value) -> Vec<String> {
