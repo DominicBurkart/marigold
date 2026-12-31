@@ -1,4 +1,9 @@
+//! The procedural macro behind [Marigold](https://docs.rs/marigold).
+//!
+//! Depend on the `marigold` crate rather than on this one: it re-exports the macro as
+//! `marigold::m!`, and the generated code refers to paths inside `marigold`.
 #![forbid(unsafe_code)]
+#![warn(missing_docs)]
 
 extern crate proc_macro;
 use proc_macro::TokenStream;
@@ -32,6 +37,8 @@ fn call_site() -> String {
     }
 }
 
+/// This macro is defined in the `marigold-macros` crate. Import it from the `marigold` crate, where
+/// it is called `m!`.
 #[proc_macro]
 pub fn marigold(item: TokenStream) -> TokenStream {
     let s = item.to_string();

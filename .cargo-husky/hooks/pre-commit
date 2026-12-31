@@ -7,6 +7,7 @@ export CARGO_HUSKY_DONT_INSTALL_HOOKS=1
 cargo fmt --all -- --check
 rustfmt --check --edition 2021 examples/algorithms/src/*.rs examples/algorithms/benches/programs/*.rs examples/algorithms/tests/complexity/*.rs
 cargo clippy --all-features -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
 cargo test --all-features --doc
 cargo test --all-features
 cargo audit
