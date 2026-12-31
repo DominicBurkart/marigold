@@ -1,22 +1,104 @@
 //! Parse the text of `rustc --emit asm` into instruction rows with their source locations.
 //!
 //! Pure computation over a `&str`: no file is read and no process is run, so it works in
-//! WebAssembly. [`parse`] accepts the dialect LLVM's assembly printer writes for every target
-//! rustc supports (`.file` / `.loc`, and CodeView's `.cv_file` / `.cv_loc`), never panics,
-//! and does linear work.
+//! WebAssembly. [`parse`] accepts the text LLVM's assembly printer writes (`.file` / `.loc`,
+//! and CodeView's `.cv_file` / `.cv_loc`), never panics, and does linear work.
 //!
 //! # What a row is
 //!
 //! A row is one instruction line. Labels, directives, comments, blank lines and data are not
-//! rows. [`AsmRow::loc`] is the location of the last `.loc` that was written before the
-//! instruction *in the same section*, the way the assembler builds the line table: a `.loc`
-//! applies to every following instruction of its section until the next `.loc` of that
-//! section, and a function that has no `.loc` of its own gets none (unless it shares its section with an
-//! earlier function, as on Mach-O, where it inherits what the assembler would give it).
+//! rows. [`AsmRow::loc`] is the location the assembler would attach to the instruction, which
+//! is how LLVM's assembler builds the line table (checked against `llvm-mc` for x86-64):
+//!
+//! * a `.loc` waits for the next instruction **or data directive** (`.byte`, `.quad`,
+//!   `.ascii`, ...) of the section it is in, and applies to every later instruction of that
+//!   section until the next `.loc` that reaches it;
+//! * a `.loc` that is still waiting when the section really changes (a `.section`, `.text`,
+//!   `.pushsection`, ... that names a different section) is dropped, even if the text then
+//!   changes back; naming the section you are already in changes nothing;
+//! * a second `.loc` that arrives while one is waiting settles the first one in the current
+//!   section, as the assembler does;
+//! * a function that has no `.loc` of its own gets none, unless it shares its section with an
+//!   earlier function (Mach-O), where it inherits what the assembler would give it;
+//! * a `.loc` that does not parse is counted and noted, and changes nothing else, so an
+//!   earlier `.loc` is still waiting;
+//! * `is_stmt` carries over from one `.loc` to the next; `isa`, `prologue_end`,
+//!   `epilogue_begin`, `basic_block` and `discriminator` belong to the one `.loc` that
+//!   wrote them.
+//!
+//! Numbers in `.loc` and `.file` use the assembler's syntax: decimal, `0x` hexadecimal and
+//! leading-`0` octal, at most `u32::MAX`.
+//!
+//! A section is identified by its name: the whole first operand of `.section` (quoted names are
+//! one name, decoded), or `segment,section` on Mach-O. Flags, `unique` ids and COMDAT groups
+//! are not part of the identity, so two `.section` lines with one name and different flags are
+//! one section here, although an assembler could reject or split them.
+//!
+//! # Symbols
+//!
+//! Every label that is not private starts a [`AsmSymbol`]; the rows after it (until the next
+//! one, in the same section) belong to it. Private labels are `.L*` (ELF, COFF, wasm,
+//! AArch64, ...), numeric labels (`1:`), `L*` and `l*` on Mach-O, a `$` name without a second
+//! `$` (the private `$BB0_2` and `$tmp0` of MIPS, `$L__BB0_1` of PTX; a COFF name such as
+//! `$cppxdata$f` is a symbol), and the `L` names LLVM gives to blocks, temporaries and tables
+//! where `L` is the private prefix (BPF, 32-bit x86 COFF): `LBB`, `LJTI`, `LCPI`, `Lfunc_`,
+//! `Ltmp`, `Lcfi`, `Leh_`, `Lexception`, `Lsec_end`, `Ldebug`, `Linfo`, `Lstr`, `Lline_`,
+//! `Lsection_`, `Lloclists_`, `Lrnglists_`, `Lcu_` and `Laddr_`. PTX has no function labels, so
+//! the name in a
+//! `.func` / `.entry` line is the symbol. [`AsmSymbol::name`] is the label with quotes
+//! removed and escapes decoded (`"a\nb"` is `a` newline `b`; octal escapes are bytes and are
+//! decoded as UTF-8, with `U+FFFD` for bytes that are not).
+//!
+//! # Targets
+//!
+//! The syntax of instructions differs per target, but a row only needs to be told apart from
+//! a label, a directive, a comment and an assignment. That is tested against listings of real
+//! compilers for x86-64, i686, AArch64, ARMv7, RISC-V, MIPS, BPF, WebAssembly and NVPTX (rustc
+//! and clang, ELF, Mach-O, COFF/MSVC); see `tests/fixtures/asm`. Other targets may work but
+//! nothing is claimed for them. A line that is none of label, directive, comment,
+//! instruction or assignment is counted in [`AsmStats::unrecognized_lines`] and noted
+//! ([`NoteKind::UnrecognizedLine`]) instead of being dropped without a word, so a listing in an
+//! unsupported syntax shows up as a high count.
+//!
+//! * Prefix-only lines (`data16`, `addr32`, `rex64`, `rex.W`) are glued to the instruction
+//!   after them by the assembler and are not rows; this is what x86 TLS sequences look like.
+//! * BPF writes instructions as assignments (`r0 = 5`, `*(u64 *)(r10 - 8) = r1`); these are rows
+//!   when the left side is a BPF register (`r0`..`r10`, `w0`..`w10`) or starts with `*`.
+//!   Other `name = value` lines are symbol assignments, not rows.
+//! * NVPTX predicates (`@%p1 bra`, `@!%p2 bra`) are instructions, not comments; `{`, `}` and `)`
+//!   lines are ignored.
+//!
+//! # What is not interpreted
+//!
+//! The text is read line by line and the directives that matter are the ones above. Macros
+//! (`.macro`), repetition (`.rept`, `.irp`), conditional assembly (`.if`), block comments
+//! (`/* */`), expressions as `.loc` numbers, a `;` as a statement separator, lone carriage
+//! returns as line ends, `.subsection`, `x = 5` assignments to local labels and a space before a
+//! label's colon (`a :`) are not interpreted. LLVM's assembly printer does not write them. If
+//! hand-written assembly uses them, rows can be wrong, and locations that are missing or
+//! odd show up in the stats rather than as errors. A `.file` or `.loc` head is accepted in any
+//! case, as the assembler does; every other directive must be lower case.
 //!
 //! The `.s` file keeps only the innermost location of an instruction: code that the optimizer
 //! inlined into a caller shows the file and line of the *callee*, so very few instructions of an
-//! optimized build carry a location in the generated Rust file at all.
+//! optimized build carry a location in the generated Rust file at all. A listing made without
+//! debug information (no `-C debuginfo`) has no `.loc` at all: every row has `loc: None` and the
+//! file table is empty. Asking rustc for line tables is the caller's job.
+//!
+//! # Limits
+//!
+//! The assembly of a real crate is large and this function allocates per row, per symbol and
+//! per file. At most [`MAX_INPUT_BYTES`] of the text are read: the text is cut after the last
+//! complete line that fits (or at a character boundary if no line does), [`AsmStats::truncated`]
+//! is set and a [`NoteKind::InputTruncated`] note is kept. For pathological input (every line a
+//! tiny label, instruction or file entry) the listing takes about 25 times as much memory as
+//! the text it was made from (measured: 12 to 23 times, so up to about 800 MB at the cap); for
+//! compiler output it is a small fraction of the text.
+//!
+//! The function takes a `&str`, so the bytes must be UTF-8. A caller that reads a file should
+//! read at most `MAX_INPUT_BYTES + 1` bytes of it, decode them lossily
+//! (`String::from_utf8_lossy`: a stray byte in a string or comment must not stop the whole
+//! mapping), and treat `truncated` as "the mapping is partial".
 
 use serde::Serialize;
 use std::collections::HashMap;
@@ -24,8 +106,33 @@ use std::collections::HashMap;
 /// At most this many [`AsmNote`]s are kept; [`AsmStats::notes_total`] counts all.
 pub const MAX_NOTES: usize = 64;
 
-/// Input beyond this many bytes is not read; see [`parse`].
+/// Input beyond this many bytes is not read; see the module documentation.
+///
+/// The number is 32 MiB: far above the assembly of the programs `marigold` generates and
+/// small enough that the worst case, a text of nothing but tiny rows, stays in the hundreds
+/// of megabytes.
 pub const MAX_INPUT_BYTES: usize = 32 * 1024 * 1024;
+
+const PRIVATE_L: [&str; 18] = [
+    "LBB",
+    "LJTI",
+    "LCPI",
+    "Lfunc_",
+    "Ltmp",
+    "Lcfi",
+    "Leh_",
+    "Lexception",
+    "Lsec_end",
+    "Ldebug",
+    "Linfo",
+    "Lstr",
+    "Lline_",
+    "Lsection_",
+    "Lloclists_",
+    "Lrnglists_",
+    "Lcu_",
+    "Laddr_",
+];
 
 #[cfg(test)]
 thread_local! {
@@ -41,11 +148,14 @@ fn scanned(n: usize) {
 fn scanned(_: usize) {}
 
 /// Which directive family the locations came from.
+///
+/// It names the directives the file uses (`.loc` or `.cv_loc`), not the target: a `Gas` listing
+/// can be for any architecture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Dialect {
-    /// `.file` and `.loc` (ELF, Mach-O, COFF with DWARF, WebAssembly).
+    /// `.file` and `.loc` (ELF, Mach-O, COFF with DWARF, WebAssembly, PTX).
     Gas,
     /// `.cv_file` and `.cv_loc` (the `*-pc-windows-msvc` targets). Inline-site tables are ignored.
     CodeView,
@@ -68,6 +178,9 @@ pub struct AsmFile {
 }
 
 /// The location of an instruction.
+///
+/// Numbers are `u32` because that is what `.loc` can express; the line numbers of the `.s`
+/// text itself ([`AsmRow::line`], [`AsmLoc::directive_line`]) are `usize`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct AsmLoc {
@@ -75,9 +188,11 @@ pub struct AsmLoc {
     pub file: u32,
     /// 1-based line in that file; 0 means compiler-generated code.
     pub line: u32,
-    /// 1-based column, in bytes (rustc), 0 if unknown.
+    /// Column, 0 if unknown. 1-based and counted in UTF-8 **bytes**, not in Unicode scalar
+    /// values: unlike a [`LineCol`](crate::line_index::LineCol) or a rustc diagnostic, so
+    /// convert with [`TraceColumnUnit::Bytes`](crate::remap::TraceColumnUnit) when looking it up.
     pub column: u32,
-    /// `is_stmt` (sticky across `.loc` directives, true at the start).
+    /// `is_stmt` (carried over from the previous `.loc`, true at the start).
     pub is_stmt: bool,
     /// `prologue_end` on this `.loc`.
     pub prologue_end: bool,
@@ -87,17 +202,19 @@ pub struct AsmLoc {
     pub basic_block: bool,
     /// `discriminator`, 0 if none.
     pub discriminator: u32,
-    /// `isa` (sticky), 0 at the start.
+    /// `isa` on this `.loc`, 0 if none (not carried over: LLVM resets it with every `.loc`).
     pub isa: u32,
     /// Line of the `.loc` directive in the `.s` file.
     pub directive_line: usize,
 }
 
-/// A function (a non-local label) and the rows under it.
+/// A function (a non-private label) and the rows under it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct AsmSymbol {
-    /// The label as written (quotes removed, escapes decoded).
+    /// The label as written, with quotes removed and escapes decoded exactly like the strings
+    /// of `.file` (octal escapes are bytes, read as UTF-8 with `U+FFFD` for invalid ones). For
+    /// PTX, the name in the `.func` / `.entry` line.
     pub name: String,
     /// Line of the label in the `.s` file.
     pub line: usize,
@@ -124,7 +241,8 @@ pub struct AsmRow<'a> {
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum NoteKind {
-    /// A `.loc` whose numbers are missing, negative or do not fit 32 bits; it was ignored.
+    /// A `.loc` whose numbers are missing, negative or do not fit 32 bits, or whose flags do
+    /// not parse; it was ignored.
     BadLoc,
     /// A `.file` whose number or strings could not be read; it was ignored.
     BadFile,
@@ -140,7 +258,7 @@ pub enum NoteKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct AsmNote {
-    /// Line in the `.s` file.
+    /// Line in the `.s` file (for [`NoteKind::InputTruncated`], the first line that was cut).
     pub line: usize,
     /// What.
     pub kind: NoteKind,
@@ -150,7 +268,7 @@ pub struct AsmNote {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct AsmStats {
-    /// Lines in the input.
+    /// Lines in the text that was read.
     pub lines: usize,
     /// Rows.
     pub instructions: usize,
@@ -164,7 +282,7 @@ pub struct AsmStats {
     pub conflicting_files: usize,
     /// Lines that are none of: blank, comment, label, directive, instruction.
     pub unrecognized_lines: usize,
-    /// The input was cut at [`MAX_INPUT_BYTES`].
+    /// The input was cut at [`MAX_INPUT_BYTES`]: the listing is partial.
     pub truncated: bool,
     /// All notes, kept or not.
     pub notes_total: usize,
@@ -244,26 +362,34 @@ impl<'a> Cursor<'a> {
         if bytes.get(self.pos) != Some(&b'"') {
             return Quoted::Absent;
         }
-        let mut decoded = Vec::new();
-        let mut i = self.pos + 1;
-        while i < bytes.len() {
-            match bytes[i] {
-                b'"' => {
-                    scanned(i + 1 - self.pos);
-                    self.pos = i + 1;
-                    return Quoted::Text(String::from_utf8_lossy(&decoded).into_owned());
-                }
-                b'\\' if i + 1 < bytes.len() => i = unescape(bytes, i + 1, &mut decoded),
-                other => {
-                    decoded.push(other);
-                    i += 1;
-                }
+        let (decoded, end) = decode_quoted(bytes, self.pos + 1);
+        scanned(end.unwrap_or(bytes.len()) - self.pos);
+        match end {
+            Some(end) => {
+                self.pos = end;
+                Quoted::Text(String::from_utf8_lossy(&decoded).into_owned())
+            }
+            None => {
+                self.pos = bytes.len();
+                Quoted::Unterminated
             }
         }
-        scanned(bytes.len() - self.pos);
-        self.pos = bytes.len();
-        Quoted::Unterminated
     }
+}
+
+fn decode_quoted(bytes: &[u8], mut i: usize) -> (Vec<u8>, Option<usize>) {
+    let mut decoded = Vec::new();
+    while i < bytes.len() {
+        match bytes[i] {
+            b'"' => return (decoded, Some(i + 1)),
+            b'\\' if i + 1 < bytes.len() => i = unescape(bytes, i + 1, &mut decoded),
+            other => {
+                decoded.push(other);
+                i += 1;
+            }
+        }
+    }
+    (decoded, None)
 }
 
 fn unescape(bytes: &[u8], at: usize, out: &mut Vec<u8>) -> usize {
@@ -291,10 +417,28 @@ fn unescape(bytes: &[u8], at: usize, out: &mut Vec<u8>) -> usize {
 }
 
 fn number(token: &str) -> Option<u32> {
-    if token.is_empty() || !token.bytes().all(|b| b.is_ascii_digit()) {
+    let (digits, radix) = if let Some(hex) = token
+        .strip_prefix("0x")
+        .or_else(|| token.strip_prefix("0X"))
+    {
+        (hex, 16)
+    } else if token.len() > 1 && token.starts_with('0') {
+        (&token[1..], 8)
+    } else {
+        (token, 10)
+    };
+    if digits.is_empty() {
         return None;
     }
-    token.parse().ok()
+    let mut value: u64 = 0;
+    for b in digits.bytes() {
+        let digit = char::from(b).to_digit(radix)?;
+        value = value * u64::from(radix) + u64::from(digit);
+        if value > u64::from(u32::MAX) {
+            return None;
+        }
+    }
+    u32::try_from(value).ok()
 }
 
 fn is_comment_start(token: &str) -> bool {
@@ -348,27 +492,11 @@ fn checksum(cursor: &mut Cursor<'_>) -> Option<String> {
 fn label_end(s: &str) -> Option<(String, &str)> {
     let bytes = s.as_bytes();
     if bytes.first() == Some(&b'"') {
-        let mut name = Vec::new();
-        let mut i = 1;
-        while i < bytes.len() {
-            match bytes[i] {
-                b'"' => {
-                    scanned(i + 1);
-                    return (bytes.get(i + 1) == Some(&b':'))
-                        .then(|| (String::from_utf8_lossy(&name).into_owned(), &s[i + 2..]));
-                }
-                b'\\' if i + 1 < bytes.len() => {
-                    name.push(bytes[i + 1]);
-                    i += 2;
-                }
-                other => {
-                    name.push(other);
-                    i += 1;
-                }
-            }
-        }
-        scanned(bytes.len());
-        return None;
+        let (name, end) = decode_quoted(bytes, 1);
+        scanned(end.unwrap_or(bytes.len()) + 1);
+        let end = end?;
+        return (bytes.get(end) == Some(&b':'))
+            .then(|| (String::from_utf8_lossy(&name).into_owned(), &s[end + 1..]));
     }
     let end = bytes
         .iter()
@@ -379,14 +507,45 @@ fn label_end(s: &str) -> Option<(String, &str)> {
 }
 
 fn section_key(args: &str, macho: bool) -> String {
-    scanned(args.len() + 1);
-    let mut parts = args.split(',');
-    let first = parts.next().unwrap_or("").trim();
-    if macho {
-        format!("{first},{}", parts.next().unwrap_or("").trim())
+    let bytes = args.as_bytes();
+    let blanks = |mut i: usize| {
+        while matches!(bytes.get(i), Some(b' ' | b'\t')) {
+            i += 1;
+        }
+        i
+    };
+    let word = |start: usize| {
+        let mut i = start;
+        while i < bytes.len() && !matches!(bytes[i], b',' | b' ' | b'\t') {
+            i += 1;
+        }
+        i
+    };
+    let mut i = blanks(0);
+    let name = if bytes.get(i) == Some(&b'"') {
+        let (decoded, end) = decode_quoted(bytes, i + 1);
+        i = end.unwrap_or(bytes.len());
+        String::from_utf8_lossy(&decoded).into_owned()
     } else {
-        first.trim_matches('"').to_string()
+        let end = word(i);
+        let name = args[i..end].to_string();
+        i = end;
+        name
+    };
+    if !macho {
+        scanned(i + 1);
+        return name;
     }
+    i = blanks(i);
+    let section = if bytes.get(i) == Some(&b',') {
+        let start = blanks(i + 1);
+        i = word(start);
+        &args[start..i]
+    } else {
+        ""
+    };
+    scanned(i + 1);
+    format!("{name},{section}")
 }
 
 fn looks_like_macho(text: &str) -> bool {
@@ -405,6 +564,110 @@ fn looks_like_macho(text: &str) -> bool {
     })
 }
 
+fn is_data_directive(head: &str) -> bool {
+    matches!(
+        head,
+        ".byte"
+            | ".short"
+            | ".word"
+            | ".hword"
+            | ".half"
+            | ".dword"
+            | ".xword"
+            | ".2byte"
+            | ".4byte"
+            | ".8byte"
+            | ".int"
+            | ".long"
+            | ".quad"
+            | ".octa"
+            | ".value"
+            | ".ascii"
+            | ".asciz"
+            | ".string"
+            | ".float"
+            | ".single"
+            | ".double"
+            | ".incbin"
+    )
+}
+
+fn is_prefix_only(token: &str) -> bool {
+    matches!(token, "data16" | "addr32" | "rex" | "rex64")
+        || token
+            .strip_prefix("rex.")
+            .is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_alphabetic()))
+}
+
+fn is_bpf_register(token: &str) -> bool {
+    let b = token.as_bytes();
+    matches!(b.first(), Some(b'r' | b'w'))
+        && match &b[1..] {
+            [d] => d.is_ascii_digit(),
+            [b'1', b'0'] => true,
+            _ => false,
+        }
+}
+
+struct ParsedLoc {
+    file: u32,
+    line: u32,
+    column: u32,
+    prologue_end: bool,
+    epilogue_begin: bool,
+    basic_block: bool,
+    discriminator: u32,
+    isa: u32,
+    is_stmt: Option<bool>,
+}
+
+fn parse_loc(c: &mut Cursor<'_>, codeview: bool) -> Option<ParsedLoc> {
+    if codeview {
+        number(c.token()?)?;
+    }
+    let mut loc = ParsedLoc {
+        file: number(c.token()?)?,
+        line: number(c.token()?)?,
+        column: 0,
+        prologue_end: false,
+        epilogue_begin: false,
+        basic_block: false,
+        discriminator: 0,
+        isa: 0,
+        is_stmt: None,
+    };
+    let mut next = c.token();
+    if let Some(token) = next {
+        if token.starts_with(|ch: char| ch.is_ascii_digit() || ch == '-' || ch == '+') {
+            loc.column = number(token)?;
+            next = c.token();
+        }
+    }
+    while let Some(flag) = next {
+        if is_comment_start(flag) {
+            break;
+        }
+        match flag {
+            "prologue_end" => loc.prologue_end = true,
+            "epilogue_begin" => loc.epilogue_begin = true,
+            "basic_block" => loc.basic_block = true,
+            "is_stmt" => match number(c.token()?)? {
+                0 => loc.is_stmt = Some(false),
+                1 => loc.is_stmt = Some(true),
+                _ => return None,
+            },
+            "isa" => loc.isa = number(c.token()?)?,
+            "discriminator" => loc.discriminator = number(c.token()?)?,
+            "view" => {
+                let _ = c.token();
+            }
+            _ => {}
+        }
+        next = c.token();
+    }
+    Some(loc)
+}
+
 #[derive(Default)]
 struct Section {
     symbol: Option<usize>,
@@ -414,7 +677,8 @@ struct Section {
 struct Parser<'a> {
     macho: bool,
     dialect: Dialect,
-    files: HashMap<u32, AsmFile>,
+    files: Vec<AsmFile>,
+    file_index: HashMap<u32, usize>,
     rows: Vec<AsmRow<'a>>,
     symbols: Vec<AsmSymbol>,
     stats: AsmStats,
@@ -426,7 +690,6 @@ struct Parser<'a> {
     pushed: Vec<usize>,
     pending: Option<AsmLoc>,
     is_stmt: bool,
-    isa: u32,
 }
 
 impl<'a> Parser<'a> {
@@ -435,7 +698,8 @@ impl<'a> Parser<'a> {
         let mut parser = Parser {
             macho,
             dialect: Dialect::Gas,
-            files: HashMap::new(),
+            files: Vec::new(),
+            file_index: HashMap::new(),
             rows: Vec::new(),
             symbols: Vec::new(),
             stats: AsmStats::default(),
@@ -447,7 +711,6 @@ impl<'a> Parser<'a> {
             pushed: Vec::new(),
             pending: None,
             is_stmt: true,
-            isa: 0,
         };
         parser.current = parser.intern(if macho { "__TEXT,__text" } else { ".text" });
         parser
@@ -486,11 +749,24 @@ impl<'a> Parser<'a> {
     }
 
     fn switch_to_id(&mut self, id: usize) {
+        if id != self.current {
+            self.pending = None;
+        }
         self.previous = Some(std::mem::replace(&mut self.current, id));
     }
 
+    fn settle_pending(&mut self) {
+        if let Some(loc) = self.pending.take() {
+            self.sections[self.current].loc = Some(loc);
+        }
+    }
+
     fn is_local(&self, name: &str) -> bool {
-        name.starts_with(".L") || (self.macho && name.starts_with(['L', 'l']))
+        name.starts_with(".L")
+            || PRIVATE_L.iter().any(|p| name.starts_with(p))
+            || name.strip_prefix('$').is_some_and(|r| !r.contains('$'))
+            || (!name.is_empty() && name.bytes().all(|b| b.is_ascii_digit()))
+            || (self.macho && name.starts_with(['L', 'l']))
     }
 
     fn add_file(
@@ -502,23 +778,21 @@ impl<'a> Parser<'a> {
         md5: Option<String>,
     ) {
         let path = join_path(dir.as_deref(), &name);
-        match self.files.get(&id) {
-            Some(first) if first.path != path => {
+        match self.file_index.get(&id) {
+            Some(&at) if self.files[at].path != path => {
                 self.stats.conflicting_files += 1;
                 self.note(line, NoteKind::ConflictingFile);
             }
             Some(_) => {}
             None => {
-                self.files.insert(
+                self.file_index.insert(id, self.files.len());
+                self.files.push(AsmFile {
                     id,
-                    AsmFile {
-                        id,
-                        dir,
-                        name,
-                        path,
-                        md5,
-                    },
-                );
+                    dir,
+                    name,
+                    path,
+                    md5,
+                });
             }
         }
     }
@@ -554,76 +828,29 @@ impl<'a> Parser<'a> {
     }
 
     fn loc_directive(&mut self, line: usize, c: &mut Cursor<'a>, codeview: bool) {
-        if codeview && c.token().and_then(number).is_none() {
-            return self.bad_loc(line);
-        }
-        let (Some(file), Some(source_line)) =
-            (c.token().and_then(number), c.token().and_then(number))
-        else {
+        let Some(parsed) = parse_loc(c, codeview) else {
             return self.bad_loc(line);
         };
-        let mut column = 0;
-        let mut first_flag = None;
-        if let Some(token) = c.token() {
-            match number(token) {
-                Some(value) => column = value,
-                None if token.bytes().all(|b| b.is_ascii_digit()) => return self.bad_loc(line),
-                None => first_flag = Some(token),
-            }
+        if let Some(is_stmt) = parsed.is_stmt {
+            self.is_stmt = is_stmt;
         }
-        let mut loc = AsmLoc {
-            file,
-            line: source_line,
-            column,
+        self.settle_pending();
+        self.pending = Some(AsmLoc {
+            file: parsed.file,
+            line: parsed.line,
+            column: parsed.column,
             is_stmt: self.is_stmt,
-            prologue_end: false,
-            epilogue_begin: false,
-            basic_block: false,
-            discriminator: 0,
-            isa: self.isa,
+            prologue_end: parsed.prologue_end,
+            epilogue_begin: parsed.epilogue_begin,
+            basic_block: parsed.basic_block,
+            discriminator: parsed.discriminator,
+            isa: parsed.isa,
             directive_line: line,
-        };
-        let mut next = first_flag.or_else(|| c.token());
-        while let Some(flag) = next {
-            if is_comment_start(flag) {
-                break;
-            }
-            match flag {
-                "prologue_end" => loc.prologue_end = true,
-                "epilogue_begin" => loc.epilogue_begin = true,
-                "basic_block" => loc.basic_block = true,
-                "is_stmt" => {
-                    if let Some(value) = c.token() {
-                        self.is_stmt = value != "0";
-                    }
-                }
-                "isa" => {
-                    if let Some(value) = c.token() {
-                        self.isa = number(value).unwrap_or(0);
-                    }
-                }
-                "discriminator" => {
-                    if let Some(value) = c.token() {
-                        loc.discriminator = number(value).unwrap_or(0);
-                    }
-                }
-                "view" => {
-                    let _ = c.token();
-                }
-                _ => {}
-            }
-            next = c.token();
-        }
-        loc.is_stmt = self.is_stmt;
-        loc.isa = self.isa;
+        });
         self.stats.locs += 1;
-        self.pending = Some(loc);
     }
 
-    fn label(&mut self, line: usize, name: String) {
-        if self.is_local(&name) {
-            return;
-        }
+    fn define_symbol(&mut self, line: usize, name: String) {
         self.symbols.push(AsmSymbol {
             name,
             line,
@@ -632,15 +859,60 @@ impl<'a> Parser<'a> {
         self.sections[self.current].symbol = Some(self.symbols.len() - 1);
     }
 
+    fn label(&mut self, line: usize, name: String) {
+        if !self.is_local(&name) {
+            self.define_symbol(line, name);
+        }
+    }
+
+    fn ptx_function(&mut self, line: usize, s: &str) {
+        let mut c = Cursor::new(s);
+        loop {
+            match c.token() {
+                Some(".visible" | ".weak" | ".extern" | ".global") => {}
+                Some(".func" | ".entry") => break,
+                _ => return,
+            }
+        }
+        if c.pos >= s.len() {
+            return;
+        }
+        c.skip_blanks();
+        if c.rest().starts_with('(') {
+            match c.rest().find(')') {
+                Some(close) => c.pos += close + 1,
+                None => return,
+            }
+            c.skip_blanks();
+        }
+        let rest = c.rest();
+        let end = rest.find([' ', '\t', '(']).unwrap_or(rest.len());
+        scanned(end + 1);
+        if end == 0 {
+            return;
+        }
+        let name = &rest[..end];
+        c.pos += end;
+        c.skip_blanks();
+        if c.rest().starts_with('(') {
+            self.define_symbol(line, name.to_string());
+        }
+    }
+
     fn directive(&mut self, line: usize, s: &'a str) {
         let mut c = Cursor::new(s);
-        match c.token().unwrap_or("") {
-            ".file" => self.file_directive(line, &mut c),
+        let head = c.token().unwrap_or("");
+        if head.eq_ignore_ascii_case(".file") {
+            return self.file_directive(line, &mut c);
+        }
+        if head.eq_ignore_ascii_case(".loc") {
+            return self.loc_directive(line, &mut c, false);
+        }
+        match head {
             ".cv_file" => {
                 self.dialect = Dialect::CodeView;
                 self.cv_file_directive(line, &mut c);
             }
-            ".loc" => self.loc_directive(line, &mut c, false),
             ".cv_loc" => {
                 self.dialect = Dialect::CodeView;
                 self.loc_directive(line, &mut c, true);
@@ -667,15 +939,24 @@ impl<'a> Parser<'a> {
                     self.switch_to_id(previous);
                 }
             }
+            ".fill" => {
+                let count = c.rest().split(',').next().unwrap_or("").trim();
+                scanned(count.len() + 1);
+                if number(count) != Some(0) {
+                    self.settle_pending();
+                }
+            }
+            ".visible" | ".weak" | ".extern" | ".global" | ".func" | ".entry" => {
+                self.ptx_function(line, s);
+            }
+            other if is_data_directive(other) => self.settle_pending(),
             _ => {}
         }
     }
 
     fn instruction(&mut self, line: usize, text: &'a str) {
-        let section = &mut self.sections[self.current];
-        if let Some(loc) = self.pending.take() {
-            section.loc = Some(loc);
-        }
+        self.settle_pending();
+        let section = &self.sections[self.current];
         let (symbol, loc) = (section.symbol, section.loc);
         if let Some(i) = symbol {
             self.symbols[i].instructions += 1;
@@ -689,14 +970,24 @@ impl<'a> Parser<'a> {
         });
     }
 
+    fn candidate(&mut self, line: usize, s: &'a str) {
+        let mut probe = Cursor::new(s);
+        let first = probe.token().unwrap_or("");
+        let second = probe.token();
+        if is_prefix_only(first) && second.is_none_or(is_comment_start) {
+            return;
+        }
+        if second == Some("=") && !is_bpf_register(first) {
+            return;
+        }
+        self.instruction(line, s);
+    }
+
     fn line(&mut self, number: usize, raw: &'a str) {
         let raw = raw.trim_end_matches('\r');
         scanned(raw.len() + 1);
         let mut s = raw.trim_matches([' ', '\t']);
-        while let Some(first) = s.chars().next() {
-            if matches!(first, '.' | '#' | '@' | ';') || s.starts_with("//") {
-                break;
-            }
+        while !s.is_empty() && !s.starts_with(['#', '@', ';']) && !s.starts_with("//") {
             let Some((name, rest)) = label_end(s) else {
                 break;
             };
@@ -706,21 +997,25 @@ impl<'a> Parser<'a> {
         let Some(first) = s.chars().next() else {
             return;
         };
-        if first == '.' {
-            return self.directive(number, s);
-        }
-        if !(first.is_ascii_alphabetic() || matches!(first, '_' | '$')) {
-            return;
-        }
-        let mut probe = Cursor::new(s);
-        let _ = probe.token();
-        if probe.token() != Some("=") {
-            self.instruction(number, s);
+        match first {
+            '#' | ';' | '{' | '}' | '(' | ')' => {}
+            '@' if !s[1..].starts_with(['%', '!']) => {}
+            _ if s.starts_with("//") => {}
+            '.' => self.directive(number, s),
+            '@' | '*' | '_' | '$' => self.candidate(number, s),
+            c if c.is_ascii_alphabetic() => self.candidate(number, s),
+            _ => {
+                self.stats.unrecognized_lines += 1;
+                self.note(number, NoteKind::UnrecognizedLine);
+            }
         }
     }
 }
 
 /// Parse the text of an assembly file.
+///
+/// At most [`MAX_INPUT_BYTES`] bytes are read; see the module documentation for what happens to
+/// the rest.
 ///
 /// ```
 /// use marigold_grammar::asm::parse;
@@ -738,7 +1033,17 @@ pub fn parse(text: &str) -> AsmListing<'_> {
     parse_capped(text, MAX_INPUT_BYTES)
 }
 
-fn parse_capped(text: &str, _cap: usize) -> AsmListing<'_> {
+fn parse_capped(text: &str, cap: usize) -> AsmListing<'_> {
+    let (text, truncated) = if text.len() <= cap {
+        (text, false)
+    } else {
+        let mut end = cap;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        let end = text[..end].rfind('\n').map_or(end, |i| i + 1);
+        (&text[..end], true)
+    };
     let mut parser = Parser::new(text);
     let mut line_count = 0;
     for raw in text.split('\n') {
@@ -749,8 +1054,13 @@ fn parse_capped(text: &str, _cap: usize) -> AsmListing<'_> {
         line_count -= 1;
     }
     parser.stats.lines = if text.is_empty() { 0 } else { line_count };
-    let mut files: Vec<AsmFile> = parser.files.into_values().collect();
-    files.sort_by_key(|f| f.id);
+    if truncated {
+        parser.stats.truncated = true;
+        let first_cut = text.bytes().filter(|&b| b == b'\n').count() + 1;
+        parser.note(first_cut, NoteKind::InputTruncated);
+    }
+    let mut files = parser.files;
+    files.sort_unstable_by_key(|f| f.id);
     AsmListing {
         dialect: parser.dialect,
         files,
@@ -765,7 +1075,10 @@ fn parse_capped(text: &str, _cap: usize) -> AsmListing<'_> {
 mod tests {
     use super::*;
 
-    const EXACT_WORK_NOP: usize = 0;
+    /// `parse("nop\n")`: the Mach-O probe reads the two lines "nop" and "" (4 + 1), the line
+    /// "nop" is counted whole (4), looked at as a label (4) and as an instruction (blanks and
+    /// token twice: 5 + 2), and the empty last line is counted (1).
+    const EXACT_WORK_NOP: usize = 21;
 
     fn work(text: &str) -> usize {
         SCANNED.with(|c| c.set(0));
@@ -871,7 +1184,7 @@ mod tests {
         let text = "  \"ab\\\"c\" x";
         let (quoted, n) = counted(|| Cursor::new(text).quoted());
         assert!(matches!(quoted, Quoted::Text(t) if t == "ab\"c"));
-        assert_counts_between("quoted", n, 10);
+        assert_counts_between("quoted", n, 9);
 
         let (quoted, n) = counted(|| Cursor::new("\"abcdefgh").quoted());
         assert!(matches!(quoted, Quoted::Unterminated));
@@ -887,19 +1200,19 @@ mod tests {
 
         let (label, n) = counted(|| label_end("name: nop"));
         assert_eq!(label.map(|(name, _)| name), Some("name".to_string()));
-        assert_counts_between("label", n, 5);
+        assert_counts_between("label", n, 4);
 
         let (key, n) = counted(|| section_key(" .text.a,\"ax\",@progbits", false));
         assert_eq!(key, ".text.a");
-        assert_counts_between("section_key", n, 25);
+        assert_counts_between("section_key", n, 8);
 
         let (key, n) = counted(|| section_key("__TEXT,__text,regular", true));
         assert_eq!(key, "__TEXT,__text");
-        assert_counts_between("section_key, mach-o", n, 21);
+        assert_counts_between("section_key, mach-o", n, 13);
 
         let (macho, n) = counted(|| looks_like_macho("\tnop\n\t.long 1\n"));
         assert!(!macho);
-        assert_counts_between("looks_like_macho", n, 15);
+        assert_counts_between("looks_like_macho", n, 13);
     }
 
     #[test]

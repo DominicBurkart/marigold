@@ -188,7 +188,8 @@ case("a_second_loc_flushes_the_first_into_its_section",
      rows=[["nop", None, None], ["nop", None, L(1, 5, 1)]],
      why="llvm-mc: the first .loc becomes a line-table row in .text at once; the second is dropped by the section change")
 DATA_CONSUMING = [".byte 0x90", ".short 1", ".word 1", ".2byte 1", ".4byte 1", ".8byte 1", ".int 1", ".long 1", ".quad 1", ".octa 1",
-                  '.ascii "\\220"', '.asciz "x"', '.string "x"', ".float 0", ".single 0", ".double 0", ".fill 3,1,0x90"]
+                  '.ascii "\\220"', '.asciz "x"', '.string "x"', ".float 0", ".single 0", ".double 0", ".fill 3,1,0x90", ".value 1"]
+DATA_OTHER_TARGETS = [".hword 1", ".xword 1", ".dword 1", ".half 1", '.incbin "data.bin"']
 DATA_IGNORING = [".zero 4", ".space 4", ".skip 3", ".p2align 4", ".balign 8", ".align 4", ".org 64", ".size f, 1"]
 
 
@@ -205,6 +206,9 @@ def data_probe(directives, consumed):
 t, r = data_probe(DATA_CONSUMING, True)
 case("data_directives_take_a_waiting_loc", t, rows=r,
      why="llvm-mc: bytes emitted into a section carry the pending .loc, so it is not dropped by the next section change")
+t, r = data_probe(DATA_OTHER_TARGETS, True)
+case("data_directives_of_other_targets_take_a_waiting_loc", t, rows=r,
+     why="llvm-mc for aarch64 (.hword .xword .dword), riscv64 (.half) and x86-64 (.incbin) consumes the loc; an x86-64 assembler rejects most of them, so the llvm-mc check lists the case as rejected")
 t, r = data_probe(DATA_IGNORING, False)
 case("padding_and_size_directives_leave_a_waiting_loc_alone", t, rows=r, why="llvm-mc: these emit no line-table row, so the section change drops the .loc")
 case("section_name_is_the_whole_quoted_name",

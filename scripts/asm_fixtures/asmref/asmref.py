@@ -23,14 +23,16 @@ LABEL_RE = re.compile(r'^(?:"((?:[^"\\]|\\.)*)"|([^\s:"]+)):(.*)$')
 PTX_FUNC_RE = re.compile(r"^(?:\.(?:visible|weak|extern|global)\s+)*\.(?:func|entry)\s+(?:\([^)]*\)\s*)?([^\s(]+)\s*\(")
 BPF_REG = re.compile(r"^[rw](?:[0-9]|10)$")
 PREFIX_ONLY = re.compile(r"^(?:data16|addr32|rex|rex64|rex\.[A-Za-z]+)$")
+BLANKS = re.compile(r"[ \t]+")
 COMMENT_STARTS = ("#", "//", ";", "@")
 U32 = 0xFFFFFFFF
-PRIVATE_DOLLAR = ("$BB", "$tmp", "$L", "$func_", "$JTI", "$CPI", "$eh_", "$exception")
+PRIVATE_L = ("LBB", "LJTI", "LCPI", "Lfunc_", "Ltmp", "Lcfi", "Leh_", "Lexception", "Lsec_end", "Ldebug", "Linfo",
+             "Lstr", "Lline_", "Lsection_", "Lloclists_", "Lrnglists_", "Lcu_", "Laddr_")
 
 DATA_DIRECTIVES = {
     ".byte", ".short", ".word", ".hword", ".half", ".dword", ".xword", ".2byte", ".4byte", ".8byte",
     ".int", ".long", ".quad", ".octa", ".value", ".ascii", ".asciz", ".string", ".float", ".single",
-    ".double", ".fill", ".incbin",
+    ".double", ".incbin",
 }
 
 
@@ -193,17 +195,17 @@ def parse(text: str):
     def section_key(args):
         args = args.strip(" \t")
         if args.startswith('"'):
-            m = re.match(QUOTED, args)
-            name = unescape(m.group(1)) if m else args
-            rest = args[m.end():] if m else ""
+            m = re.match(r'"((?:[^"\\]|\\.?)*)("?)', args)
+            name = unescape(m.group(1))
+            rest = args[m.end():]
         else:
-            m = re.match(r"[^,\s]*", args)
+            m = re.match(r"[^, \t]*", args)
             name = m.group(0)
             rest = args[m.end():]
         if not macho:
             return name
         second = rest.lstrip(" \t")
-        second = re.match(r"(?:,\s*)?([^,\s]*)", second).group(1) if second.startswith(",") else ""
+        second = re.match(r",[ \t]*([^, \t]*)", second).group(1) if second.startswith(",") else ""
         return name + "," + second
 
     def st():
@@ -218,9 +220,9 @@ def parse(text: str):
         st()
 
     def is_local(name):
-        if name.startswith(".L") or name.startswith(PRIVATE_DOLLAR) or re.fullmatch(r"[0-9]+", name):
+        if name.startswith(".L") or (name.startswith("$") and "$" not in name[1:]) or re.fullmatch(r"[0-9]+", name):
             return True
-        if re.match(r"L(?:BB|JTI|CPI)[0-9]", name):
+        if name.startswith(PRIVATE_L):
             return True
         return macho and name.startswith(("L", "l"))
 
@@ -248,7 +250,7 @@ def parse(text: str):
         if s[0] in "{}()":
             continue
         if s.startswith("."):
-            head = s.split(None, 1)[0]
+            head = BLANKS.split(s, 1)[0]
             low = head.lower()
             if low == ".file":
                 if MODFILE_RE.match(s):
@@ -288,7 +290,7 @@ def parse(text: str):
                 codeview = head == ".cv_loc"
                 if codeview:
                     stats["cv"] += 1
-                parsed = parse_loc(words(s)[1:], codeview)
+                parsed = parse_loc([t for t in BLANKS.split(s) if t][1:], codeview)
                 if parsed is None:
                     stats["bad_locs"] += 1
                     continue
@@ -316,6 +318,10 @@ def parse(text: str):
                     switch(prev)
             elif head in DATA_DIRECTIVES:
                 consume()
+            elif head == ".fill":
+                operand = s[len(head):].split(",")[0].strip(" \t")
+                if num(operand) != 0:
+                    consume()
             else:
                 m = PTX_FUNC_RE.match(s)
                 if m:
@@ -324,8 +330,8 @@ def parse(text: str):
             continue
         first = s[0]
         if first.isascii() and (first.isalpha() or first in "_$*@"):
-            parts = s.split(None, 2)
-            if PREFIX_ONLY.match(s):
+            parts = words(s)
+            if PREFIX_ONLY.match(parts[0]) and (len(parts) == 1 or parts[1].startswith(COMMENT_STARTS)):
                 continue
             if len(parts) >= 2 and parts[1] == "=" and not BPF_REG.match(parts[0]):
                 continue

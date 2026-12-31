@@ -48,6 +48,8 @@
 //! - [`source_map`]: Maps the generated Rust back to the Marigold expressions it came from
 //! - [`rustc_json`]: Reads the JSON diagnostics of rustc and cargo
 //! - [`remap`]: Maps those diagnostics (and panic locations) to Marigold source ranges
+//! - [`asm`]: Parses the text of `rustc --emit asm` into instruction rows with their
+//!   source locations (`.file` / `.loc`), as the assembler's line table would give them
 //! - [`emit`]: The JSON document (program, generated Rust and source map with line and
 //!   column positions) printed by `marigold emit --format json`
 //! - [`line_index`]: Converts byte offsets to 1-based line and column positions (bytes,

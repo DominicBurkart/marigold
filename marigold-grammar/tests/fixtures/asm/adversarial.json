@@ -2234,7 +2234,7 @@
  {
   "name": "data_directives_take_a_waiting_loc",
   "why": "llvm-mc: bytes emitted into a section carry the pending .loc, so it is not dropped by the next section change",
-  "input": "\t.section\t.text.r0,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.byte 0x90\n\t.section\t.text.d0,\"ax\",@progbits\n\tnop\n\t.section\t.text.r0,\"ax\",@progbits\n\tnop\n\t.section\t.text.r1,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.short 1\n\t.section\t.text.d1,\"ax\",@progbits\n\tnop\n\t.section\t.text.r1,\"ax\",@progbits\n\tnop\n\t.section\t.text.r2,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.word 1\n\t.section\t.text.d2,\"ax\",@progbits\n\tnop\n\t.section\t.text.r2,\"ax\",@progbits\n\tnop\n\t.section\t.text.r3,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.2byte 1\n\t.section\t.text.d3,\"ax\",@progbits\n\tnop\n\t.section\t.text.r3,\"ax\",@progbits\n\tnop\n\t.section\t.text.r4,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.4byte 1\n\t.section\t.text.d4,\"ax\",@progbits\n\tnop\n\t.section\t.text.r4,\"ax\",@progbits\n\tnop\n\t.section\t.text.r5,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.8byte 1\n\t.section\t.text.d5,\"ax\",@progbits\n\tnop\n\t.section\t.text.r5,\"ax\",@progbits\n\tnop\n\t.section\t.text.r6,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.int 1\n\t.section\t.text.d6,\"ax\",@progbits\n\tnop\n\t.section\t.text.r6,\"ax\",@progbits\n\tnop\n\t.section\t.text.r7,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.long 1\n\t.section\t.text.d7,\"ax\",@progbits\n\tnop\n\t.section\t.text.r7,\"ax\",@progbits\n\tnop\n\t.section\t.text.r8,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.quad 1\n\t.section\t.text.d8,\"ax\",@progbits\n\tnop\n\t.section\t.text.r8,\"ax\",@progbits\n\tnop\n\t.section\t.text.r9,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.octa 1\n\t.section\t.text.d9,\"ax\",@progbits\n\tnop\n\t.section\t.text.r9,\"ax\",@progbits\n\tnop\n\t.section\t.text.r10,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.ascii \"\\220\"\n\t.section\t.text.d10,\"ax\",@progbits\n\tnop\n\t.section\t.text.r10,\"ax\",@progbits\n\tnop\n\t.section\t.text.r11,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.asciz \"x\"\n\t.section\t.text.d11,\"ax\",@progbits\n\tnop\n\t.section\t.text.r11,\"ax\",@progbits\n\tnop\n\t.section\t.text.r12,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.string \"x\"\n\t.section\t.text.d12,\"ax\",@progbits\n\tnop\n\t.section\t.text.r12,\"ax\",@progbits\n\tnop\n\t.section\t.text.r13,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.float 0\n\t.section\t.text.d13,\"ax\",@progbits\n\tnop\n\t.section\t.text.r13,\"ax\",@progbits\n\tnop\n\t.section\t.text.r14,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.single 0\n\t.section\t.text.d14,\"ax\",@progbits\n\tnop\n\t.section\t.text.r14,\"ax\",@progbits\n\tnop\n\t.section\t.text.r15,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.double 0\n\t.section\t.text.d15,\"ax\",@progbits\n\tnop\n\t.section\t.text.r15,\"ax\",@progbits\n\tnop\n\t.section\t.text.r16,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.fill 3,1,0x90\n\t.section\t.text.d16,\"ax\",@progbits\n\tnop\n\t.section\t.text.r16,\"ax\",@progbits\n\tnop\n",
+  "input": "\t.section\t.text.r0,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.byte 0x90\n\t.section\t.text.d0,\"ax\",@progbits\n\tnop\n\t.section\t.text.r0,\"ax\",@progbits\n\tnop\n\t.section\t.text.r1,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.short 1\n\t.section\t.text.d1,\"ax\",@progbits\n\tnop\n\t.section\t.text.r1,\"ax\",@progbits\n\tnop\n\t.section\t.text.r2,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.word 1\n\t.section\t.text.d2,\"ax\",@progbits\n\tnop\n\t.section\t.text.r2,\"ax\",@progbits\n\tnop\n\t.section\t.text.r3,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.2byte 1\n\t.section\t.text.d3,\"ax\",@progbits\n\tnop\n\t.section\t.text.r3,\"ax\",@progbits\n\tnop\n\t.section\t.text.r4,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.4byte 1\n\t.section\t.text.d4,\"ax\",@progbits\n\tnop\n\t.section\t.text.r4,\"ax\",@progbits\n\tnop\n\t.section\t.text.r5,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.8byte 1\n\t.section\t.text.d5,\"ax\",@progbits\n\tnop\n\t.section\t.text.r5,\"ax\",@progbits\n\tnop\n\t.section\t.text.r6,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.int 1\n\t.section\t.text.d6,\"ax\",@progbits\n\tnop\n\t.section\t.text.r6,\"ax\",@progbits\n\tnop\n\t.section\t.text.r7,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.long 1\n\t.section\t.text.d7,\"ax\",@progbits\n\tnop\n\t.section\t.text.r7,\"ax\",@progbits\n\tnop\n\t.section\t.text.r8,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.quad 1\n\t.section\t.text.d8,\"ax\",@progbits\n\tnop\n\t.section\t.text.r8,\"ax\",@progbits\n\tnop\n\t.section\t.text.r9,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.octa 1\n\t.section\t.text.d9,\"ax\",@progbits\n\tnop\n\t.section\t.text.r9,\"ax\",@progbits\n\tnop\n\t.section\t.text.r10,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.ascii \"\\220\"\n\t.section\t.text.d10,\"ax\",@progbits\n\tnop\n\t.section\t.text.r10,\"ax\",@progbits\n\tnop\n\t.section\t.text.r11,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.asciz \"x\"\n\t.section\t.text.d11,\"ax\",@progbits\n\tnop\n\t.section\t.text.r11,\"ax\",@progbits\n\tnop\n\t.section\t.text.r12,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.string \"x\"\n\t.section\t.text.d12,\"ax\",@progbits\n\tnop\n\t.section\t.text.r12,\"ax\",@progbits\n\tnop\n\t.section\t.text.r13,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.float 0\n\t.section\t.text.d13,\"ax\",@progbits\n\tnop\n\t.section\t.text.r13,\"ax\",@progbits\n\tnop\n\t.section\t.text.r14,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.single 0\n\t.section\t.text.d14,\"ax\",@progbits\n\tnop\n\t.section\t.text.r14,\"ax\",@progbits\n\tnop\n\t.section\t.text.r15,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.double 0\n\t.section\t.text.d15,\"ax\",@progbits\n\tnop\n\t.section\t.text.r15,\"ax\",@progbits\n\tnop\n\t.section\t.text.r16,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.fill 3,1,0x90\n\t.section\t.text.d16,\"ax\",@progbits\n\tnop\n\t.section\t.text.r16,\"ax\",@progbits\n\tnop\n\t.section\t.text.r17,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.value 1\n\t.section\t.text.d17,\"ax\",@progbits\n\tnop\n\t.section\t.text.r17,\"ax\",@progbits\n\tnop\n",
   "rows": [
    [
     "nop",
@@ -2416,6 +2416,107 @@
      {}
     ]
    ],
+   [
+    "nop",
+    null,
+    null
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    null
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    null
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    null
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    null
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    null
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "data_directives_of_other_targets_take_a_waiting_loc",
+  "why": "llvm-mc for aarch64 (.hword .xword .dword), riscv64 (.half) and x86-64 (.incbin) consumes the loc; an x86-64 assembler rejects most of them, so the llvm-mc check lists the case as rejected",
+  "input": "\t.section\t.text.r0,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.hword 1\n\t.section\t.text.d0,\"ax\",@progbits\n\tnop\n\t.section\t.text.r0,\"ax\",@progbits\n\tnop\n\t.section\t.text.r1,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.xword 1\n\t.section\t.text.d1,\"ax\",@progbits\n\tnop\n\t.section\t.text.r1,\"ax\",@progbits\n\tnop\n\t.section\t.text.r2,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.dword 1\n\t.section\t.text.d2,\"ax\",@progbits\n\tnop\n\t.section\t.text.r2,\"ax\",@progbits\n\tnop\n\t.section\t.text.r3,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.half 1\n\t.section\t.text.d3,\"ax\",@progbits\n\tnop\n\t.section\t.text.r3,\"ax\",@progbits\n\tnop\n\t.section\t.text.r4,\"ax\",@progbits\n\t.loc\t1 5 1\n\t.incbin \"data.bin\"\n\t.section\t.text.d4,\"ax\",@progbits\n\tnop\n\t.section\t.text.r4,\"ax\",@progbits\n\tnop\n",
+  "rows": [
    [
     "nop",
     null,
