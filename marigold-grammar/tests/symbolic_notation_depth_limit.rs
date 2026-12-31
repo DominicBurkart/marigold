@@ -50,7 +50,7 @@ fn children(expression: &Symbolic) -> Vec<&Symbolic> {
         | Symbolic::PermutationsWithReplacement { n, .. }
         | Symbolic::Combinations { n, .. } => vec![n],
         Symbolic::Min(a, b) => vec![a, b],
-        Symbolic::Sum(parts) => parts.iter().collect(),
+        Symbolic::Sum(parts) | Symbolic::Product(parts) => parts.iter().collect(),
         _ => panic!("a new Symbolic variant needs a rule in children"),
     }
 }
@@ -63,13 +63,32 @@ fn node_cost(expression: &Symbolic) -> usize {
     }
 }
 
+fn printed_parenthesis_cost(parent: &Symbolic, child: &Symbolic) -> usize {
+    let printed = matches!(
+        (parent, child),
+        (
+            Symbolic::Product(_),
+            Symbolic::Sum(_) | Symbolic::Product(_)
+        ) | (
+            Symbolic::Filtered(_) | Symbolic::PermutationsWithReplacement { .. },
+            Symbolic::Product(_)
+        )
+    );
+    if printed {
+        3
+    } else {
+        0
+    }
+}
+
 fn height_and_cost(root: &Symbolic) -> (usize, usize) {
     let mut deepest = (0, 0);
     let mut pending = vec![(root, 0usize, node_cost(root))];
     while let Some((node, depth, cost)) = pending.pop() {
         deepest = (deepest.0.max(depth), deepest.1.max(cost));
         for child in children(node) {
-            pending.push((child, depth + 1, cost + node_cost(child)));
+            let parenthesis = printed_parenthesis_cost(node, child);
+            pending.push((child, depth + 1, cost + parenthesis + node_cost(child)));
         }
     }
     deepest
@@ -133,6 +152,36 @@ fn shapes(depth: usize) -> Vec<(&'static str, usize, String)> {
             "filtered combinations",
             15,
             format!("{}$n{}", "C(\u{2264}".repeat(depth), ", 2)^2".repeat(depth)),
+        ),
+        (
+            "product of products",
+            20,
+            format!("{}$n{}", "(".repeat(depth), " * 2) * 3".repeat(depth)),
+        ),
+        (
+            "product of sums",
+            20,
+            format!("{}$n{}", "2 * (1 + ".repeat(depth), ")".repeat(depth)),
+        ),
+        (
+            "power of a product",
+            20,
+            format!("{}$n{}", "(".repeat(depth), " * 2)^2".repeat(depth)),
+        ),
+        (
+            "product in an argument",
+            20,
+            format!("{}$n{}", "C(2 * ".repeat(depth), " * 3, 2)".repeat(depth)),
+        ),
+        (
+            "filtered product",
+            15,
+            format!("{}$n{}", "\u{2264}(".repeat(depth), " * 2)".repeat(depth)),
+        ),
+        (
+            "product of powers",
+            59,
+            format!("3 * 1{}", "^1".repeat(depth)),
         ),
     ]
 }
@@ -212,9 +261,9 @@ fn separators_end_the_filter_prefixes_of_a_term() {
 
 #[test]
 fn the_limit_keeps_at_least_half_of_the_measured_stack_headroom() {
-    let shallowest_parenthesis_overflow = 40;
-    let shallowest_filter_overflow = 126;
-    let shallowest_display_overflow = 2_000;
+    let shallowest_parenthesis_overflow = 104;
+    let shallowest_filter_overflow = 643;
+    let shallowest_display_overflow = 1_600;
     assert_eq!(LIMIT, 60);
     assert!(2 * (LIMIT / 3) <= shallowest_parenthesis_overflow);
     assert!(2 * LIMIT <= shallowest_filter_overflow);
@@ -232,6 +281,9 @@ fn a_hundred_thousand_levels_are_rejected_quickly_without_overflowing() {
             format!("{}1", "C(\u{2264}".repeat(levels)),
             format!("1{}", "^1".repeat(levels)),
             format!("min(1, 2){}", "^2".repeat(levels)),
+            format!("{}1{}", "(".repeat(levels), ")".repeat(levels)),
+            format!("{}1{}", "(2 * ".repeat(levels), ")".repeat(levels)),
+            format!("{}1", "\u{2264}(".repeat(levels)),
         ] {
             let start = Instant::now();
             assert!(Symbolic::from_str(&text).is_err());
@@ -318,7 +370,9 @@ fn leaf() -> BoxedStrategy<Symbolic> {
 
 fn wrap(inner: Symbolic, step: u8, other: Symbolic) -> Symbolic {
     let ambiguous_base = matches!(inner, Symbolic::Filtered(_) | Symbolic::Sum(_));
-    match step % 6 {
+    match step % 8 {
+        6 => Symbolic::Product(vec![inner, other]),
+        7 => Symbolic::Product(vec![other, inner]),
         0 if !matches!(inner, Symbolic::Sum(_)) => Symbolic::Filtered(Box::new(inner)),
         1 if !ambiguous_base => Symbolic::PermutationsWithReplacement {
             n: Box::new(inner),
@@ -363,6 +417,13 @@ const TOKENS: &[&str] = &[
     "?",
     " + ",
     "3",
+    " * ",
+    "(",
+    "((",
+    "\u{2264}(",
+    " * (",
+    ") * ",
+    ")^2 * ",
 ];
 
 fn notation_string() -> impl Strategy<Value = String> {
