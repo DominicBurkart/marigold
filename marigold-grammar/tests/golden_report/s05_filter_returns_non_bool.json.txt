@@ -115,9 +115,11 @@
           "hidden"
         ],
         "args": [
+          "--detail",
+          "summary",
           "--show-noise"
         ],
-        "command": "marigold build --show-noise"
+        "command": "marigold build --detail summary --show-noise"
       }
     ]
   }
@@ -252,7 +254,7 @@
       },
       "explanation": {
         "rule": "stage-function-return-type",
-        "help": "`.filter(f)` keeps the items for which `f` returns true: `f` must return `bool`"
+        "help": "`.filter(pick)` keeps the items for which `pick` returns true: `pick` must return `bool`"
       }
     }
   ],
@@ -391,7 +393,7 @@
       },
       "explanation": {
         "rule": "stage-function-return-type",
-        "help": "`.filter(f)` keeps the items for which `f` returns true: `f` must return `bool`"
+        "help": "`.filter(pick)` keeps the items for which `pick` returns true: `pick` must return `bool`"
       },
       "provenance": {
         "precision": "segment",
@@ -441,9 +443,11 @@
           "hidden"
         ],
         "args": [
+          "--detail",
+          "context",
           "--show-noise"
         ],
-        "command": "marigold build --show-noise"
+        "command": "marigold build --detail context --show-noise"
       }
     ]
   }
@@ -543,7 +547,7 @@
       },
       "explanation": {
         "rule": "stage-function-return-type",
-        "help": "`.filter(f)` keeps the items for which `f` returns true: `f` must return `bool`"
+        "help": "`.filter(pick)` keeps the items for which `pick` returns true: `pick` must return `bool`"
       },
       "provenance": {
         "precision": "segment",
@@ -594,9 +598,11 @@
           "hidden"
         ],
         "args": [
+          "--detail",
+          "raw",
           "--show-noise"
         ],
-        "command": "marigold build --show-noise"
+        "command": "marigold build --detail raw --show-noise"
       }
     ]
   }

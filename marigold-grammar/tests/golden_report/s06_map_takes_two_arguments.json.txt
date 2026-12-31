@@ -115,9 +115,11 @@
           "hidden"
         ],
         "args": [
+          "--detail",
+          "summary",
           "--show-noise"
         ],
-        "command": "marigold build --show-noise"
+        "command": "marigold build --detail summary --show-noise"
       }
     ]
   }
@@ -274,7 +276,7 @@
       },
       "explanation": {
         "rule": "stage-function-argument-count",
-        "help": "`.map(f)` calls `f` with one argument per item"
+        "help": "`.map(add)` calls `add` with one argument per item"
       }
     }
   ],
@@ -435,7 +437,7 @@
       },
       "explanation": {
         "rule": "stage-function-argument-count",
-        "help": "`.map(f)` calls `f` with one argument per item"
+        "help": "`.map(add)` calls `add` with one argument per item"
       },
       "provenance": {
         "precision": "exact",
@@ -514,9 +516,11 @@
           "hidden"
         ],
         "args": [
+          "--detail",
+          "context",
           "--show-noise"
         ],
-        "command": "marigold build --show-noise"
+        "command": "marigold build --detail context --show-noise"
       }
     ]
   }
@@ -638,7 +642,7 @@
       },
       "explanation": {
         "rule": "stage-function-argument-count",
-        "help": "`.map(f)` calls `f` with one argument per item"
+        "help": "`.map(add)` calls `add` with one argument per item"
       },
       "provenance": {
         "precision": "exact",
@@ -718,9 +722,11 @@
           "hidden"
         ],
         "args": [
+          "--detail",
+          "raw",
           "--show-noise"
         ],
-        "command": "marigold build --show-noise"
+        "command": "marigold build --detail raw --show-noise"
       }
     ]
   }

@@ -198,9 +198,13 @@
           "hidden"
         ],
         "args": [
+          "--detail",
+          "summary",
+          "--limit",
+          "1",
           "--show-noise"
         ],
-        "command": "marigold build --show-noise"
+        "command": "marigold build --detail summary --limit 1 --show-noise"
       }
     ]
   }
@@ -436,9 +440,11 @@
           "hidden"
         ],
         "args": [
+          "--limit",
+          "1",
           "--show-noise"
         ],
-        "command": "marigold build --show-noise"
+        "command": "marigold build --limit 1 --show-noise"
       },
       {
         "why": "expand_more",
@@ -730,9 +736,13 @@
           "hidden"
         ],
         "args": [
+          "--detail",
+          "context",
+          "--limit",
+          "1",
           "--show-noise"
         ],
-        "command": "marigold build --show-noise"
+        "command": "marigold build --detail context --limit 1 --show-noise"
       },
       {
         "why": "expand_more",
@@ -742,10 +752,12 @@
           "more_diagnostics"
         ],
         "args": [
+          "--detail",
+          "context",
           "--limit",
           "4"
         ],
-        "command": "marigold build --limit 4"
+        "command": "marigold build --detail context --limit 4"
       }
     ]
   }
@@ -1009,9 +1021,13 @@
           "hidden"
         ],
         "args": [
+          "--detail",
+          "raw",
+          "--limit",
+          "1",
           "--show-noise"
         ],
-        "command": "marigold build --show-noise"
+        "command": "marigold build --detail raw --limit 1 --show-noise"
       },
       {
         "why": "expand_more",
@@ -1021,10 +1037,12 @@
           "more_diagnostics"
         ],
         "args": [
+          "--detail",
+          "raw",
           "--limit",
           "4"
         ],
-        "command": "marigold build --limit 4"
+        "command": "marigold build --detail raw --limit 4"
       }
     ]
   }

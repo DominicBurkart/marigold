@@ -2,7 +2,7 @@
 warning[unused_variables]: unused variable: `unused` --> prog.marigold:2:27 [d1]
 
 1 warning shown; hidden: 3 warnings from generated code
-more: marigold build --show-noise   (show hidden generated-code diagnostics)
+more: marigold build --detail summary --show-noise   (show hidden generated-code diagnostics)
 more: marigold build --only d1 --detail snippet   (expand one diagnostic)
 === detail=snippet limit=3 show_noise=false width=80 ===
 warning[unused_variables]: unused variable: `unused`
@@ -33,7 +33,7 @@ warning[unused_variables]: unused variable: `unused`
   = more: marigold build --only d1 --detail raw
 
 1 warning shown; hidden: 3 warnings from generated code
-more: marigold build --show-noise   (show hidden generated-code diagnostics)
+more: marigold build --detail context --show-noise   (show hidden generated-code diagnostics)
 === detail=raw limit=3 show_noise=false width=80 ===
 warning[unused_variables]: unused variable: `unused`
  --> prog.marigold:2:27 [d1]
@@ -59,4 +59,4 @@ warning[unused_variables]: unused variable: `unused`
     |   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
 
 1 warning shown; hidden: 3 warnings from generated code
-more: marigold build --show-noise   (show hidden generated-code diagnostics)
+more: marigold build --detail raw --show-noise   (show hidden generated-code diagnostics)

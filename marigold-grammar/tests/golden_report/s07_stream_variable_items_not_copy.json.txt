@@ -862,10 +862,12 @@
           "more_diagnostics"
         ],
         "args": [
+          "--detail",
+          "context",
           "--limit",
           "4"
         ],
-        "command": "marigold build --limit 4"
+        "command": "marigold build --detail context --limit 4"
       }
     ]
   }
@@ -983,7 +985,7 @@
       },
       "same_cause_as": null,
       "echoes": 0,
-      "rendered": "error[E0277]: the trait bound `String: std::marker::Copy` is not satisfied\n  --> src/gen.rs:9:49\n   |\n 9 | ...old_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(xs.get().map(name))};\n   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `std::marker::Copy` is not implemented for `String`\n   |\nnote: required by a bound in `MultiConsumerStream::<T, S>::new`\n  --> /var/tmp/marigold-const-fn/marigold-impl/src/multi_consumer_stream.rs:24:32\n   |\n24 |         T: std::marker::Send + Copy + 'static,\n   |                                ^^^^ required by this bound in `MultiConsumerStream::<T, S>::new`\n...\n28 |     pub fn new(s: S) -> Self {\n   |            --- required by a bound in this associated function\n\n"
+      "rendered": "error[E0277]: the trait bound `String: std::marker::Copy` is not satisfied\n  --> src/gen.rs:9:49\n   |\n 9 | ...old_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(xs.get().map(name))};\n   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `std::marker::Copy` is not implemented for `String`\n   |\nnote: required by a bound in `MultiConsumerStream::<T, S>::new`\n  --> /work/marigold/marigold-impl/src/multi_consumer_stream.rs:24:32\n   |\n24 |         T: std::marker::Send + Copy + 'static,\n   |                                ^^^^ required by this bound in `MultiConsumerStream::<T, S>::new`\n...\n28 |     pub fn new(s: S) -> Self {\n   |            --- required by a bound in this associated function\n\n"
     },
     {
       "id": "d2",
@@ -1156,10 +1158,12 @@
           "more_diagnostics"
         ],
         "args": [
+          "--detail",
+          "raw",
           "--limit",
           "4"
         ],
-        "command": "marigold build --limit 4"
+        "command": "marigold build --detail raw --limit 4"
       }
     ]
   }

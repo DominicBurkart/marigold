@@ -1,7 +1,7 @@
 === detail=summary limit=2 show_noise=true width=80 ===
 error[E0382]: borrow of moved value: `s` --> prog.marigold:4:5 [d1]
-warning[unused_mut]: variable does not need t... --> prog.marigold:6:22~ [d2 x2]
-warning[unused_mut]: variable does not n... --> prog.marigold (no location) [d3]
+warning[unused_mut]: variable does not need... --> prog.marigold:6:22~ [d2 x2]
+warning[unused_mut]: variable does not... --> prog.marigold (no location) [d3]
 
 1 error, 3 warnings shown
 ~ marks an approximate position: the whole construct (~~: the whole expression)
@@ -29,10 +29,11 @@ warning[unused_mut]: variable does not need to be mutable
   = in `.write_file("o.csv", csv)` of the output stream at 6:1
   = more: marigold build --only d2 --detail context
 
-warning[unused_mut]: variable does not n... --> prog.marigold (no location) [d3]
+warning[unused_mut]: variable does not... --> prog.marigold (no location) [d3]
 
 1 error, 3 warnings shown
-more: marigold build --limit 5   (expand more diagnostics)
+~ marks an approximate position: the whole construct (~~: the whole expression)
+more: marigold build --limit 5 --show-noise   (expand more diagnostics)
 === detail=context limit=2 show_noise=true width=80 ===
 error[E0382]: borrow of moved value: `s`
  --> prog.marigold:4:5 [d1]
@@ -62,7 +63,7 @@ warning[unused_mut]: variable does not need to be mutable
   = in `.write_file("o.csv", csv)` of the output stream at 6:1
   = mapped: to the whole construct: rustc pointed into generated code produced
             from it
-  = help: remove this `mut` (at prog.marigold:6:22)
+  = help: remove this `mut` (at prog.marigold:6:22~)
   = edit: rustc's edit is for the generated Rust and cannot be applied to your
           source
   = note: 1 more note hidden (long type names and lint switches that mean
@@ -72,10 +73,11 @@ warning[unused_mut]: variable does not need to be mutable
    |                           ^^^^^^^^^^^^^^
   = more: marigold build --only d2 --detail raw
 
-warning[unused_mut]: variable does not n... --> prog.marigold (no location) [d3]
+warning[unused_mut]: variable does not... --> prog.marigold (no location) [d3]
 
 1 error, 3 warnings shown
-more: marigold build --limit 5   (expand more diagnostics)
+~ marks an approximate position: the whole construct (~~: the whole expression)
+more: marigold build --detail context --limit 5 --show-noise   (expand more diagnostics)
 === detail=raw limit=2 show_noise=true width=80 ===
 error[E0382]: borrow of moved value: `s`
  --> prog.marigold:4:5 [d1]
@@ -119,7 +121,7 @@ warning[unused_mut]: variable does not need to be mutable
   = in `.write_file("o.csv", csv)` of the output stream at 6:1
   = mapped: to the whole construct: rustc pointed into generated code produced
             from it
-  = help: remove this `mut` (at prog.marigold:6:22)
+  = help: remove this `mut` (at prog.marigold:6:22~)
   = edit: rustc's edit is for the generated Rust and cannot be applied to your
           source
   = note: 1 more note hidden (long type names and lint switches that mean
@@ -138,7 +140,8 @@ warning[unused_mut]: variable does not need to be mutable
     |    |
     |    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
 
-warning[unused_mut]: variable does not n... --> prog.marigold (no location) [d3]
+warning[unused_mut]: variable does not... --> prog.marigold (no location) [d3]
 
 1 error, 3 warnings shown
-more: marigold build --limit 5   (expand more diagnostics)
+~ marks an approximate position: the whole construct (~~: the whole expression)
+more: marigold build --detail raw --limit 5 --show-noise   (expand more diagnostics)

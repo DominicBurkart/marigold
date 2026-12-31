@@ -1,7 +1,7 @@
 === detail=summary limit=1 show_noise=false width=80 ===
-error[E0277]: items of stream variable `ys` are n... --> prog.marigold:4:1~ [d1]
-error[E0599]: items of stream variable `ys` are n... --> prog.marigold:4:1~ [d2]
-error[E0599]: items of stream variable `ys` are n... --> prog.marigold:6:1~ [d3]
+error[E0277]: items of stream variable ... `String` --> prog.marigold:4:1~ [d1]
+error[E0599]: items of stream ... are not Copy --> prog.marigold:4:1~ [d2]
+error[E0599]: items of stream ... are not Copy --> prog.marigold:6:1~ [d3]
 
 3 errors shown
 ~ marks an approximate position: the whole construct (~~: the whole expression)
@@ -19,10 +19,11 @@ error[E0277]: items of stream variable `ys` are not Copy: `String`
           declared in this program)
   = more: marigold build --only d1 --detail context
 
-error[E0599]: items of stream variable `ys` are n... --> prog.marigold:4:1~ [d2]
-error[E0599]: items of stream variable `ys` are n... --> prog.marigold:6:1~ [d3]
+error[E0599]: items of stream ... are not Copy --> prog.marigold:4:1~ [d2]
+error[E0599]: items of stream ... are not Copy --> prog.marigold:6:1~ [d3]
 
 3 errors shown
+~ marks an approximate position: the whole construct (~~: the whole expression)
 more: marigold build --limit 4   (expand more diagnostics)
 === detail=context limit=1 show_noise=false width=80 ===
 error[E0277]: items of stream variable `ys` are not Copy: `String`
@@ -44,11 +45,12 @@ error[E0277]: items of stream variable `ys` are not Copy: `String`
   |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   = more: marigold build --only d1 --detail raw
 
-error[E0599]: items of stream variable `ys` are n... --> prog.marigold:4:1~ [d2]
-error[E0599]: items of stream variable `ys` are n... --> prog.marigold:6:1~ [d3]
+error[E0599]: items of stream ... are not Copy --> prog.marigold:4:1~ [d2]
+error[E0599]: items of stream ... are not Copy --> prog.marigold:6:1~ [d3]
 
 3 errors shown
-more: marigold build --limit 4   (expand more diagnostics)
+~ marks an approximate position: the whole construct (~~: the whole expression)
+more: marigold build --detail context --limit 4   (expand more diagnostics)
 === detail=raw limit=1 show_noise=false width=80 ===
 error[E0277]: items of stream variable `ys` are not Copy: `String`
  --> prog.marigold:4:1 (whole construct) [d1]
@@ -75,7 +77,7 @@ error[E0277]: items of stream variable `ys` are not Copy: `String`
     |    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `std::marker::Copy` is not implemented for `String`
     |    |
     | note: required by a bound in `MultiConsumerStream::<T, S>::new`
-    |   --> /var/tmp/marigold-const-fn/marigold-impl/src/multi_consumer_stream.rs:24:32
+    |   --> /work/marigold/marigold-impl/src/multi_consumer_stream.rs:24:32
     |    |
     | 24 |         T: std::marker::Send + Copy + 'static,
     |    |                                ^^^^ required by this bound in `MultiConsumerStream::<T, S>::new`
@@ -83,8 +85,9 @@ error[E0277]: items of stream variable `ys` are not Copy: `String`
     | 28 |     pub fn new(s: S) -> Self {
     |    |            --- required by a bound in this associated function
 
-error[E0599]: items of stream variable `ys` are n... --> prog.marigold:4:1~ [d2]
-error[E0599]: items of stream variable `ys` are n... --> prog.marigold:6:1~ [d3]
+error[E0599]: items of stream ... are not Copy --> prog.marigold:4:1~ [d2]
+error[E0599]: items of stream ... are not Copy --> prog.marigold:6:1~ [d3]
 
 3 errors shown
-more: marigold build --limit 4   (expand more diagnostics)
+~ marks an approximate position: the whole construct (~~: the whole expression)
+more: marigold build --detail raw --limit 4   (expand more diagnostics)

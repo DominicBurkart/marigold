@@ -115,9 +115,11 @@
           "hidden"
         ],
         "args": [
+          "--detail",
+          "summary",
           "--show-noise"
         ],
-        "command": "marigold build --show-noise"
+        "command": "marigold build --detail summary --show-noise"
       }
     ]
   }
@@ -274,7 +276,7 @@
       },
       "explanation": {
         "rule": "stage-function-argument-type",
-        "help": "`.map(f)` calls `f` once per item: the parameter of `f` must have the type of the stream's items"
+        "help": "`.map(shout)` calls `shout` once per item: the parameter of `shout` must have the type of the stream's items"
       }
     }
   ],
@@ -435,7 +437,7 @@
       },
       "explanation": {
         "rule": "stage-function-argument-type",
-        "help": "`.map(f)` calls `f` once per item: the parameter of `f` must have the type of the stream's items"
+        "help": "`.map(shout)` calls `shout` once per item: the parameter of `shout` must have the type of the stream's items"
       },
       "provenance": {
         "precision": "exact",
@@ -558,9 +560,11 @@
           "hidden"
         ],
         "args": [
+          "--detail",
+          "context",
           "--show-noise"
         ],
-        "command": "marigold build --show-noise"
+        "command": "marigold build --detail context --show-noise"
       }
     ]
   }
@@ -682,7 +686,7 @@
       },
       "explanation": {
         "rule": "stage-function-argument-type",
-        "help": "`.map(f)` calls `f` once per item: the parameter of `f` must have the type of the stream's items"
+        "help": "`.map(shout)` calls `shout` once per item: the parameter of `shout` must have the type of the stream's items"
       },
       "provenance": {
         "precision": "exact",
@@ -806,9 +810,11 @@
           "hidden"
         ],
         "args": [
+          "--detail",
+          "raw",
           "--show-noise"
         ],
-        "command": "marigold build --show-noise"
+        "command": "marigold build --detail raw --show-noise"
       }
     ]
   }

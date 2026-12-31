@@ -43,9 +43,11 @@
           "hidden"
         ],
         "args": [
+          "--detail",
+          "summary",
           "--show-noise"
         ],
-        "command": "marigold build --show-noise"
+        "command": "marigold build --detail summary --show-noise"
       }
     ]
   }
@@ -147,9 +149,11 @@
           "hidden"
         ],
         "args": [
+          "--detail",
+          "context",
           "--show-noise"
         ],
-        "command": "marigold build --show-noise"
+        "command": "marigold build --detail context --show-noise"
       }
     ]
   }
@@ -199,9 +203,11 @@
           "hidden"
         ],
         "args": [
+          "--detail",
+          "raw",
           "--show-noise"
         ],
-        "command": "marigold build --show-noise"
+        "command": "marigold build --detail raw --show-noise"
       }
     ]
   }

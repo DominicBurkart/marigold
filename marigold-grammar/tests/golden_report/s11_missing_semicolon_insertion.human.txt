@@ -2,7 +2,7 @@
 error: expected `;`, found `a` --> prog.marigold:2:18 [d1]
 
 1 error shown; hidden: 3 warnings from generated code
-more: marigold build --show-noise   (show hidden generated-code diagnostics)
+more: marigold build --detail summary --show-noise   (show hidden generated-code diagnostics)
 more: marigold build --only d1 --detail snippet   (expand one diagnostic)
 === detail=snippet limit=3 show_noise=false width=80 ===
 error: expected `;`, found `a`
@@ -35,7 +35,7 @@ error: expected `;`, found `a`
   = more: marigold build --only d1 --detail raw
 
 1 error shown; hidden: 3 warnings from generated code
-more: marigold build --show-noise   (show hidden generated-code diagnostics)
+more: marigold build --detail context --show-noise   (show hidden generated-code diagnostics)
 === detail=raw limit=3 show_noise=false width=80 ===
 error: expected `;`, found `a`
  --> prog.marigold:2:18 [d1]
@@ -61,4 +61,4 @@ error: expected `;`, found `a`
     |   |     - unexpected token
 
 1 error shown; hidden: 3 warnings from generated code
-more: marigold build --show-noise   (show hidden generated-code diagnostics)
+more: marigold build --detail raw --show-noise   (show hidden generated-code diagnostics)

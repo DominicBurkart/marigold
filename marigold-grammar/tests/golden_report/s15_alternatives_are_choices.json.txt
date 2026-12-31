@@ -696,9 +696,10 @@
         ],
         "args": [
           "--limit",
-          "4"
+          "4",
+          "--show-noise"
         ],
-        "command": "marigold build --limit 4"
+        "command": "marigold build --limit 4 --show-noise"
       }
     ]
   }
@@ -1099,10 +1100,13 @@
           "more_diagnostics"
         ],
         "args": [
+          "--detail",
+          "context",
           "--limit",
-          "4"
+          "4",
+          "--show-noise"
         ],
-        "command": "marigold build --limit 4"
+        "command": "marigold build --detail context --limit 4 --show-noise"
       }
     ]
   }
@@ -1488,10 +1492,13 @@
           "more_diagnostics"
         ],
         "args": [
+          "--detail",
+          "raw",
           "--limit",
-          "4"
+          "4",
+          "--show-noise"
         ],
-        "command": "marigold build --limit 4"
+        "command": "marigold build --detail raw --limit 4 --show-noise"
       }
     ]
   }

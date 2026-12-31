@@ -1,9 +1,9 @@
 === detail=summary limit=3 show_noise=false width=80 ===
-error[E0271]: the function given to `.filter(...... --> prog.marigold:2:13~ [d1]
+error[E0271]: the function given to... --> prog.marigold:2:13~ [d1]
 
 1 error shown; hidden: 1 error repeated inside generated code
 ~ marks an approximate position: the whole construct (~~: the whole expression)
-more: marigold build --show-noise   (show hidden generated-code diagnostics)
+more: marigold build --detail summary --show-noise   (show hidden generated-code diagnostics)
 more: marigold build --only d1 --detail snippet   (expand one diagnostic)
 === detail=snippet limit=3 show_noise=false width=80 ===
 error[E0271]: the function given to `.filter(...)` must return `bool`, it
@@ -13,12 +13,13 @@ error[E0271]: the function given to `.filter(...)` must return `bool`, it
 2 | range(0, 3).filter(pick).return
   |             ~~~~~~~~~~~~ expected `bool`, found `i32`
   = in `.filter(pick)` of the returned stream at 2:1
-  = help: `.filter(f)` keeps the items for which `f` returns true: `f` must
-          return `bool`
+  = help: `.filter(pick)` keeps the items for which `pick` returns true: `pick`
+          must return `bool`
   = note: also reported 1 time inside generated code (hidden; use --show-noise)
   = more: marigold build --only d1 --detail context
 
 1 error shown; hidden: 1 error repeated inside generated code
+~ marks an approximate position: the whole construct (~~: the whole expression)
 more: marigold build --show-noise   (show hidden generated-code diagnostics)
 === detail=context limit=3 show_noise=false width=80 ===
 error[E0271]: the function given to `.filter(...)` must return `bool`, it
@@ -28,8 +29,8 @@ error[E0271]: the function given to `.filter(...)` must return `bool`, it
 2 | range(0, 3).filter(pick).return
   |             ~~~~~~~~~~~~ expected `bool`, found `i32`
   = in `.filter(pick)` of the returned stream at 2:1
-  = help: `.filter(f)` keeps the items for which `f` returns true: `f` must
-          return `bool`
+  = help: `.filter(pick)` keeps the items for which `pick` returns true: `pick`
+          must return `bool`
   = note: also reported 1 time inside generated code (hidden; use --show-noise)
   = rustc: expected `Ready<i32>` to be a future that resolves to `bool`, but it
            resolves to `i32`
@@ -42,7 +43,8 @@ error[E0271]: the function given to `.filter(...)` must return `bool`, it
   = more: marigold build --only d1 --detail raw
 
 1 error shown; hidden: 1 error repeated inside generated code
-more: marigold build --show-noise   (show hidden generated-code diagnostics)
+~ marks an approximate position: the whole construct (~~: the whole expression)
+more: marigold build --detail context --show-noise   (show hidden generated-code diagnostics)
 === detail=raw limit=3 show_noise=false width=80 ===
 error[E0271]: the function given to `.filter(...)` must return `bool`, it
     returns `i32`
@@ -51,8 +53,8 @@ error[E0271]: the function given to `.filter(...)` must return `bool`, it
 2 | range(0, 3).filter(pick).return
   |             ~~~~~~~~~~~~ expected `bool`, found `i32`
   = in `.filter(pick)` of the returned stream at 2:1
-  = help: `.filter(f)` keeps the items for which `f` returns true: `f` must
-          return `bool`
+  = help: `.filter(pick)` keeps the items for which `pick` returns true: `pick`
+          must return `bool`
   = note: also reported 1 time inside generated code (hidden; use --show-noise)
   = rustc: expected `Ready<i32>` to be a future that resolves to `bool`, but it
            resolves to `i32`
@@ -80,4 +82,5 @@ error[E0271]: the function given to `.filter(...)` must return `bool`, it
     |     |                     ^^^^^^^^^^^^^ required by this bound in `StreamExt::filter`
 
 1 error shown; hidden: 1 error repeated inside generated code
-more: marigold build --show-noise   (show hidden generated-code diagnostics)
+~ marks an approximate position: the whole construct (~~: the whole expression)
+more: marigold build --detail raw --show-noise   (show hidden generated-code diagnostics)
