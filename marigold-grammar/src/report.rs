@@ -79,7 +79,7 @@
 //!     .collect();
 //! let ctx = ReportContext::new(src, "prog.marigold", &program, "");
 //! let report = Report::new(&ctx, &mapped);
-//! assert_eq!(report.counts(), (1, 0, 0));
+//! assert_eq!(report.counts().errors, 1);
 //! let text = report.render_human(&RenderOptions::default().with_detail(Detail::Summary));
 //! assert!(text.starts_with("error[E0425]: function `missing` is not defined --> prog.marigold:1:"), "{text}");
 //! let json = report.json_value(&RenderOptions::default());
@@ -111,11 +111,11 @@ pub const MAX_COLLAPSED: usize = 20;
 /// Most diagnostics expanded when ids are chosen with [`RenderOptions::only`]; the limit is ignored then.
 pub const MAX_ONLY_EXPANDED: usize = 50;
 /// Longest rustc message or note shown in the human output, in bytes; longer text ends in `[truncated]`.
-pub const MAX_MESSAGE_BYTES: usize = 2048;
+pub(crate) const MAX_MESSAGE_BYTES: usize = 2048;
 /// Longest rustc `rendered` text kept per diagnostic at [`Detail::Raw`], in bytes.
 pub const MAX_RAW_BYTES: usize = 16 * 1024;
 /// Most notes and help children shown per diagnostic; the rest are counted, not listed.
-pub const MAX_NOTES: usize = 12;
+pub(crate) const MAX_NOTES: usize = 12;
 /// Longest display name shown in a location, in columns.
 const MAX_NAME_COLS: usize = 48;
 /// Longest source excerpt in a construct step, in columns.
@@ -152,6 +152,10 @@ thread_local! {
     pub(crate) static CELLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// Characters scanned to compute display columns.
     pub(crate) static SCANNED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Characters examined while wrapping text.
+    pub(crate) static WRAPPED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Candidate originals examined while matching echoes.
+    pub(crate) static ECHO_PROBES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Adds to a work counter.
@@ -177,7 +181,7 @@ pub enum Detail {
 
 impl Detail {
     /// Every level, shallowest first.
-    pub const ALL: [Detail; 4] = [
+    pub const ALL: &'static [Detail] = &[
         Detail::Summary,
         Detail::Snippet,
         Detail::Context,
@@ -202,7 +206,8 @@ impl Detail {
     /// Reads a level from its name or its number `0` to `3`; anything else is `None`.
     pub fn parse(s: &str) -> Option<Detail> {
         Detail::ALL
-            .into_iter()
+            .iter()
+            .copied()
             .find(|d| s == d.name() || s.len() == 1 && s.as_bytes()[0] == b'0' + d.number())
     }
 
@@ -603,6 +608,30 @@ struct Rule {
     subject: Option<String>,
 }
 
+/// How many diagnostics a [`Report`] holds, counted by occurrence.
+///
+/// A diagnostic that rustc reported twice with the same code, message and place counts twice.
+/// `hidden_noise` and `hidden_echo` are parts of `errors`, `warnings` and `other` that are hidden
+/// unless asked for (generated-code warnings and the repeated reports of a type error inside the
+/// generated glue); they do not depend on [`RenderOptions`]. `meta` counts rustc's bookkeeping
+/// records (`aborting due to ...`, `N warnings emitted`), which are never diagnostics.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub struct Counts {
+    /// Errors, internal compiler errors included.
+    pub errors: usize,
+    /// Warnings.
+    pub warnings: usize,
+    /// Notes, help and every other level.
+    pub other: usize,
+    /// Occurrences hidden because they only describe generated glue.
+    pub hidden_noise: usize,
+    /// Occurrences hidden because they repeat an error already shown, inside generated code.
+    pub hidden_echo: usize,
+    /// Bookkeeping records that are not diagnostics.
+    pub meta: usize,
+}
+
 /// A set of mapped diagnostics classified, deduplicated, ordered and numbered for rendering.
 ///
 /// Building a report does the work that does not depend on [`RenderOptions`], so one report can
@@ -727,6 +756,16 @@ fn stage_word(k: SegmentKind) -> &'static str {
         SegmentKind::StreamMap => "map",
         SegmentKind::StreamFilter => "filter",
         _ => "filter_map",
+    }
+}
+
+impl std::fmt::Debug for Report<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Report")
+            .field("display_name", &self.ctx.display_name)
+            .field("diagnostics", &self.entries.len())
+            .field("counts", &self.counts())
+            .finish()
     }
 }
 
@@ -960,17 +999,30 @@ impl<'a> Report<'a> {
         }
     }
 
-    /// Occurrences of errors, warnings and other diagnostics, hidden ones included.
+    /// Occurrences of every kind of diagnostic, hidden ones included.
     ///
-    /// Use it for the exit code: an error that is hidden as generated noise still counts.
-    pub fn counts(&self) -> (usize, usize, usize) {
-        let mut c = (0, 0, 0);
+    /// Use it for the exit code: an error that is hidden as generated noise still counts. The
+    /// numbers do not depend on [`RenderOptions`].
+    pub fn counts(&self) -> Counts {
+        let mut c = Counts {
+            errors: 0,
+            warnings: 0,
+            other: 0,
+            hidden_noise: 0,
+            hidden_echo: 0,
+            meta: self.meta,
+        };
         for e in &self.entries {
             let n = e.repeats;
             match level_rank(&e.d.level) {
-                0 => c.0 += n,
-                1 => c.1 += n,
-                _ => c.2 += n,
+                0 => c.errors += n,
+                1 => c.warnings += n,
+                _ => c.other += n,
+            }
+            match e.class {
+                Class::Visible => {}
+                Class::Noise => c.hidden_noise += n,
+                Class::Echo => c.hidden_echo += n,
             }
         }
         c
@@ -2100,7 +2152,7 @@ struct Selection {
 }
 
 /// One step of a construct path.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ConstructStep {
     /// What the segment is, for example [`SegmentKind::StreamMap`].
@@ -2950,7 +3002,7 @@ impl<'a> Report<'a> {
             });
         }
         hidden.sort_by_key(|h| h.id[1..].parse::<usize>().unwrap_or(0));
-        let (errors, warnings, other) = self.counts();
+        let counts = self.counts();
         let mut next = Vec::new();
         if !sel.hidden_noise.is_empty() || !sel.hidden_echo.is_empty() {
             let args = vec![flags::SHOW_NOISE.to_string()];
@@ -2985,9 +3037,9 @@ impl<'a> Report<'a> {
                 name: opts.detail.name(),
             },
             counts: CountsJson {
-                errors,
-                warnings,
-                other,
+                errors: counts.errors,
+                warnings: counts.warnings,
+                other: counts.other,
                 shown: sel.expanded.len() + sel.collapsed.len(),
                 hidden_noise: sel
                     .hidden_noise
@@ -3245,7 +3297,14 @@ mod tests {
     use serde_json::json;
 
     fn reset() {
-        for c in [&SNIPPETS, &EXCERPTS, &CELLS, &SCANNED] {
+        for c in [
+            &SNIPPETS,
+            &EXCERPTS,
+            &CELLS,
+            &SCANNED,
+            &WRAPPED,
+            &ECHO_PROBES,
+        ] {
             c.with(|c| c.set(0));
         }
     }
@@ -3497,6 +3556,9 @@ mod tests {
         assert!(!far.contains("let b = 2"), "{far}");
         let near = two_line_snippet("let b", "let c");
         assert!(!near.contains("more lines"), "{near}");
+        let two = two_line_snippet("x: i32", "let c");
+        assert!(two.contains("  : ... 2 more lines\n"), "{two}");
+        assert!(!two.contains("let b = 2"), "{two}");
         let apart = two_line_snippet("let a", "let c");
         assert!(apart.contains("3 |     let b = 2;"), "{apart}");
         assert!(!apart.contains("more lines"), "{apart}");
@@ -3523,5 +3585,93 @@ mod tests {
         let human = Report::new(&ctx, &mapped).render_human(&RenderOptions::default());
         let expected = "1 | fn f(x: i32) -> i32 { x + 1 }\n  |      ------     ---   ^^^^^ sum\n  |      |          |\n  |      |          ret\n  |      param\n";
         assert!(human.contains(expected), "{human}");
+    }
+    fn glue_and_mapped(src: &str, program: &GeneratedProgram, n: usize) -> Vec<MappedDiagnostic> {
+        let at = program.rust.find("x + 1").unwrap();
+        let is_gen = |f: &str| f == "gen.rs";
+        let remapper = Remapper::new(program, src, &is_gen);
+        let mut out = Vec::new();
+        for i in 0..n {
+            for (pos, len) in [(at, 1), (0, 1)] {
+                let d: RustcDiagnostic = serde_json::from_value(json!({
+                    "message": format!("mismatched types {i}"), "code": {"code": "E0308"}, "level": "error",
+                    "spans": [{"file_name": "gen.rs", "byte_start": pos, "byte_end": pos + len, "is_primary": true, "label": "x"}],
+                    "children": [], "rendered": null
+                }))
+                .unwrap();
+                out.push(remapper.remap(&d));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn matching_echoes_to_their_originals_does_a_bounded_amount_of_work_per_diagnostic() {
+        let src = "fn f(x: i32) -> i32 { x + 1 }\nrange(0, 2).map(f).return";
+        let program = marigold_generate(src).unwrap();
+        let mut probes = Vec::new();
+        for n in [200usize, 4000] {
+            let mapped = glue_and_mapped(src, &program, n);
+            let ctx = ReportContext::new(src, "p.marigold", &program, "");
+            reset();
+            let report = Report::new(&ctx, &mapped);
+            assert_eq!(
+                report.counts().hidden_echo,
+                n,
+                "every glue error echoes a mapped one"
+            );
+            probes.push((n, read(&ECHO_PROBES)));
+        }
+        assert!(probes[0].1 > 0, "the counter must be live: {probes:?}");
+        assert!(
+            probes[1].1 <= 8 * probes[1].0,
+            "echo matching must be linear, probes: {probes:?}"
+        );
+    }
+
+    #[test]
+    fn wrapping_a_long_unbroken_word_is_linear() {
+        let mut work = Vec::new();
+        for n in [10_000usize, 40_000] {
+            reset();
+            let lines = wrap(&"a".repeat(n), 20);
+            assert_eq!(lines.len(), n / 20);
+            work.push((n, read(&WRAPPED)));
+        }
+        assert!(work[0].1 > 0, "the counter must be live: {work:?}");
+        assert!(work[1].1 <= 3 * work[1].0, "{work:?}");
+    }
+
+    #[test]
+    fn titles_and_labels_are_capped_before_they_are_wrapped() {
+        let src = "fn f(x: i32) -> i32 { x + 1 }\nrange(0, 2).map(f).return";
+        let program = marigold_generate(src).unwrap();
+        let at = program.rust.find("x + 1").unwrap();
+        let is_gen = |f: &str| f == "gen.rs";
+        let remapper = Remapper::new(&program, src, &is_gen);
+        let huge = "z".repeat(1 << 20);
+        let d: RustcDiagnostic = serde_json::from_value(json!({
+            "message": huge, "code": {"code": "E0308"}, "level": "error",
+            "spans": [{"file_name": "gen.rs", "byte_start": at, "byte_end": at + 1, "is_primary": true, "label": huge}],
+            "children": [{"message": huge, "level": "note", "spans": [], "children": []}], "rendered": null
+        }))
+        .unwrap();
+        let mapped = vec![remapper.remap(&d)];
+        let ctx = ReportContext::new(src, "p.marigold", &program, "");
+        let report = Report::new(&ctx, &mapped);
+        for detail in Detail::ALL.iter().copied() {
+            reset();
+            let human = report.render_human(&RenderOptions::default().with_detail(detail));
+            assert!(human.len() < 32 * 1024, "{detail:?}: {}", human.len());
+            assert!(
+                read(&WRAPPED) <= 12 * 1024 * 8,
+                "{detail:?}: {} characters wrapped",
+                read(&WRAPPED)
+            );
+            if detail >= Detail::Snippet {
+                assert!(read(&WRAPPED) > 0, "the counter must be live");
+                assert!(human.contains("..."), "a cut title says so: {detail:?}");
+            }
+        }
     }
 }

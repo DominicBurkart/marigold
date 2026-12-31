@@ -31,7 +31,7 @@ fn expect<'a>(src: &'a str, o: &'a RenderOptions) -> Expect<'a> {
         name: NAME,
         width: o.width.clamp(MIN_WIDTH, MAX_WIDTH),
         color: o.color,
-        command: CMD,
+        command: &o.command,
     }
 }
 
@@ -98,7 +98,7 @@ fn t01_every_real_fixture_renders_valid_human_and_json_at_every_level_width_and_
     for (dir, name) in &fixtures {
         let fx = load(dir, name);
         let mapped = remap_all(&fx);
-        for detail in Detail::ALL {
+        for detail in Detail::ALL.iter().copied() {
             for width in WIDTHS {
                 for color in [false, true] {
                     for show_noise in [false, true] {
@@ -122,7 +122,7 @@ fn t02_colour_only_adds_escape_sequences() {
     for (dir, name) in all_fixtures() {
         let fx = load(dir, &name);
         let mapped = remap_all(&fx);
-        for detail in Detail::ALL {
+        for detail in Detail::ALL.iter().copied() {
             let plain = render_with(&fx, &mapped, &opts(detail).with_show_noise(true)).human;
             let colour = render_with(
                 &fx,
@@ -194,7 +194,7 @@ fn t05_levels_disclose_cumulatively_and_each_level_names_the_next_one() {
     let fx = load("report", "n02_map_wrong_param_type");
     let mapped = remap_all(&fx);
     let mut previous: Option<Vec<String>> = None;
-    for detail in Detail::ALL {
+    for detail in Detail::ALL.iter().copied() {
         let r = render_with(&fx, &mapped, &opts(detail).with_limit(1));
         let lines: Vec<String> = lines_of(&r.human).iter().map(|l| l.to_string()).collect();
         if let Some(prev) = previous.filter(|_| detail != Detail::Snippet) {
@@ -292,7 +292,7 @@ fn t08_json_keys_are_exactly_the_documented_set_at_every_level() {
     for (dir, name) in all_fixtures() {
         let fx = load(dir, &name);
         let mapped = remap_all(&fx);
-        for detail in Detail::ALL {
+        for detail in Detail::ALL.iter().copied() {
             let j = render_with(
                 &fx,
                 &mapped,
@@ -453,7 +453,7 @@ fn t13_an_error_that_only_exists_in_generated_code_is_never_hidden() {
     );
     assert_eq!(r.json["diagnostics"][0]["location"], Value::Null);
     assert_eq!(r.json["diagnostics"][0]["unmapped"], "glue");
-    assert_eq!(Report::new(&ctx, &mapped).counts(), (1, 0, 0));
+    assert_eq!(Report::new(&ctx, &mapped).counts().errors, 1);
 }
 
 #[test]
@@ -1041,14 +1041,13 @@ fn t33_counts_include_hidden_diagnostics_so_the_cli_can_decide_the_exit_code() {
         let mapped = remap_all(&fx);
         let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
         let report = Report::new(&ctx, &mapped);
-        let (e, w, o) = report.counts();
+        let e = report.counts().errors;
         let real_errors = mapped
             .iter()
             .filter(|d| {
                 d.level == marigold_grammar::rustc_json::Level::Error && !(d.spans_empty_and_meta())
             })
             .count();
-        let _ = (w, o);
         assert_eq!(e, real_errors, "{name}");
     }
 }
@@ -1083,7 +1082,7 @@ fn t35_an_empty_input_renders_nothing_and_valid_json() {
     let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
     let none: Vec<MappedDiagnostic> = vec![];
     let r = Report::new(&ctx, &none);
-    for detail in Detail::ALL {
+    for detail in Detail::ALL.iter().copied() {
         let o = opts(detail);
         assert_eq!(r.render_human(&o), "");
         let j = r.json_value(&o);
@@ -1162,7 +1161,7 @@ fn t37_hints_are_the_exact_command_that_expands_the_diagnostic() {
 
 #[test]
 fn t38_detail_names_and_numbers_round_trip() {
-    for d in Detail::ALL {
+    for d in Detail::ALL.iter().copied() {
         assert_eq!(Detail::parse(d.name()), Some(d));
         assert_eq!(Detail::parse(&d.number().to_string()), Some(d));
         assert_eq!(
@@ -1494,11 +1493,13 @@ fn t45_crlf_sources_show_clean_lines_and_the_marks_stop_before_the_carriage_retu
 
 #[test]
 fn t46_control_characters_bidi_overrides_and_invisible_characters_are_made_visible() {
-    let s = synth("let b: u8 = \"\u{1b}[31m\u{202e}\u{200b}\u{7f}\"; b", false);
+    let more = "\u{2028}\u{2029}\u{2066}\u{2069}\u{200e}\u{200f}\u{2060}\u{2064}\u{e0001}\u{e0041}\u{e007f}";
+    let head = "\u{1b}[31m\u{202e}\u{200b}\u{7f}";
+    let s = synth(&format!("let b: u8 = \"{head}{more}\"; b"), false);
     let diag = s.at(
-        "\"\u{1b}[31m\u{202e}\u{200b}\u{7f}\"",
+        &format!("\"{head}{more}\""),
         "",
-        Some("lbl\u{1b}[0m"),
+        Some(&format!("lbl\u{1b}[0m{more}")),
     );
     for color in [false, true] {
         let r = s.render(vec![diag.clone()], &opts(Detail::Raw).with_color(color));
@@ -1508,6 +1509,10 @@ fn t46_control_characters_bidi_overrides_and_invisible_characters_are_made_visib
             "{plain}"
         );
         assert!(plain.contains("lbl\\u{1b}[0m"), "{plain}");
+        assert!(
+            plain.contains("\\u{2028}\\u{2029}\\u{2066}\\u{2069}\\u{200e}\\u{200f}\\u{2060}\\u{2064}\\u{e0001}\\u{e0041}\\u{e007f}"),
+            "{plain}"
+        );
         assert!(!plain.chars().any(hostile));
     }
 }
@@ -1606,7 +1611,7 @@ fn t50_a_hostile_display_name_and_a_hostile_message_are_neutralised() {
     let name = format!("dir/\u{1b}[31m{}\u{202e}.marigold", "n".repeat(300));
     let ctx = ReportContext::new(&s.src, &name, &s.program, "");
     let report = Report::new(&ctx, &mapped);
-    for detail in Detail::ALL {
+    for detail in Detail::ALL.iter().copied() {
         let o = opts(detail);
         let human = report.render_human(&o);
         assert!(!human.chars().any(hostile), "{detail:?}");
@@ -1648,13 +1653,13 @@ fn t51_many_diagnostics_stay_inside_a_byte_budget_per_level() {
     let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
     let report = Report::new(&ctx, &many);
     let budget = [8 * 1024, 12 * 1024, 20 * 1024, 20 * 1024];
-    for (detail, max) in Detail::ALL.into_iter().zip(budget) {
+    for (detail, max) in Detail::ALL.iter().copied().zip(budget) {
         let o = opts(detail);
         let h = report.render_human(&o);
         assert!(h.len() <= max, "{detail:?}: {} bytes", h.len());
         let j = report.json_string(&o);
         assert!(j.len() <= max * 12, "{detail:?}: {} json bytes", j.len());
-        assert_eq!(report.counts().0, 5000);
+        assert_eq!(report.counts().errors, 5000);
     }
 }
 
@@ -1737,14 +1742,14 @@ fn t54_json_for_a_garbage_input_is_still_valid() {
     diags[0].spans[0].byte_end = 3;
     diags[1].spans.clear();
     diags[2].spans[0].file_name = "other.rs".into();
-    for detail in Detail::ALL {
+    for detail in Detail::ALL.iter().copied() {
         s.render(diags.clone(), &opts(detail).with_limit(10));
     }
 }
 
 fn arb_body() -> impl Strategy<Value = String> {
     let alphabet: Vec<char> =
-        "abcxyz 0123()+-*;:,<>=!&|_\t日本語é\u{301}😀\u{1b}\u{7f}\u{202e}\u{200b}\u{feff}\u{3000}"
+        "abcxyz 0123()+-*;:,<>=!&|_\t日本語é\u{301}😀\u{1b}\u{7f}\u{202e}\u{200b}\u{feff}\u{3000}\u{2028}\u{2029}\u{2066}\u{2069}\u{200e}\u{200f}\u{2060}\u{e0001}\u{e0041}\u{e007f}"
             .chars()
             .collect();
     proptest::collection::vec(proptest::sample::select(alphabet), 0..80)
@@ -2075,7 +2080,7 @@ fn scenario_human(s: &Scenario) -> String {
     let fx = load(s.dir, s.fixture);
     let mapped = remap_all(&fx);
     let mut out = String::new();
-    for detail in Detail::ALL {
+    for detail in Detail::ALL.iter().copied() {
         let o = opts(detail)
             .with_limit(s.limit)
             .with_show_noise(s.show_noise);
@@ -2096,7 +2101,7 @@ fn scenario_json(s: &Scenario) -> String {
     let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
     let report = Report::new(&ctx, &mapped);
     let mut out = String::new();
-    for detail in Detail::ALL {
+    for detail in Detail::ALL.iter().copied() {
         let o = opts(detail)
             .with_limit(s.limit)
             .with_show_noise(s.show_noise);
@@ -2744,7 +2749,7 @@ fn t62_ids_and_order_do_not_depend_on_the_options() {
             )
         })
         .collect();
-    for detail in Detail::ALL {
+    for detail in Detail::ALL.iter().copied() {
         for width in [60, 80, 200] {
             for limit in [0, 1, 5] {
                 let j = report.json_value(
@@ -2857,4 +2862,1067 @@ fn t65_a_window_never_starts_inside_a_wide_character_and_keeps_combining_marks_w
         }
     }
     assert_eq!(rendered, 25 * 4 * 2);
+}
+
+fn fx_with_diags(dir: &str, name: &str, edit: impl Fn(&str) -> String) -> Fx {
+    let mut fx = load(dir, name);
+    let text = edit(&read(dir, name, "bare.jsonl"));
+    let parsed = marigold_grammar::rustc_json::parse_messages(&text);
+    assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+    fx.diags = parsed.messages.into_iter().map(|m| m.diagnostic).collect();
+    fx
+}
+
+fn synth_fx(s: &Synth) -> Fx {
+    Fx {
+        name: "synthetic".into(),
+        src: s.src.clone(),
+        program: s.program.clone(),
+        generated_file: "gen.rs".into(),
+        prefix: String::new(),
+        diags: vec![],
+    }
+}
+
+fn synth_map(s: &Synth, diags: &[RustcDiagnostic]) -> Vec<MappedDiagnostic> {
+    let is_gen = |f: &str| f == "gen.rs";
+    let remapper = Remapper::new(&s.program, &s.src, &is_gen);
+    diags.iter().map(|d| remapper.remap(d)).collect()
+}
+
+fn many_errors(n: usize) -> (Fx, Vec<MappedDiagnostic>) {
+    let s = synth("let b: u8 = \"y\"; b", false);
+    let diags: Vec<RustcDiagnostic> = (0..n)
+        .map(|i| {
+            let at = s.body_at + 4;
+            gen_diag(
+                &s.program.rust,
+                at,
+                at + 1,
+                Some("label"),
+                "error",
+                Some("E0308"),
+                &format!("mismatched types {i}"),
+            )
+        })
+        .collect();
+    let mapped = synth_map(&s, &diags);
+    (synth_fx(&s), mapped)
+}
+
+fn error_blocks(human: &str) -> Vec<&str> {
+    human
+        .split("\n\n")
+        .filter(|b| b.starts_with("error"))
+        .collect()
+}
+
+#[test]
+fn r2_a1_each_echo_is_attributed_to_its_own_original() {
+    let fx = load("report", "n05_two_stage_echoes");
+    let mapped = remap_all(&fx);
+    let hidden = render_with(
+        &fx,
+        &mapped,
+        &opts(Detail::Context).with_limit(10).with_width(100),
+    );
+    let originals: Vec<&Value> = hidden.json["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|d| d["level"] == "error")
+        .collect();
+    assert_eq!(originals.len(), 2, "{}", hidden.human);
+    for d in &originals {
+        assert_eq!(d["echoes"], 1, "{d}");
+    }
+    let blocks = error_blocks(&hidden.human);
+    assert_eq!(blocks.len(), 2, "{}", hidden.human);
+    for b in blocks {
+        assert_eq!(
+            b.matches("also reported 1 time inside generated code")
+                .count(),
+            1,
+            "{b}"
+        );
+    }
+    let shown = render_with(
+        &fx,
+        &mapped,
+        &opts(Detail::Context)
+            .with_limit(10)
+            .with_show_noise(true)
+            .with_width(100),
+    );
+    let with_loc: Vec<&Value> = shown.json["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|d| d["level"] == "error" && !d["location"].is_null())
+        .collect();
+    assert_eq!(with_loc.len(), 2);
+    for d in with_loc {
+        assert_eq!(d["echoes"], 1, "{d}");
+    }
+}
+
+#[test]
+fn r2_a2_an_echo_that_cannot_be_matched_to_one_original_is_counted_but_not_claimed() {
+    let fx = load("report", "n05_two_stage_echoes");
+    let mut mapped = remap_all(&fx);
+    for d in &mut mapped {
+        if d.primary.as_ref().is_some_and(|p| p.marigold.is_none()) && d.code.is_some() {
+            d.secondary.clear();
+        }
+    }
+    let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+    let report = Report::new(&ctx, &mapped);
+    assert_eq!(report.counts().hidden_echo, 2);
+    let o = opts(Detail::Context).with_limit(10);
+    let human = report.render_human(&o);
+    assert!(!human.contains("also reported"), "{human}");
+    let json = report.json_value(&o);
+    for d in json["diagnostics"].as_array().unwrap() {
+        if d["level"] == "error" {
+            assert_eq!(d["echoes"], 0, "{d}");
+        }
+    }
+    assert!(
+        human.contains("hidden:") && human.contains("2 errors repeated inside generated code"),
+        "{human}"
+    );
+    let mut single = vec![mapped[0].clone(), mapped[2].clone()];
+    single.retain(|d| d.code.is_some());
+    let report = Report::new(&ctx, &single);
+    let human = report.render_human(&o);
+    assert_eq!(
+        human
+            .matches("also reported 1 time inside generated code")
+            .count(),
+        1,
+        "a single candidate is unambiguous: {human}"
+    );
+}
+
+#[test]
+fn r2_a3_rule_help_names_the_function_of_the_stage_and_never_a_placeholder() {
+    for (name, funcs) in [
+        ("n02_map_wrong_param_type", vec!["shout"]),
+        ("n03_filter_returns_non_bool", vec!["pick"]),
+        ("n04_map_two_params", vec!["add"]),
+        ("n05_two_stage_echoes", vec!["f", "g"]),
+    ] {
+        let fx = load("report", name);
+        let mapped = remap_all(&fx);
+        let r = render_with(&fx, &mapped, &opts(Detail::Context).with_limit(10));
+        let mut seen = 0;
+        for d in r.json["diagnostics"].as_array().unwrap() {
+            let Some(e) = d["explanation"].as_object() else {
+                continue;
+            };
+            let help = e["help"].as_str().unwrap();
+            let line = d["location"]["range"]["start_line"].as_u64().unwrap() as usize;
+            let stage_line = fx.src.lines().nth(line - 1).unwrap_or("").to_string();
+            let named: Vec<&&str> = funcs
+                .iter()
+                .filter(|f| stage_line.contains(&format!("({f})")))
+                .collect();
+            assert_eq!(named.len(), 1, "{name}: {stage_line:?}");
+            let f = named[0];
+            assert!(help.contains(&format!("`{f}`")), "{name}: {help}");
+            for other in funcs.iter().filter(|o| *o != f) {
+                assert!(!help.contains(&format!("`{other}`")), "{name}: {help}");
+            }
+            if *f != "f" {
+                assert!(
+                    !help.contains("(f)") && !help.contains("`f`"),
+                    "{name}: {help}"
+                );
+            }
+            seen += 1;
+        }
+        assert!(seen >= 1, "{name}: no explanation seen\n{}", r.human);
+    }
+}
+
+#[test]
+fn r2_a4_the_filter_return_type_rule_needs_its_message_to_fire() {
+    let fx = load("report", "n03_filter_returns_non_bool");
+    let mapped = remap_all(&fx);
+    let fires = render_with(&fx, &mapped, &opts(Detail::Snippet));
+    assert_eq!(
+        fires.json["diagnostics"][0]["explanation"]["rule"],
+        "stage-function-return-type"
+    );
+    let mut other = mapped.clone();
+    for d in &mut other {
+        d.message = "the trait bound `Foo: Bar` is not satisfied".to_string();
+    }
+    let r = render_with(&fx, &other, &opts(Detail::Snippet));
+    for d in r.json["diagnostics"].as_array().unwrap() {
+        assert!(d["explanation"].is_null(), "{d}");
+    }
+    assert!(!r.human.contains("must return `bool`"), "{}", r.human);
+}
+
+#[test]
+fn r2_b_the_hidden_echo_note_is_not_printed_when_the_echoes_are_shown() {
+    let fx = load("report", "n05_two_stage_echoes");
+    let mapped = remap_all(&fx);
+    for detail in [Detail::Snippet, Detail::Context, Detail::Raw] {
+        let o = opts(detail).with_limit(10).with_width(100);
+        let hidden = render_with(&fx, &mapped, &o);
+        assert_eq!(
+            hidden.human.matches("also reported").count(),
+            2,
+            "{detail:?}"
+        );
+        let shown = render_with(&fx, &mapped, &o.clone().with_show_noise(true));
+        assert!(
+            !shown.human.contains("also reported") && !shown.human.contains("(hidden"),
+            "{detail:?}\n{}",
+            shown.human
+        );
+    }
+}
+
+fn check_hints(fx: &Fx, mapped: &[MappedDiagnostic], o: &RenderOptions) -> usize {
+    let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+    let report = Report::new(&ctx, mapped);
+    let human = report.render_human(o);
+    let json = report.json_value(o);
+    let base = o.command.clone();
+    let before = expanded_ids(&human);
+    let mut checked = 0;
+    let apply = |p: &RenderOptions, why: &str, context: &str| {
+        let again = report.render_human(p);
+        let again_json = report.json_value(p);
+        match why {
+            "show hidden generated-code diagnostics" | "show_hidden" => {
+                assert!(p.show_noise, "{context}");
+                assert_eq!(
+                    (p.detail, p.limit, &p.only),
+                    (o.detail, o.limit, &o.only),
+                    "{context}"
+                );
+                assert!(!again.contains("hidden:"), "{context}\n{again}");
+                assert_eq!(again_json["counts"]["hidden_noise"], 0, "{context}");
+                assert_eq!(again_json["counts"]["hidden_echo"], 0, "{context}");
+            }
+            "expand more diagnostics" | "expand_more" => {
+                assert!(p.limit > o.limit, "{context}");
+                assert_eq!(
+                    (p.detail, p.show_noise, &p.only),
+                    (o.detail, o.show_noise, &o.only),
+                    "{context}"
+                );
+                assert!(
+                    expanded_ids(&again).len() > before.len(),
+                    "{context}\n{again}"
+                );
+            }
+            "expand one diagnostic" => {
+                assert_eq!(p.only.len(), 1, "{context}");
+                assert_eq!(p.detail, Detail::Snippet, "{context}");
+                assert_eq!(expanded_ids(&again), p.only, "{context}\n{again}");
+            }
+            "list them all" | "list_omitted" => {
+                assert_eq!(p.detail, Detail::Summary, "{context}");
+                assert_eq!(p.show_noise, o.show_noise, "{context}");
+                assert!(!again.contains("... and "), "{context}\n{again}");
+                assert_eq!(again_json["counts"]["omitted"], 0, "{context}");
+            }
+            "" | "expand" => {
+                assert_eq!(p.only.len(), 1, "{context}");
+                assert!(
+                    p.detail > o.detail || o.detail == Detail::Summary,
+                    "{context}"
+                );
+                assert_eq!(expanded_ids(&again), p.only, "{context}\n{again}");
+                assert_eq!(
+                    again_json["diagnostics"][0]["disclosure"]["level"],
+                    p.detail.number(),
+                    "{context}"
+                );
+            }
+            other => panic!("{context}: hint with an unknown purpose {other:?}"),
+        }
+    };
+    for (cmd, why) in human_hints(&human) {
+        let context = format!("{} {o:?} hint {cmd:?} ({why})", fx.name);
+        let p = options_from_command(&cmd, &base, o).unwrap_or_else(|e| panic!("{context}: {e}"));
+        apply(&p, &why, &context);
+        checked += 1;
+    }
+    let mut jhints: Vec<&Value> = json["disclosure"]["next"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .collect();
+    for d in json["diagnostics"].as_array().unwrap() {
+        jhints.extend(d["disclosure"]["next"].as_array().unwrap());
+    }
+    for h in jhints {
+        let cmd = h["command"].as_str().unwrap();
+        let args: Vec<&str> = h["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a.as_str().unwrap())
+            .collect();
+        assert_eq!(
+            cmd,
+            format!("{base} {}", args.join(" ")),
+            "args and command agree"
+        );
+        let context = format!("{} {o:?} json hint {cmd:?}", fx.name);
+        let p = options_from_command(cmd, &base, o).unwrap_or_else(|e| panic!("{context}: {e}"));
+        apply(&p, h["why"].as_str().unwrap(), &context);
+        checked += 1;
+    }
+    checked
+}
+
+#[test]
+fn r2_c1_a_printed_hint_preserves_the_options_in_effect_and_does_what_it_says() {
+    let (many_fx, many) = many_errors(30);
+    let mut checked = 0;
+    let cases: Vec<(Fx, Vec<MappedDiagnostic>)> = ["n05_two_stage_echoes"]
+        .iter()
+        .map(|n| ("report", *n))
+        .chain([
+            ("remap", "f06_mismatched_variable_types"),
+            ("remap", "f03_type_error_in_fn_body"),
+        ])
+        .map(|(d, n)| {
+            let fx = load(d, n);
+            let mapped = remap_all(&fx);
+            (fx, mapped)
+        })
+        .chain(std::iter::once((many_fx, many)))
+        .collect();
+    for (fx, mapped) in &cases {
+        for detail in [Detail::Summary, Detail::Snippet, Detail::Context] {
+            for show_noise in [false, true] {
+                for limit in [0usize, 1, 2, 5] {
+                    let o = opts(detail)
+                        .with_limit(limit)
+                        .with_show_noise(show_noise)
+                        .with_command("marigold build --message-format json prog.marigold");
+                    checked += check_hints(fx, mapped, &o);
+                }
+            }
+        }
+    }
+    assert!(checked > 150, "{checked}");
+}
+
+#[test]
+fn r2_c2_hints_keep_only_and_default_options_are_not_spelled_out() {
+    let fx = load("remap", "f06_mismatched_variable_types");
+    let mapped = remap_all(&fx);
+    let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+    let report = Report::new(&ctx, &mapped);
+    let plain = report.render_human(&opts(Detail::Snippet).with_limit(1));
+    assert!(
+        plain.contains("more: marigold build --limit 4   (expand more diagnostics)"),
+        "{plain}"
+    );
+    let ctxlvl = report.render_human(&opts(Detail::Context).with_limit(1));
+    assert!(
+        ctxlvl.contains(
+            "more: marigold build --detail context --limit 4   (expand more diagnostics)"
+        ),
+        "{ctxlvl}"
+    );
+    let noisy = report.render_human(&opts(Detail::Snippet).with_limit(2).with_show_noise(true));
+    assert!(
+        noisy.contains("more: marigold build --limit 5 --show-noise   (expand more diagnostics)"),
+        "{noisy}"
+    );
+    let only = report.render_human(&opts(Detail::Summary).with_only(["d1", "d3"]));
+    assert!(only.contains("--only d1 --detail snippet"), "{only}");
+}
+
+#[test]
+fn r2_d1_the_primary_mark_is_always_in_view_and_a_far_secondary_is_summarised() {
+    let fx = load("report", "n07_long_line_far_secondary");
+    let mapped = remap_all(&fx);
+    let src_line = fx.src.lines().next().unwrap();
+    let secondary_col = src_line.find("String").unwrap() + 1;
+    for width in [60usize, 72, 80, 100, 120, 200, 400] {
+        for detail in [Detail::Snippet, Detail::Context, Detail::Raw] {
+            let r = render_with(&fx, &mapped, &opts(detail).with_width(width));
+            let lines = lines_of(&r.human);
+            let src_at = lines
+                .iter()
+                .position(|l| l.starts_with("1 | "))
+                .expect(&r.human);
+            let source = &lines[src_at][4..];
+            let marks = lines[src_at + 1]
+                .trim_start()
+                .strip_prefix("| ")
+                .unwrap_or("");
+            let caret = marks
+                .find('^')
+                .unwrap_or_else(|| panic!("{width}: no primary mark\n{}", r.human));
+            let run = marks[caret..].chars().take_while(|c| *c == '^').count();
+            assert_eq!(
+                &source[caret..caret + 1],
+                "x",
+                "{width}: the mark must sit under the primary text\n{}",
+                r.human
+            );
+            assert!(run >= 1);
+            let dash = marks.contains('-');
+            let also = r.human.contains(&format!("at column {secondary_col}"));
+            assert!(
+                dash != also,
+                "{width}: the far secondary is either marked or listed, not both or neither\n{}",
+                r.human
+            );
+            if also {
+                assert!(r.human.contains("expected due to this"), "{}", r.human);
+            }
+        }
+    }
+}
+
+#[test]
+fn r2_d2_a_huge_line_with_far_apart_spans_keeps_the_primary_and_lists_the_other() {
+    let body = format!("let q: String = {}x; 0", "x + ".repeat(6000));
+    let s = synth(&body, false);
+    let first = s.body_at + body.find("String").unwrap();
+    let last = s.body_at + body.rfind('x').unwrap();
+    let d: RustcDiagnostic = serde_json::from_value(json!({
+        "message": "mismatched types", "code": {"code": "E0308"}, "level": "error",
+        "spans": [
+            {"file_name": "gen.rs", "byte_start": last, "byte_end": last + 1, "is_primary": true, "label": "expected `String`, found `i32`"},
+            {"file_name": "gen.rs", "byte_start": first, "byte_end": first + 6, "is_primary": false, "label": "expected due to this"}
+        ],
+        "children": [], "rendered": null
+    })).unwrap();
+    for width in [60usize, 80, 400] {
+        let r = s.render(vec![d.clone()], &opts(Detail::Snippet).with_width(width));
+        assert!(r.human.contains('^'), "{width}\n{}", r.human);
+        assert!(r.human.contains("at column 25"), "{width}\n{}", r.human);
+    }
+}
+
+fn hostile_name() -> &'static str {
+    "\u{1b}[31mX\u{1b}]0;pwned\u{7}\u{202e}\u{2028}\u{2029}\u{2066}\u{200e}\u{e0041}"
+}
+
+#[test]
+fn r2_e1_a_hostile_type_name_in_a_rule_title_is_neutralised_at_every_level() {
+    let hostile_json =
+        "\\u001b[31mX\\u001b]0;pwned\\u0007\\u202e\\u2028\\u2029\\u2066\\u200e\\udb40\\udc41";
+    let fx = fx_with_diags("report", "n06_copy_item_type", |raw| {
+        raw.replace(
+            "String: std::marker::Copy",
+            &format!("{hostile_json}: std::marker::Copy"),
+        )
+    });
+    let mapped = remap_all(&fx);
+    assert!(mapped.iter().any(|d| d.message.contains('\u{1b}')));
+    for detail in Detail::ALL.iter().copied() {
+        for color in [false, true] {
+            for width in [60usize, 80] {
+                let o = opts(detail)
+                    .with_limit(5)
+                    .with_color(color)
+                    .with_width(width);
+                let r = render_with(&fx, &mapped, &o);
+                assert!(
+                    r.human
+                        .contains("\\u{1b}[31mX\\u{1b}]0;pwned\\u{7}\\u{202e}\\u{2028}")
+                        || detail == Detail::Summary,
+                    "{detail:?} {width}\n{}",
+                    r.human
+                );
+                let plain = strip_ansi(&r.human);
+                assert!(!plain.chars().any(hostile), "{detail:?}\n{plain}");
+                if color {
+                    assert_eq!(
+                        plain,
+                        render_with(&fx, &mapped, &o.clone().with_color(false)).human,
+                        "colour only adds escape sequences"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn r2_e2_a_hostile_command_is_neutralised_in_every_hint() {
+    let (fx, mapped) = many_errors(30);
+    let cmd = format!("marigold build {}", hostile_name());
+    for detail in Detail::ALL.iter().copied() {
+        for limit in [1usize, 5] {
+            let o = opts(detail)
+                .with_limit(limit)
+                .with_command(&cmd)
+                .with_show_noise(true);
+            let r = render_with(&fx, &mapped, &o);
+            assert!(r.human.contains("more: "), "{detail:?}\n{}", r.human);
+            assert!(!r.human.chars().any(hostile), "{detail:?}\n{}", r.human);
+        }
+    }
+}
+
+#[test]
+fn r2_e3_line_and_paragraph_separators_and_tag_characters_are_escaped_everywhere() {
+    let s = synth("let b: u8 = \"a\u{2028}b\u{2029}c\u{e0041}\"; b", false);
+    let mut d = s.at(
+        "\"a\u{2028}b\u{2029}c\u{e0041}\"",
+        "",
+        Some("lbl\u{2028}x\u{2066}y"),
+    );
+    d.message = "bad\u{2028}message\u{2029}here\u{e0020}".to_string();
+    for detail in Detail::ALL.iter().copied() {
+        let r = s.render(vec![d.clone()], &opts(detail));
+        assert!(!r.human.chars().any(hostile), "{detail:?}\n{}", r.human);
+        assert!(r.human.contains("\\u{2028}"), "{detail:?}\n{}", r.human);
+    }
+}
+
+#[test]
+fn r2_f_a_context_source_that_differs_from_the_remappers_never_panics() {
+    let fixtures = [
+        ("report", "n05_two_stage_echoes"),
+        ("report", "n02_map_wrong_param_type"),
+        ("report", "n06_copy_item_type"),
+        ("remap", "f01_undefined_fn"),
+        ("remap", "f03_type_error_in_fn_body"),
+    ];
+    for (dir, name) in fixtures {
+        let fx = load(dir, name);
+        let mapped = remap_all(&fx);
+        let half = (0..=fx.src.len() / 2)
+            .rev()
+            .find(|i| fx.src.is_char_boundary(*i))
+            .unwrap();
+        let wide: String = fx
+            .src
+            .chars()
+            .map(|c| if c.is_ascii_alphabetic() { 'é' } else { c })
+            .collect();
+        let others = [
+            String::new(),
+            "x".to_string(),
+            "日本語".repeat(40),
+            "😀".repeat(30),
+            fx.src[..half].to_string(),
+            wide,
+            "\r\n".repeat(50),
+        ];
+        for other in &others {
+            let ctx = ReportContext::new(other, NAME, &fx.program, &fx.prefix);
+            let report = Report::new(&ctx, &mapped);
+            for detail in Detail::ALL.iter().copied() {
+                let o = opts(detail).with_limit(10).with_show_noise(true);
+                let human = report.render_human(&o);
+                assert!(human.is_empty() || human.ends_with('\n'));
+                let j = report.json_string(&o);
+                serde_json::from_str::<Value>(&j).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+fn r2_h_an_edit_is_never_printed_as_a_truncated_literal() {
+    let fx = load("remap", "f12_moved_value_clone_suggestion");
+    let mut mapped = remap_all(&fx);
+    let long = "abcdefghij".repeat(10);
+    let set = |mapped: &mut Vec<MappedDiagnostic>, text: &str| {
+        let mut n = 0;
+        for d in mapped.iter_mut() {
+            for c in &mut d.children {
+                let spans = std::iter::once(&mut c.primary)
+                    .flatten()
+                    .chain(c.secondary.iter_mut());
+                for s in spans {
+                    if let Some(g) = s.suggestion.as_mut() {
+                        g.replacement = text.to_string();
+                        n += 1;
+                    }
+                }
+            }
+        }
+        assert!(n > 0);
+    };
+    set(&mut mapped, &long);
+    let r = render_with(&fx, &mapped, &opts(Detail::Context));
+    let edit: Vec<&str> = r
+        .human
+        .lines()
+        .filter(|l| l.contains("edit:") || l.starts_with("          "))
+        .collect();
+    let text = edit.join(" ");
+    assert!(text.contains("100 characters"), "{}", r.human);
+    assert!(
+        !text.contains("...`") && !text.contains(&long[..30]),
+        "{}",
+        r.human
+    );
+    set(&mut mapped, "a\tb\nc");
+    let r = render_with(&fx, &mapped, &opts(Detail::Context));
+    assert!(!r.human.contains("a    b"), "{}", r.human);
+    assert!(r.human.contains("5 characters"), "{}", r.human);
+    set(&mut mapped, "short");
+    let r = render_with(&fx, &mapped, &opts(Detail::Context));
+    assert!(r.human.contains("`short`"), "{}", r.human);
+}
+
+#[test]
+fn r2_i_the_json_schema_is_documented_in_the_module() {
+    let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/report.rs"))
+        .unwrap();
+    let docs: String = text
+        .lines()
+        .take_while(|l| l.starts_with("//!") || l.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut keys: Vec<&str> = Vec::new();
+    for list in [
+        JSON_TOP_KEYS,
+        JSON_COUNTS_KEYS,
+        JSON_DIAG_L0,
+        JSON_DIAG_L1,
+        JSON_DIAG_L2,
+        JSON_DIAG_L3,
+    ] {
+        keys.extend_from_slice(list);
+    }
+    keys.extend([
+        "why",
+        "adds",
+        "args",
+        "command",
+        "detail_name",
+        "start_column",
+        "end_column",
+        "marks",
+        "precision",
+        "approximate",
+        "role",
+        "applicable",
+        "alternatives",
+        "same_cause_as",
+        "next",
+    ]);
+    for k in keys {
+        assert!(
+            docs.contains(&format!("`{k}`")),
+            "the module docs never explain the JSON key `{k}`"
+        );
+    }
+    for word in ["occurrences", "entries", "T6", "not accepted"] {
+        assert!(docs.contains(word), "the module docs must say {word:?}");
+    }
+    assert!(text.contains("# JSON") || docs.contains("# JSON"));
+}
+
+fn many_with_command(n: usize, command: &str) -> (Fx, Vec<MappedDiagnostic>, RenderOptions) {
+    let (fx, mapped) = many_errors(n);
+    (fx, mapped, opts(Detail::Snippet).with_command(command))
+}
+
+#[test]
+fn r2_j_more_hints_are_never_truncated_at_any_width() {
+    let command = "marigold build --message-format json --manifest-path /very/long/path/to/some/project/Cargo.toml prog.marigold";
+    for width in [60usize, 72, 80] {
+        let (fx, mapped, o) = many_with_command(40, command);
+        for detail in [Detail::Summary, Detail::Snippet] {
+            let o = o
+                .clone()
+                .with_width(width)
+                .with_detail(detail)
+                .with_limit(1);
+            let r = render_with(&fx, &mapped, &o);
+            let hints = human_hints(&r.human);
+            assert!(hints.len() >= 2, "{width}\n{}", r.human);
+            for (cmd, why) in &hints {
+                assert!(
+                    cmd.starts_with(command) && !cmd.contains("..."),
+                    "{width}: {cmd:?}"
+                );
+                assert!(
+                    !why.contains("...") && !why.is_empty() || cmd.contains("--only"),
+                    "{width}: {why:?}"
+                );
+                options_from_command(cmd, command, &o).unwrap();
+            }
+            assert!(
+                hints.iter().any(|(_, why)| why == "list them all"),
+                "{width}\n{}",
+                r.human
+            );
+            assert!(
+                r.human.contains("... and 19 more diagnostics")
+                    || r.human.contains("... and 20 more diagnostics"),
+                "{}",
+                r.human
+            );
+        }
+    }
+}
+
+#[test]
+fn r2_k1_child_notes_carry_the_precision_of_their_location() {
+    if !DEFAULT_FEATURES {
+        return;
+    }
+    let fx = load("remap", "f12_moved_value_clone_suggestion");
+    let mapped = remap_all(&fx);
+    let r = render_with(
+        &fx,
+        &mapped,
+        &opts(Detail::Context)
+            .with_limit(10)
+            .with_show_noise(true)
+            .with_width(100),
+    );
+    let notes: Vec<&Value> = r.json["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|d| d["notes"].as_array().unwrap().iter())
+        .filter(|n| n["location"]["approximate"] == true)
+        .collect();
+    assert!(
+        !notes.is_empty(),
+        "the fixture needs an approximate child location"
+    );
+    assert!(
+        r.human
+            .lines()
+            .any(|l| l.contains("(at prog.marigold:") && l.contains("~)")),
+        "{}",
+        r.human
+    );
+}
+
+#[test]
+fn r2_k2_the_tilde_legend_is_printed_exactly_when_a_tilde_is_shown_at_any_level() {
+    let mut shown = 0;
+    let mut absent = 0;
+    for (dir, name) in all_fixtures() {
+        let fx = load(dir, name.as_str());
+        let mapped = remap_all(&fx);
+        for detail in Detail::ALL.iter().copied() {
+            for limit in [0usize, 1, 3, 10] {
+                let o = opts(detail).with_limit(limit).with_width(100);
+                let r = render_with(&fx, &mapped, &o);
+                let plain = &r.human;
+                let legend = plain
+                    .lines()
+                    .any(|l| l.starts_with("~ marks an approximate position"));
+                let body: String = plain
+                    .lines()
+                    .filter(|l| !l.starts_with("~ marks an approximate position"))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                let tilde = approx_shown(&body);
+                assert_eq!(
+                    legend, tilde,
+                    "{dir}/{name} {detail:?} limit {limit}\n{plain}"
+                );
+                if tilde {
+                    shown += 1;
+                } else {
+                    absent += 1;
+                }
+            }
+        }
+    }
+    assert!(shown > 20 && absent > 20, "{shown} {absent}");
+}
+
+fn bookkeeping(
+    level: marigold_grammar::rustc_json::Level,
+    message: &str,
+    like: &MappedDiagnostic,
+) -> MappedDiagnostic {
+    let mut d = like.clone();
+    d.level = level;
+    d.message = message.to_string();
+    d.code = None;
+    d.primary = None;
+    d.secondary.clear();
+    d.children.clear();
+    d.rendered = None;
+    d
+}
+
+#[test]
+fn r2_s1_counts_are_a_struct_ice_is_an_error_and_only_real_bookkeeping_is_meta() {
+    use marigold_grammar::rustc_json::Level;
+    let fx = load("remap", "f01_undefined_fn");
+    let base = remap_all(&fx);
+    let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+    let plain = Report::new(&ctx, &base).counts();
+    assert_eq!((plain.errors, plain.warnings, plain.other), (1, 0, 0));
+    let mut ice = base.clone();
+    ice[0].level = Level::Ice;
+    let c = Report::new(&ctx, &ice).counts();
+    assert_eq!(c.errors, 1, "an internal compiler error is an error: {c:?}");
+    let like = &base[0];
+    let mut mixed = base.clone();
+    mixed.push(bookkeeping(
+        Level::Error,
+        "aborting due to 1 previous error",
+        like,
+    ));
+    mixed.push(bookkeeping(Level::Warning, "1 warning emitted", like));
+    mixed.push(bookkeeping(
+        Level::FailureNote,
+        "For more information about this error",
+        like,
+    ));
+    let c = Report::new(&ctx, &mixed).counts();
+    assert_eq!(
+        (c.errors, c.warnings, c.meta),
+        (1, 0, plain.meta + 3),
+        "{c:?}"
+    );
+    let mut real = base.clone();
+    real.push(bookkeeping(Level::Error, "the program emitted", like));
+    let c = Report::new(&ctx, &real).counts();
+    assert_eq!(
+        (c.errors, c.meta),
+        (2, 0),
+        "an error is never bookkeeping: {c:?}"
+    );
+    let o = opts(Detail::Summary);
+    let j = Report::new(&ctx, &mixed).json_value(&o);
+    assert_eq!(j["counts"]["meta"], plain.meta + 3);
+    let noisy = load("remap", "f03_type_error_in_fn_body");
+    let mapped = remap_all(&noisy);
+    let ctx = ReportContext::new(&noisy.src, NAME, &noisy.program, &noisy.prefix);
+    let c = Report::new(&ctx, &mapped).counts();
+    assert_eq!((c.errors, c.hidden_noise), (1, 3), "{c:?}");
+    assert_eq!(c.warnings, 3);
+    assert_eq!(c.hidden_echo, 0);
+    assert!(format!("{:?}", Report::new(&ctx, &mapped)).contains("Report"));
+    assert_eq!(Detail::ALL.len(), 4);
+}
+
+#[test]
+fn r2_s2_a_whole_expression_location_is_drawn_and_reported_as_such() {
+    use marigold_grammar::remap::Precision;
+    let fx = load("remap", "f01_undefined_fn");
+    let mut mapped = remap_all(&fx);
+    mapped[0].primary.as_mut().unwrap().precision = Precision::Expression;
+    let summary = render_with(&fx, &mapped, &opts(Detail::Summary));
+    assert!(
+        summary.human.contains(":1:") && summary.human.contains("~~ [d1]"),
+        "{}",
+        summary.human
+    );
+    assert!(
+        summary.human.contains("~ marks an approximate position"),
+        "{}",
+        summary.human
+    );
+    let snippet = render_with(&fx, &mapped, &opts(Detail::Snippet));
+    assert!(
+        snippet.human.contains("(whole expression)"),
+        "{}",
+        snippet.human
+    );
+    assert!(
+        snippet
+            .human
+            .lines()
+            .any(|l| l.trim_start().starts_with("| ~")),
+        "{}",
+        snippet.human
+    );
+    assert!(
+        snippet.human.contains("~ marks an approximate position"),
+        "{}",
+        snippet.human
+    );
+    let d = &snippet.json["diagnostics"][0];
+    assert_eq!(d["location"]["precision"], "expression");
+    assert_eq!(d["location"]["approximate"], true);
+    assert_eq!(d["snippet"][0]["annotations"][0]["marks"], "approximate");
+}
+
+#[test]
+fn r2_s3_wide_emoji_before_the_error_keep_the_marks_aligned() {
+    let fx = load("report", "n08_wide_emoji_before_error");
+    let mapped = remap_all(&fx);
+    for width in [60usize, 80, 120] {
+        let r = render_with(&fx, &mapped, &opts(Detail::Snippet).with_width(width));
+        let lines = lines_of(&r.human);
+        let at = lines.iter().position(|l| l.starts_with("1 | ")).unwrap();
+        let marks = lines[at + 1].trim_start().strip_prefix("| ").unwrap();
+        let col = marks.find('^').unwrap();
+        let shown = &lines[at][4..];
+        let before: String = shown.chars().take_while(|_| true).collect();
+        let upto = shown
+            .char_indices()
+            .scan(0usize, |acc, (i, c)| {
+                let w = cols(&c.to_string());
+                let here = *acc;
+                *acc += w;
+                Some((i, here))
+            })
+            .find(|(_, w)| *w >= col)
+            .map(|(i, _)| i)
+            .unwrap();
+        assert!(
+            before[upto..].starts_with('+') || before[upto..].starts_with('x'),
+            "{width}: the caret is under {:?}\n{}",
+            &before[upto..],
+            r.human
+        );
+    }
+}
+
+#[test]
+fn r2_s4_unknown_ids_and_an_empty_selection_still_get_a_footer() {
+    let fx = load("remap", "f01_undefined_fn");
+    let mapped = remap_all(&fx);
+    let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+    let report = Report::new(&ctx, &mapped);
+    let human = report.render_human(&opts(Detail::Snippet).with_only(["d9"]));
+    let lines = lines_of(&human);
+    assert_eq!(
+        lines[0], "error: no diagnostic with id `d9` (ids run from d1 to d1)",
+        "{human}"
+    );
+    assert_eq!(lines[1], "", "{human}");
+    assert!(lines[2].starts_with("no diagnostics shown"), "{human}");
+    let none: Vec<MappedDiagnostic> = vec![];
+    let report = Report::new(&ctx, &none);
+    let human = report.render_human(&opts(Detail::Snippet).with_only(["d1", "d1"]));
+    assert!(
+        human.starts_with(
+            "error: no diagnostic with id `d1` (there are none)\n\nno diagnostics shown"
+        ),
+        "{human}"
+    );
+    assert_eq!(human.matches("no diagnostic with id").count(), 1, "{human}");
+}
+
+#[test]
+fn r2_s5_level_zero_titles_are_cut_at_words_and_stay_distinguishable() {
+    let fx = load("remap", "f06_mismatched_variable_types");
+    let mapped = remap_all(&fx);
+    let r = render_with(&fx, &mapped, &opts(Detail::Summary).with_width(80));
+    let titles: Vec<String> = lines_of(&r.human)
+        .into_iter()
+        .filter(|l| l.contains(" --> "))
+        .map(|l| {
+            let start = l.find("]: ").unwrap() + 3;
+            l[start..l.find(" --> ").unwrap()].to_string()
+        })
+        .collect();
+    assert_eq!(titles.len(), 3, "{}", r.human);
+    assert_ne!(titles[0], titles[1], "d1 and d2 must differ:\n{}", r.human);
+    let full = [
+        "items of stream variable `ys` are not Copy: `String`",
+        "items of stream variable `ys` are not Copy",
+        "items of stream variable `ys` are not Copy",
+    ];
+    for (shown, full) in titles.iter().zip(full) {
+        if let Some((head, tail)) = shown.split_once("...") {
+            let head = head.trim_end_matches(' ');
+            assert!(
+                full.starts_with(head) && full[head.len()..].starts_with(' '),
+                "head of {shown:?} is not word-aligned in {full:?}"
+            );
+            if !tail.is_empty() {
+                let tail = tail.trim_start_matches(' ');
+                assert!(
+                    full.ends_with(tail) && full[..full.len() - tail.len()].ends_with(' '),
+                    "tail of {shown:?} is not word-aligned in {full:?}"
+                );
+            }
+        } else {
+            assert_eq!(shown, full);
+        }
+    }
+}
+
+#[test]
+fn r2_s6_provenance_never_stutters() {
+    for (dir, name) in all_fixtures() {
+        let fx = load(dir, &name);
+        let mapped = remap_all(&fx);
+        let r = render_with(
+            &fx,
+            &mapped,
+            &opts(Detail::Context).with_limit(50).with_show_noise(true),
+        );
+        assert!(
+            !r.human.contains("mapped: not mapped"),
+            "{name}\n{}",
+            r.human
+        );
+    }
+}
+
+#[test]
+fn r2_s7_a_help_that_introduces_a_list_carries_the_list() {
+    let fx = load("remap", "f03_type_error_in_fn_body");
+    let mapped = remap_all(&fx);
+    let r = render_with(&fx, &mapped, &opts(Detail::Context).with_width(100));
+    assert!(
+        r.human.contains("`&i32` implements `Add<i32>`"),
+        "{}",
+        r.human
+    );
+    assert!(
+        !r.human.contains("implement trait `Add<Rhs>`\n"),
+        "{}",
+        r.human
+    );
+}
+
+#[test]
+fn r2_s8_json_snippet_text_is_bounded_and_says_which_columns_it_holds() {
+    let body = format!("let q: String = {}x; 0", "x + ".repeat(60_000));
+    let s = synth(&body, false);
+    let last = s.body_at + body.rfind('x').unwrap();
+    let d: RustcDiagnostic = serde_json::from_value(json!({
+        "message": "mismatched types", "code": {"code": "E0308"}, "level": "error",
+        "spans": [{"file_name": "gen.rs", "byte_start": last, "byte_end": last + 1, "is_primary": true, "label": "here"}],
+        "children": [], "rendered": null
+    })).unwrap();
+    let mapped = synth_map(&s, &[d]);
+    let fx = synth_fx(&s);
+    let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
+    let report = Report::new(&ctx, &mapped);
+    let text = report.json_string(&opts(Detail::Snippet));
+    assert!(
+        text.len() < 16 * 1024,
+        "{} bytes of JSON for one line",
+        text.len()
+    );
+    let j: Value = serde_json::from_str(&text).unwrap();
+    let line = &j["diagnostics"][0]["snippet"][0];
+    let shown = line["text"].as_str().unwrap();
+    let from = line["text_start_column"].as_u64().unwrap() as usize;
+    let to = line["text_end_column"].as_u64().unwrap() as usize;
+    let source_line = fx.src.lines().next().unwrap();
+    let want: String = source_line.chars().skip(from - 1).take(to - from).collect();
+    assert_eq!(shown, want);
+    let ann = &line["annotations"][0];
+    let col = ann["start_column"].as_u64().unwrap() as usize;
+    assert!(
+        from <= col && col <= to,
+        "the annotation must lie in the shown text: {from} {col} {to}"
+    );
+    let short = load("remap", "f01_undefined_fn");
+    let mapped = remap_all(&short);
+    let r = render_with(&short, &mapped, &opts(Detail::Snippet));
+    assert!(r.json["diagnostics"][0]["snippet"][0]
+        .get("text_start_column")
+        .is_none());
 }
