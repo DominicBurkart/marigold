@@ -1,0 +1,24 @@
+struct Set {
+    id: u32,
+    members: u64,
+    universe: u64,
+}
+
+fn union(candidate: &[Set]) -> u64 {
+    candidate.iter().fold(0, |covered, set| covered | set.members)
+}
+
+fn is_cover(candidate: [Set; 4]) -> bool {
+    let covered = union(&candidate);
+    candidate.iter().all(|set| set.universe == covered)
+}
+
+fn ids(cover: [Set; 4]) -> [u32; 4] {
+    cover.map(|set| set.id)
+}
+
+fn lowest_ids(a: &[u32; 4], b: &[u32; 4]) -> std::cmp::Ordering {
+    b.cmp(a)
+}
+
+read_file("sets.csv", csv, struct=Set).ok_or_panic().combinations(4).filter(is_cover).map(ids).keep_first_n(1, lowest_ids).return

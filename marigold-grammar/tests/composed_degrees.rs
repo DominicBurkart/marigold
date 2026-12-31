@@ -92,3 +92,21 @@ fn a_filter_after_the_cap_keeps_the_cap() {
     assert_eq!(stream.time_class, OCombinatorial(3));
     assert!(!stream.exact_time.to_string().contains("n^6"));
 }
+
+#[test]
+fn space_after_a_capped_composed_count_is_not_promoted_to_its_degree() {
+    let program = marigold_analyze(
+        "range(0, 100).filter(f).combinations(3).combinations(2).keep_first_n(5, c).combinations(2).return",
+    )
+    .unwrap();
+    assert_eq!(program.program_space, OCombinatorial(3));
+}
+
+#[test]
+fn choosing_none_of_a_composed_count_keeps_the_single_stage_class() {
+    let exact = sized(".combinations(3).combinations(0)")
+        .exact_time
+        .to_string();
+    assert!(exact.contains("C(n,0)"), "{exact}");
+    assert!(!exact.contains("n^0"), "{exact}");
+}

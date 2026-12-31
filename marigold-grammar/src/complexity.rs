@@ -88,10 +88,12 @@ impl PartialOrd for ComplexityClass {
 }
 
 /// Classes are ordered by how fast they grow with the input size `n`, so the greater of two
-/// classes is never the slower-growing one. `C(n,k)`, `n!/(n-k)!` and `n^k` all have degree
-/// `k`, so a class of higher degree is greater whichever of the three forms it takes. At equal
-/// degree the three grow at the same rate and order as `n^k < C(n,k) < n!/(n-k)!`. Two classes
-/// compare equal only when they are the same class.
+/// classes is never the slower-growing one. The exception is `O(n log k)` with `k <= 1`, where
+/// `log k` is not positive: such a class still ranks above `O(n)` and the degree-1 forms, and
+/// orders by `k` against the other `O(n log k)` classes. `C(n,k)`, `n!/(n-k)!` and `n^k` all
+/// have degree `k`, so a class of higher degree is greater whichever of the three forms it
+/// takes. At equal degree the three grow at the same rate and order as
+/// `n^k < C(n,k) < n!/(n-k)!`. Two classes compare equal only when they are the same class.
 ///
 /// ```
 /// use marigold_grammar::complexity::ComplexityClass;
@@ -730,12 +732,7 @@ impl Symbolic {
                 }
                 Some(total)
             }
-            Symbolic::Product(parts) => multiply(
-                parts
-                    .iter()
-                    .map(|part| part.evaluate(bindings))
-                    .collect::<Option<Vec<BigUint>>>()?,
-            ),
+            Symbolic::Product(parts) => multiply(parts.iter().map(|part| part.evaluate(bindings))),
         }
     }
 
@@ -826,12 +823,9 @@ impl Symbolic {
                 }
                 Some(total)
             }
-            Symbolic::Product(parts) => multiply(
-                parts
-                    .iter()
-                    .map(|part| part.upper_bound_with(bindings))
-                    .collect::<Option<Vec<BigUint>>>()?,
-            ),
+            Symbolic::Product(parts) => {
+                multiply(parts.iter().map(|part| part.upper_bound_with(bindings)))
+            }
         }
     }
 
@@ -1392,17 +1386,24 @@ fn within_bit_limit(n: &BigUint, k: u64) -> bool {
         .is_some_and(|bits| bits <= EVALUATION_BIT_LIMIT)
 }
 
-fn multiply(values: Vec<BigUint>) -> Option<BigUint> {
-    if values.iter().any(Zero::is_zero) {
-        return Some(BigUint::zero());
+fn multiply(values: impl Iterator<Item = Option<BigUint>>) -> Option<BigUint> {
+    let mut zero = false;
+    let mut bits = 0u64;
+    let mut product = Some(BigUint::one());
+    for value in values {
+        let value = value?;
+        zero |= value.is_zero();
+        bits = bits.saturating_add(value.bits());
+        product = match product {
+            Some(product) if !zero && bits <= EVALUATION_BIT_LIMIT => Some(product * value),
+            _ => None,
+        };
     }
-    let bits = values
-        .iter()
-        .try_fold(0u64, |bits, value| bits.checked_add(value.bits()))?;
-    if bits > EVALUATION_BIT_LIMIT {
-        return None;
+    if zero {
+        Some(BigUint::zero())
+    } else {
+        product
     }
-    Some(values.into_iter().product())
 }
 
 /// `n^k`, or `None` past the bit limit. Past the shortcut for `n <= 1`, `bits(n) >= 2`, so the
@@ -1663,7 +1664,7 @@ fn cardinality_to_time_class(cardinality: &Symbolic) -> ComplexityClass {
         base
     };
     match (count_degree(cardinality), class_degree(&base)) {
-        (Some(degree), Some(outermost)) if degree > outermost => {
+        (Some(degree), Some(outermost)) if degree > outermost && !is_capped(cardinality) => {
             ComplexityClass::OPolynomial(degree)
         }
         _ => base,
@@ -3914,6 +3915,7 @@ mod product {
             ("\u{2264}5", Some(1)),
             ("\u{2264}C($n, 2)", Some(2)),
             ("C(C($n, 3), 2)", Some(6)),
+            ("C(min($n, $m), 2)", Some(2)),
             ("C(min(C($n, 3), 5), 2)", Some(0)),
             ("C(\u{2264}min(C($n, 3), 5), 2)", Some(0)),
             ("P($n, 2)^3", Some(6)),

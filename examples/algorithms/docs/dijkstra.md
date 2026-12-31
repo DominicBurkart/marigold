@@ -5,67 +5,89 @@
   graphs", Numerische Mathematik 1:269-271 (doi 10.1007/BF01386390),
   [Wikipedia](https://en.wikipedia.org/wiki/Dijkstra%27s_algorithm)
 - Canonical complexity: O(V^2) with an array scan (O((V+E) log V) with a heap)
-- Analyzer estimate: O(1), exact O(2), space O(2), cardinality 1:
-  `range(0, 9).fold(start, settle).map(distances)`.
 
-The stream carries the round structure: nine rounds, one fold step per round,
-and a map that extracts the distances. Each step settles one vertex. The
-selection of the closest unsettled vertex, the relaxation of its edges and
-the settled flags are `while` loops inside `settle`, over a `[i64; 18]` state
-(nine distances, nine flags) and a 13-edge array declared in the function.
-There is no heap and no sort. Each round scans the nine vertices and loops
-over all 13 edges, so the program does `O(V^2 + V x E)` work, more than the
-canonical O(V^2) of an array scan over an adjacency matrix. The analyzer sees
-none of it (per-item fn cost,
-[#416](https://github.com/DominicBurkart/marigold/issues/416)). The sizes are
-constants, so the stream collapses to O(1)
-([#415](https://github.com/DominicBurkart/marigold/issues/415)). A fold runs
-for the length of its source, so the nine rounds are a worst-case cap rather
-than a data-dependent stop
-([#429](https://github.com/DominicBurkart/marigold/issues/429)).
-The source is vertex 0; the program has no other source.
+## Program
 
-The graph has nine vertices and 13 undirected edges with nonnegative weights.
-The pinned distances from vertex 0 are `[0, 3, 1, 8, 11, 9, 8, 15, 1000000000]`,
-checked against an independent heap-based Dijkstra and a Floyd-Warshall
-script, and against Bellman-Ford in the Rust test. The instance binds each
-component:
+The stream is every ordered pair of vertices:
+`read_file(..).permutations_with_replacement(2)`, V^2 items in row order. The
+first vertex of a pair names the round and the second is one candidate. At the
+start of a round the fold settles the vertex chosen in the round before. Each
+item then relaxes the edge from that vertex to the candidate, if there is one,
+and compares the candidate with the nearest unsettled vertex so far. This is
+the array-scan algorithm with no loop over vertices in a function.
 
-- Vertex 8 has no edges, so it keeps the `1000000000` sentinel.
-- Edges 0-1, 2-5, 4-6 and 3-7 are each longer than the distance gap they
-  span, so the direct edge loses to a cheaper detour.
-- Vertex 3 has two shortest paths (3+5 and 1+7), and vertices 3 and 6 are
-  tied at distance 8 when the next vertex is selected.
-- Edge 5-6 is listed as `[5, 6, 1]` and vertex 6 is settled before 5, so the
-  relaxation from the second endpoint is needed.
+The source is the first vertex of the file. Ids are `0..V` with no gaps. The
+program relies on `permutations_with_replacement` emitting all pairs of one
+first vertex before the next one.
 
-The edge list in the program text is compared with the oracle's edge list.
-The guard reads digits only, so it cannot see a sign flip (weights are
-nonnegative by contract).
+The state holds a map from vertex pairs to weights, a `Node` per vertex and
+the settled and next vertices. An unreachable vertex keeps `u64::MAX`.
 
-Nine rounds are not all needed: seven are the least that give the pinned
-answer (checked: six give `28` for vertex 7). Round eight settles vertex 7,
-which has no unsettled neighbour, and round nine selects the isolated vertex 8
-and returns at the unreachable guard without settling it.
+## Instance
 
-Mutations run against the program (each changes the program file, then
-`cargo test -p algorithms`):
+`data/dijkstra/vertices.csv` and `data/dijkstra/edges.csv` hold nine vertices
+and 13 undirected edges, carried over unchanged from the earlier version of
+this example, where their origin was not recorded. Vertex 8 has no
+edges. Edges 0-1, 2-5, 4-6 and 3-7 are each longer than the distance gap they
+span, so the direct edge loses to a detour. Vertex 3 has two shortest paths,
+vertices 3 and 6 are tied at distance 8, and edge 5-6 is needed from its
+second end.
 
-- Fail the run tests: skipping the relaxation from either endpoint, selecting
-  without the settled flag, selecting the farthest vertex, ignoring the edge
-  weight in the relaxation, source distance 1, six rounds, and changing the
-  weight of edge 2-6 or 4-7 (the last two also fail the edge-list guard).
-- Fail only the complexity test, because the run result is unchanged: eight
-  or seven rounds (the pinned cardinality of the range is nine).
-- Survive: dropping the settled-flag check in the relaxation (equivalent for
-  nonnegative weights). Setting the edge `[5, 4, 2]` to `[5, 4, -12]`
-  separates every variant: vertex 6 is `8` in the original and `4` with the
-  check dropped in the first-endpoint relaxation, and vertex 5 is `9` in the
-  original and `-15` with it dropped in the second-endpoint relaxation (or in
-  both). Setting edge 1-3 to `-9` separates only the second-endpoint
-  variant: vertex 1 is `3` in the original and `-15` in the mutant, while the
-  first-endpoint variant matches the original.
-- Also survive: selecting ties by the later index (the settlement order
-  changes from 3, 6 to 6, 3 but the distances do not), and `>` for `>=` in
-  the unreachable guard (the mutant settles vertex 8 in round nine; it has no
-  edges, so nothing else changes).
+## What Marigold lacks
+
+Numbers such as #499 E6 or #502 S8 name a stage proposed in
+[#499](https://github.com/DominicBurkart/marigold/issues/499) or #502. None
+exists yet.
+
+- The weights cannot reach the fold step as a stream, so the function that
+  builds the initial state reads `edges.csv` with `std::fs`. The analyzer does
+  not see that input. A join of the pairs with the edges on their two ids
+  would replace the map:
+  [#502](https://github.com/DominicBurkart/marigold/issues/502) S8, in the form
+  that keeps unmatched items.
+- The program makes all V rounds even when the rest of the graph is
+  unreachable ([#429](https://github.com/DominicBurkart/marigold/issues/429),
+  #499 E6).
+
+## Analyzer
+
+With the number of vertices named, the stage counts are `$n`, `$n`, `$n^2`,
+and the time class is O(n^2), the canonical class. Space is reported as O(n),
+the vertices buffered by `permutations_with_replacement`. The map of weights
+and the distances held by the fold are not counted
+([#501](https://github.com/DominicBurkart/marigold/issues/501)). Without a
+name the classes are unknown.
+
+## Tests
+
+Bellman-Ford in Rust is the oracle, on the shared graph and on random graphs
+of 1 to 11 vertices with zero weights, repeated edges and unreachable
+vertices. `tests/dijkstra_source_inputs.rs` covers what those graphs do not: a
+vertex file that starts at vertex 2, and a path longer than `u64::MAX`.
+
+## Bench
+
+`dijkstra/10000_vertex_pairs`: one run pushes 10,000 pairs through the stream
+in 296 µs, 30 ns per pair (2026-12-25, 1-minute load below 20), from
+`examples/algorithms`. The bench writes a graph of 100 vertices and 297 edges
+to a temporary directory, because the shared graph gives only 81 pairs.
+
+```sh
+cargo bench --bench algorithms_bench --features tokio,io -- '^dijkstra/'
+```
+
+## Mutants
+
+Each mutant was applied to the program and run with
+`cargo test -p algorithms --features tokio,io`, then removed.
+
+Killed by Bellman-Ford: relaxing a settled vertex; ignoring the weight;
+edges in one direction only; taking the farthest vertex next; the last of two
+repeated edges winning (random graphs only); source distance 1;
+`combinations(2)` for the pairs; a relaxation that overwrites the distance.
+
+Killed only by `tests/dijkstra_source_inputs.rs`: the source fixed at vertex 0;
+`wrapping_add` for `saturating_add`.
+
+Survived: breaking ties between next vertices by the later id, which changes
+the order of settlement and no distance.

@@ -3,6 +3,7 @@ use std::str::FromStr;
 use marigold_grammar::complexity::{
     Cardinality, ComplexityClass, ExactComplexity, ProgramComplexity,
 };
+use marigold_grammar::sizes::InputSizes;
 
 fn analyze_prefix(name: &str, through: Option<&str>) -> ProgramComplexity {
     let path = format!("{}/programs/{name}.marigold", env!("CARGO_MANIFEST_DIR"));
@@ -31,6 +32,29 @@ fn analyze_example(name: &str) -> ProgramComplexity {
         std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("Failed to read {path}: {e}"));
     marigold_grammar::marigold_analyze(&source)
         .unwrap_or_else(|e| panic!("Failed to analyze {path}: {e}"))
+}
+
+fn analyze_with_named_input(name: &str) -> (ProgramComplexity, Vec<String>) {
+    analyze_stages(name, InputSizes::new().bind(0, "n").unwrap())
+}
+
+fn analyze_stages(name: &str, sizes: InputSizes) -> (ProgramComplexity, Vec<String>) {
+    let path = format!("{}/programs/{name}.marigold", env!("CARGO_MANIFEST_DIR"));
+    let source =
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("Failed to read {path}: {e}"));
+    let analysis = marigold_grammar::marigold_analyze_with_sizes(&source, &sizes)
+        .unwrap_or_else(|e| panic!("Failed to analyze {path}: {e}"));
+    let stages = analysis.streams[0]
+        .stages
+        .iter()
+        .map(|stage| {
+            stage
+                .resolution
+                .hi()
+                .map_or_else(|| "?".to_string(), ToString::to_string)
+        })
+        .collect();
+    (analysis.program, stages)
 }
 
 include!(concat!(env!("OUT_DIR"), "/discovered/complexity.rs"));
