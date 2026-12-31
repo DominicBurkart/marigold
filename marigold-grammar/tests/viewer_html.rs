@@ -549,6 +549,10 @@ proptest! {
 fn the_package_leaves_out_the_tests_that_read_the_rest_of_the_workspace() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
+    assert!(
+        manifest.contains("\"tests/emit_document.rs\""),
+        "Cargo.toml must exclude tests/emit_document.rs: it reads ../marigold/tests/golden/emit"
+    );
     for target in ["viewer_js", "viewer_e2e"] {
         for pattern in [format!("tests/{target}.rs"), format!("tests/{target}/**")] {
             assert!(

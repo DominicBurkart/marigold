@@ -6,7 +6,7 @@ authors = ["Dominic <code@dominic.computer>"]
 description = "Grammar for the marigold language."
 license = "Apache-2.0 OR MIT"
 repository = "https://github.com/DominicBurkart/marigold"
-exclude = ["tests/viewer_js.rs", "tests/viewer_js/**", "tests/viewer_e2e.rs", "tests/viewer_e2e/**"]
+exclude = ["tests/emit_document.rs", "tests/viewer_js.rs", "tests/viewer_js/**", "tests/viewer_e2e.rs", "tests/viewer_e2e/**"]
 
 [features]
 default = []
