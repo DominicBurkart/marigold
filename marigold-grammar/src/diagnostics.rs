@@ -277,7 +277,7 @@ pub(crate) fn rule_words(rule: &str) -> String {
         "input_function" | "range_input" => {
             "an input such as `range(0, 10)`, `read_file(...)` or `select_all(...)`"
         }
-        "stream_function" => "a stream function such as `.map(f)` or `.filter(f)`",
+        "stream_function" => "a stream function such as `.map(f)`",
         "output_function" => "an output function (`.return` or `.write_file(...)`)",
         "identifier" | "free_text_identifier" => "a name",
         "type_identifier" | "type_expr" | "type_annotation" => "a type",
@@ -309,7 +309,8 @@ fn join_words(rules: &[String]) -> String {
     match words.as_slice() {
         [] => String::new(),
         [one] => one.clone(),
-        [init @ .., last] => format!("{} or {last}", init.join(", ")),
+        [first, last] => format!("{first} or {last}"),
+        [init @ .., last] => format!("{}, or {last}", init.join(", ")),
     }
 }
 

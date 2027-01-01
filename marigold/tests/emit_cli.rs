@@ -723,20 +723,20 @@ fn compile_errors_exit_one_with_empty_stdout_and_check_style_diagnostics_on_stde
     }
 }
 
-/// Keep the `error[..]` blocks of `marigold check` human output (a line plus its `  help:` lines).
+/// Keep the `error[..]` blocks of `marigold check` human output: the header line and every line
+/// under it (`  help:` lines, the excerpt of a syntax error) up to the next header.
 fn error_blocks(check_stdout: &str) -> String {
     let mut out = String::new();
     let mut keep = false;
     for line in check_stdout.split_inclusive('\n') {
-        if line.starts_with("  help:") {
-            if keep {
-                out.push_str(line);
-            }
-        } else {
+        let header = [": error[", ": warning[", ": information["]
+            .iter()
+            .any(|marker| line.contains(marker));
+        if header {
             keep = line.contains(": error[");
-            if keep {
-                out.push_str(line);
-            }
+        }
+        if keep {
+            out.push_str(line);
         }
     }
     out

@@ -333,6 +333,33 @@ fn a_syntax_error_exits_one_before_cargo_and_reads_exactly_like_emit() {
 }
 
 #[test]
+fn a_syntax_error_shows_the_source_line_with_carets_and_says_what_was_expected() {
+    let case = Case::with_rust(
+        "syntax-excerpt",
+        "fn double(x: i32) -> i32 { x * 2 }\n\nrange(0, 3).map(double).retur\n",
+        String::new(),
+    );
+    let out = case.run("build", &[]);
+    assert_eq!(code(&out), 1);
+    assert_eq!(text(&out.stdout), "");
+    let err = text(&out.stderr);
+    assert!(
+        err.starts_with(&format!(
+            "{NAME}:3:25: error[syntax-error]: expected a stream function"
+        )),
+        "{err}"
+    );
+    assert!(
+        err.ends_with("\n  |\n3 | range(0, 3).map(double).retur\n  |                         ^\n"),
+        "{err}"
+    );
+    assert!(
+        !err.contains("free_text") && !err.contains("output_function"),
+        "{err}"
+    );
+}
+
+#[test]
 fn unreadable_input_is_exit_two_with_empty_stdout_and_no_cargo() {
     let case = Case::new("unreadable", GOOD);
     case.sb.write("bad.marigold", b"range(0, 3).return\xff");

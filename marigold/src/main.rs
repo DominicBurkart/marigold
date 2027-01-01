@@ -303,11 +303,62 @@ fn render_human(
             d.code,
             d.message
         );
+        if d.code == "syntax-error" {
+            out.push_str(&source_excerpt(source, &index, d.range.start, d.range.end));
+        }
         if let Some(help) = &d.help {
             let _ = writeln!(out, "  help: {help}");
         }
     }
     out
+}
+
+/// Widest part of a source line shown in an excerpt, in characters.
+#[cfg(feature = "cli")]
+const EXCERPT_WIDTH: usize = 100;
+
+/// The source line that holds byte offset `start`, numbered, and under it carets for the part
+/// of `start..end` on that line (one caret for an empty range). Tabs and control characters
+/// become one space so the carets line up; a line longer than [`EXCERPT_WIDTH`] is cut around
+/// the range and the cut ends are marked with `...`.
+#[cfg(feature = "cli")]
+fn source_excerpt(
+    source: &str,
+    index: &marigold_grammar::line_index::LineIndex<'_>,
+    start: usize,
+    end: usize,
+) -> String {
+    use marigold_grammar::line_index::ColumnUnit;
+
+    let position = index.line_col(start, ColumnUnit::Chars);
+    let Some(line_range) = index.line_range(position.line) else {
+        return String::new();
+    };
+    let line = source[line_range.start..line_range.end].trim_end_matches(['\n', '\r']);
+    let chars: Vec<char> = line
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let column = (position.column - 1).min(chars.len());
+    let on_line = end.min(line_range.start + line.len()).saturating_sub(start);
+    let length = source
+        .get(start..start + on_line)
+        .map_or(1, |text| text.chars().count())
+        .max(1);
+    let from = column.saturating_sub(EXCERPT_WIDTH / 2);
+    let to = (from + EXCERPT_WIDTH).min(chars.len());
+    let shown: String = chars[from..to].iter().collect();
+    let (before, after) = (
+        if from > 0 { "..." } else { "" },
+        if to < chars.len() { "..." } else { "" },
+    );
+    let number = position.line.to_string();
+    let gutter = " ".repeat(number.len());
+    let carets = "^".repeat(length.min(to.saturating_sub(column)).max(1));
+    format!(
+        "{gutter} |\n{number} | {before}{shown}{after}\n{gutter} | {}{carets}\n",
+        " ".repeat(before.len() + column - from)
+    )
 }
 
 #[cfg(feature = "cli")]
@@ -844,7 +895,7 @@ mod wrapper_tests {
 
 #[cfg(all(test, feature = "cli"))]
 mod summary_tests {
-    use super::{summarize_parse_error, MAX_SUMMARY_BYTES};
+    use super::{source_excerpt, summarize_parse_error, EXCERPT_WIDTH, MAX_SUMMARY_BYTES};
 
     #[test]
     fn keeps_the_position_and_the_expectation_of_a_pest_message() {
@@ -893,6 +944,71 @@ mod summary_tests {
         assert!(text.contains("\\u{1b}]0;pwned\\u{7}\nline two"), "{text:?}");
         assert!(text.ends_with(" [message truncated]"), "{text:?}");
         assert!(text.len() <= MAX_SUMMARY_BYTES + " [message truncated]".len());
+    }
+
+    fn excerpt(source: &str, start: usize, end: usize) -> String {
+        let index = marigold_grammar::line_index::LineIndex::new(source);
+        source_excerpt(source, &index, start, end)
+    }
+
+    #[test]
+    fn an_excerpt_shows_the_numbered_line_and_carets_under_the_range() {
+        let source = "x = range(0, 3)\nrange(0, 3).retur\n";
+        let start = source.find("retur").unwrap();
+        assert_eq!(
+            excerpt(source, start, start + 5),
+            "  |\n2 | range(0, 3).retur\n  |             ^^^^^\n"
+        );
+        assert_eq!(
+            excerpt(source, start, start),
+            "  |\n2 | range(0, 3).retur\n  |             ^\n",
+            "an empty range gets one caret"
+        );
+        assert_eq!(
+            excerpt(source, source.len(), source.len()),
+            "  |\n3 | \n  | ^\n",
+            "the end of the program is an empty last line"
+        );
+    }
+
+    #[test]
+    fn an_excerpt_aligns_carets_after_tabs_wide_text_and_two_digit_line_numbers() {
+        let source = format!("{}\tx = \"é\" range(0 3)\n", "\n".repeat(9));
+        let at = source.find("3)").unwrap();
+        assert_eq!(
+            excerpt(&source, at, at + 1),
+            "   |\n10 |  x = \"é\" range(0 3)\n   |                  ^\n"
+        );
+    }
+
+    #[test]
+    fn an_excerpt_cuts_a_long_line_around_the_range_and_clips_the_carets_to_the_line() {
+        let source = format!("{}BAD{}\nnext", "a".repeat(300), "b".repeat(300));
+        let at = source.find("BAD").unwrap();
+        let shown = excerpt(&source, at, at + 400);
+        let lines: Vec<&str> = shown.lines().collect();
+        assert_eq!(lines.len(), 3, "{shown}");
+        assert!(
+            lines[1].starts_with("1 | ...a") && lines[1].ends_with("b..."),
+            "{shown}"
+        );
+        assert_eq!(
+            lines[1].chars().count(),
+            "1 | ".len() + 3 + EXCERPT_WIDTH + 3
+        );
+        let caret = lines[2].find('^').unwrap();
+        assert_eq!(&lines[1][caret..caret + 3], "BAD", "{shown}");
+        assert!(
+            lines[2].chars().filter(|&c| c == '^').count() <= EXCERPT_WIDTH,
+            "{shown}"
+        );
+    }
+
+    #[test]
+    fn an_excerpt_never_holds_a_control_character() {
+        let source = "range(0,\u{1b}[31m 3\u{7})\r\n";
+        let shown = excerpt(source, 0, 1);
+        assert!(!shown.contains('\u{1b}') && !shown.contains('\u{7}') && !shown.contains('\r'));
     }
 
     #[test]

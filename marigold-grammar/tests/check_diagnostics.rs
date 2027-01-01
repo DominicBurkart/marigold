@@ -1011,7 +1011,7 @@ fn syntax_errors_say_what_was_expected_in_words_not_in_rule_names() {
     let cases: &[(&str, &str)] = &[
         (
             "range(0, 3).map(double).retur",
-            "expected a stream function such as `.map(f)` or `.filter(f)` or an output function (`.return` or `.write_file(...)`)",
+            "expected a stream function such as `.map(f)` or an output function (`.return` or `.write_file(...)`)",
         ),
         ("range(0, 3).filter(f).", "expected a stream function such as"),
         ("7", "expected a stream, a stream variable, a struct, an enum or a fn"),
