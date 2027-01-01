@@ -1103,3 +1103,28 @@ fn trailing_garbage_names_the_end_of_the_program() {
         );
     }
 }
+
+#[test]
+fn a_block_comment_that_is_never_closed_says_so() {
+    for (src, at) in [
+        ("range(0,3).return /* x", 18),
+        ("/* outer /* inner */ range(0,3).return", 0),
+        ("range(0,3).return\n/* /*/", 18),
+    ] {
+        let diags = marigold_check(src);
+        let error = diags
+            .iter()
+            .find(|d| d.code == "syntax-error")
+            .unwrap_or_else(|| panic!("{src:?}: {diags:?}"));
+        assert_eq!(
+            error.message,
+            "this block comment is never closed (block comments nest, so every `/*` needs its own `*/`)",
+            "{src:?}"
+        );
+        assert_eq!(
+            (error.range.start, error.range.end),
+            (at, at + 2),
+            "{src:?}"
+        );
+    }
+}

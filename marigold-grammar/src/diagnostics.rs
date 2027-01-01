@@ -150,6 +150,19 @@ impl Diagnostic {
                 (start, floor_char_boundary(src, e).max(start))
             }
         };
+        if src[start..].starts_with("/*")
+            && crate::sub_spans::block_comment_len(&src[start..]).is_none()
+        {
+            return Self::error(
+                ByteRange {
+                    start,
+                    end: start + 2,
+                },
+                "syntax-error",
+                "this block comment is never closed (block comments nest, so every `/*` needs its own `*/`)"
+                    .to_string(),
+            );
+        }
         Self::error(
             ByteRange { start, end },
             "syntax-error",
