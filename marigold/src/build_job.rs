@@ -61,7 +61,12 @@ pub struct Job<'a> {
     pub flags: ReportArgs,
 }
 
-/// Names that cargo refuses as a package name, or that name files on Windows.
+/// Names the generated package must not have, so that one file stem cannot make a project that
+/// fails to build: the directories cargo keeps under `target/` (`build`, `deps`, `examples`,
+/// `incremental`, which cargo refuses as a package name), and, as a precaution that cargo 1.100 on
+/// Linux does not ask for, the Rust keywords, the sysroot crates (`core`, `std`, `alloc`,
+/// `proc_macro`, `test`) and the Windows device names (`nul`, `con`, `aux`, `prn`), which cannot be
+/// file names there. A name in this list gets the suffix `_program`.
 const RESERVED_NAMES: &[&str] = &[
     "as",
     "break",
@@ -283,6 +288,15 @@ pub fn decide_width(columns: Option<&str>) -> usize {
 }
 
 /// Writes `text` to stderr; a closed stderr is not an error worth dying for.
+/// The cache directory, or the exit status of a run that cannot have one (the message for the
+/// machine with no home directory is printed): a failure of the tool, not of the program.
+pub fn cache_directory_or_exit_code(cache: Result<PathBuf, String>) -> Result<PathBuf, i32> {
+    cache.map_err(|message| {
+        write_stderr(&message);
+        EXIT_TOOL_FAILURE
+    })
+}
+
 fn write_stderr(text: &str) {
     let mut stderr = std::io::stderr().lock();
     let _ = stderr.write_all(text.as_bytes());
@@ -376,14 +390,14 @@ impl PathRules {
                 out.replace_range(at..index_end, "registry/");
             }
         }
-        for target in &self.targets {
-            if out.contains(target.as_str()) {
-                out = out.replace(target.as_str(), "target/");
-            }
-        }
         for prefix in &self.prefixes {
             if out.contains(prefix.as_str()) {
                 out = out.replace(prefix.as_str(), "");
+            }
+        }
+        for target in &self.targets {
+            if out.contains(target.as_str()) {
+                out = out.replace(target.as_str(), "target/");
             }
         }
         out
@@ -544,7 +558,7 @@ fn is_cargo_compile_failure(line: &str) -> bool {
 }
 
 /// The exit status of a finished program: its code, or `128 + N` for death by signal `N`.
-fn exit_code_of(status: &std::process::ExitStatus) -> i32 {
+pub fn exit_code_of(status: &std::process::ExitStatus) -> i32 {
     if let Some(code) = status.code() {
         return code;
     }
@@ -604,12 +618,9 @@ pub fn execute(job: &Job) -> i32 {
     };
 
     let program_name = crate::program_name(job.file);
-    let dir = match crate::marigold_cache_directory() {
+    let dir = match cache_directory_or_exit_code(crate::marigold_cache_directory()) {
         Ok(cache) => cache.join(&program_name),
-        Err(message) => {
-            write_stderr(&message);
-            return EXIT_TOOL_FAILURE;
-        }
+        Err(code) => return code,
     };
     let project = match write_project(&dir, &program_name, &program.rust) {
         Ok(project) => project,
@@ -992,6 +1003,86 @@ mod tests {
         assert_eq!(
             rules.apply("written to '/shared/target/debug/deps/p.long-type-1.txt'"),
             "written to 'target/debug/deps/p.long-type-1.txt'"
+        );
+    }
+
+    #[test]
+    fn text_after_a_registry_index_directory_is_kept_across_lines_and_tabs() {
+        let rules = PathRules {
+            prefixes: Vec::new(),
+            registries: vec!["/cargo/registry/src/".to_string()],
+            targets: Vec::new(),
+        };
+        assert_eq!(
+            rules.apply("cannot read /cargo/registry/src/index-abc\nnote: see /x/y.rs"),
+            "cannot read registry/\nnote: see /x/y.rs"
+        );
+        assert_eq!(
+            rules.apply("a /cargo/registry/src/index-abc\tmore /x"),
+            "a registry/\tmore /x"
+        );
+    }
+
+    #[test]
+    fn the_extended_length_prefix_of_a_windows_project_directory_is_removed_too() {
+        let rules = PathRules::new(Path::new(r"\\?\C:\x\proj"));
+        assert_eq!(rules.apply(r"C:\x\proj\src\gen.rs"), r"src\gen.rs");
+        assert_eq!(rules.apply(r"\\?\C:\x\proj\src\gen.rs"), r"src\gen.rs");
+    }
+
+    #[test]
+    fn a_machine_without_a_home_directory_is_a_tool_failure_with_status_2() {
+        assert_eq!(
+            cache_directory_or_exit_code(Err("error: no home\n".to_string())),
+            Err(2)
+        );
+        assert_eq!(EXIT_TOOL_FAILURE, 2);
+        assert_ne!(EXIT_PROGRAM_ERRORS, EXIT_TOOL_FAILURE);
+        assert_eq!(
+            cache_directory_or_exit_code(Ok(PathBuf::from("/h/.marigold"))),
+            Ok(PathBuf::from("/h/.marigold"))
+        );
+    }
+
+    #[test]
+    fn the_reserved_names_are_the_four_cargo_directories_and_the_precautions() {
+        let cargo_directories = ["build", "deps", "examples", "incremental"];
+        let sysroot_crates = ["core", "std", "alloc", "proc_macro", "test"];
+        let windows_devices = ["nul", "con", "aux", "prn"];
+        let keywords = [
+            "as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn",
+            "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref",
+            "return", "self", "static", "struct", "super", "trait", "true", "type", "unsafe",
+            "use", "where", "while", "async", "await", "dyn", "abstract", "become", "box", "do",
+            "final", "macro", "override", "priv", "typeof", "unsized", "virtual", "yield", "try",
+            "gen",
+        ];
+        let mut all: Vec<&str> = cargo_directories
+            .iter()
+            .chain(&sysroot_crates)
+            .chain(&windows_devices)
+            .chain(&keywords)
+            .copied()
+            .collect();
+        let mut table: Vec<&str> = RESERVED_NAMES.to_vec();
+        all.sort_unstable();
+        table.sort_unstable();
+        assert_eq!(table, all);
+        for name in &all {
+            assert_eq!(package_name(name), format!("{name}_program"), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_target_directory_above_the_project_leaves_the_projects_own_paths_alone() {
+        let rules = PathRules {
+            prefixes: vec!["/h/.marigold/prog/".to_string()],
+            registries: Vec::new(),
+            targets: vec!["/h/".to_string()],
+        };
+        assert_eq!(
+            rules.apply("see /h/.marigold/prog/src/gen.rs and /h/other/file"),
+            "see src/gen.rs and target/other/file"
         );
     }
 }

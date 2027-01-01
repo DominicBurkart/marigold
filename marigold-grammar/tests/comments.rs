@@ -469,7 +469,7 @@ mod corners {
     }
 
     #[test]
-    fn qa_a_nested_block_comment_after_the_last_token_of_a_declaration_is_trimmed_like_blanks() {
+    fn a_nested_block_comment_after_the_last_token_of_a_declaration_is_trimmed_like_blanks() {
         let comment = "/* a /* b */ c */";
         for tail in [
             comment.to_string(),
@@ -497,7 +497,7 @@ mod corners {
     }
 
     #[test]
-    fn qa_overlapping_markers_do_not_close_a_nested_comment_like_rust_does_not() {
+    fn overlapping_markers_do_not_close_a_nested_comment_like_rust_does_not() {
         for src in [
             "/*/*/\nrange(0, 3).return",
             "range(0, 3).return /* /*/",

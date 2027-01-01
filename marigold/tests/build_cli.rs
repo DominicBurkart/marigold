@@ -2905,3 +2905,269 @@ fn every_line_of_cargos_stderr_reaches_ours_including_blank_ones() {
         "first\n\n\nsecond\nlast line without a newline"
     );
 }
+
+#[test]
+fn a_line_that_is_not_utf8_in_cargos_output_does_not_hide_the_diagnostics() {
+    let case = Case::new("qa-utf8", SRC);
+    case.failing_stream(&[case.undefined_var_error()]);
+    let template = case.sb.root.join("shim/stdout.template");
+    let mut bytes = std::fs::read(&template).unwrap();
+    bytes.extend_from_slice(b"\xff\xfe not json\n");
+    std::fs::write(&template, bytes).unwrap();
+    let out = case.run("build", &[]);
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains("error[E0425]"),
+        "{}",
+        text(&out.stderr)
+    );
+    assert!(
+        text(&out.stderr).contains("not json"),
+        "{}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
+fn a_line_that_is_not_utf8_in_cargos_stderr_is_forwarded() {
+    let case = Case::new("qa-utf8-err", GOOD);
+    case.succeeding_stream(&[], None);
+    std::fs::write(
+        case.sb.root.join("shim/stderr.txt"),
+        b"before\n\xffbad\nafter\n",
+    )
+    .unwrap();
+    let out = case.run("build", &[]);
+    assert_eq!(code(&out), 0);
+    let err = text(&out.stderr);
+    assert!(
+        err.contains("before\n") && err.contains("bad\n") && err.contains("after\n"),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn only_footer_counts_repeats_not_entries() {
+    let case = Case::new("qa-only-repeats", SRC);
+    let second = diagnostic(
+        "error",
+        Some("E0599"),
+        "no method named `nope` found",
+        vec![span_of("src/gen.rs", &case.rust, "all_streams", true, None)],
+    );
+    case.failing_stream(&[
+        case.undefined_var_error(),
+        second.clone(),
+        second.clone(),
+        second,
+    ]);
+    let out = case.run("build", &["--only", "d1"]);
+    assert_eq!(code(&out), 1);
+    let err = text(&out.stderr);
+    assert!(
+        err.contains("not selected by --only: 3 diagnostics"),
+        "{err}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_target_directory_is_shortened_in_its_canonical_spelling_too() {
+    let case = Case::new("qa-target-link", SRC);
+    let real = case.sb.path("real-target");
+    std::fs::create_dir_all(&real).unwrap();
+    let link = case.sb.path("link-target");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let canonical = real.canonicalize().unwrap();
+    let mut error = case.undefined_var_error();
+    error["rendered"] = serde_json::json!(format!(
+        "error: written to '{}/debug/deps/prog.long-type-1.txt'\n",
+        canonical.display()
+    ));
+    case.failing_stream(&[error]);
+    let mut c = case.shim.command(&case.sb);
+    c.env("CARGO_TARGET_DIR", &link)
+        .args(["build", "--format", "json", "--detail", "raw", NAME]);
+    let out = guarded(c, None);
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(
+        doc["diagnostics"][0]["rendered"]
+            .as_str()
+            .unwrap()
+            .contains("written to 'target/debug/deps/prog.long-type-1.txt'"),
+        "{doc}"
+    );
+}
+
+#[test]
+fn a_target_directory_above_the_project_does_not_turn_src_gen_rs_into_target_prog() {
+    let case = Case::new("qa-target-above", SRC);
+    let project = case.sb.project("prog");
+    let mut error = case.undefined_var_error();
+    error["rendered"] = serde_json::json!(format!("error: see {}/src/gen.rs\n", project.display()));
+    case.failing_stream(&[error]);
+    let mut c = case.shim.command(&case.sb);
+    c.env("CARGO_TARGET_DIR", &case.sb.home)
+        .args(["build", "--format", "json", "--detail", "raw", NAME]);
+    let out = guarded(c, None);
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let rendered = doc["diagnostics"][0]["rendered"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(rendered.contains("see src/gen.rs"), "{rendered}");
+}
+
+#[test]
+fn the_reserved_names_are_all_avoided() {
+    for reserved in [
+        "con",
+        "aux",
+        "prn",
+        "nul",
+        "core",
+        "std",
+        "alloc",
+        "proc_macro",
+        "loop",
+        "gen",
+        "test",
+        "build",
+        "deps",
+        "examples",
+        "incremental",
+    ] {
+        let file = format!("{reserved}.marigold");
+        let sb = Sandbox::new("qa-reserved-run");
+        let shim = Shim::new(&sb);
+        sb.write(&file, GOOD);
+        shim.stdout_template(&[finished_line(true)]);
+        let mut c = shim.command(&sb);
+        c.arg("build").arg(&file);
+        let _ = guarded(c, None);
+        assert!(
+            sb.project(&format!("{reserved}_program"))
+                .join("Cargo.toml")
+                .exists(),
+            "{reserved}"
+        );
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn bare_marigold_colours_on_a_terminal() {
+    if std::process::Command::new("script")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        return;
+    }
+    let case = Case::new("qa-bare-tty", SRC);
+    case.failing_stream(&[case.undefined_var_error()]);
+    let mut c = std::process::Command::new("script");
+    c.current_dir(&case.sb.root)
+        .env("MG", env!("CARGO_BIN_EXE_marigold"))
+        .env("HOME", &case.sb.home)
+        .env("CARGO", &case.shim.script)
+        .env("MARIGOLD_WORKSPACE_PATH", env!("CARGO_MANIFEST_DIR"))
+        .env_remove("NO_COLOR")
+        .env("TERM", "xterm")
+        .args(["-qec", &format!("sh -c '\"$MG\" < {NAME}'"), "/dev/null"]);
+    let out = guarded(c, None);
+    assert!(
+        text(&out.stdout).contains('\u{1b}'),
+        "{:?}",
+        text(&out.stdout)
+    );
+}
+
+#[test]
+fn a_dash_file_name_with_blanks_and_a_quote_gets_a_quoted_hint_that_runs() {
+    let case = Case::new("qa-dash-quote", SRC);
+    case.failing_stream(&[case.undefined_var_error()]);
+    let name = "-a b'c.marigold";
+    case.sb.write(name, SRC);
+    let mut c = case.shim.command(&case.sb);
+    c.args(["build", "--unoptimized", "--", name]);
+    let out = guarded(c, None);
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+    let wanted = "marigold build --unoptimized './-a b'\\''c.marigold' --only d1 --detail context";
+    assert!(text(&out.stderr).contains(wanted), "{}", text(&out.stderr));
+    let ran = run_hint(&case, wanted);
+    assert_eq!(code(&ran), 1, "{}", text(&ran.stderr));
+    assert!(
+        text(&ran.stderr).contains("error[E0425]"),
+        "{}",
+        text(&ran.stderr)
+    );
+}
+
+#[test]
+fn an_empty_cargo_variable_is_not_named_as_the_origin() {
+    let case = Case::new("qa-empty-cargo", GOOD);
+    for subcommand in ["build", "install"] {
+        let mut c = case.command(subcommand, &[]);
+        c.env("CARGO", "").env("PATH", case.sb.path("nowhere"));
+        let out = guarded(c, None);
+        assert_eq!(code(&out), 2, "{}", text(&out.stderr));
+        let err = text(&out.stderr);
+        assert!(
+            err.contains("error: could not run `cargo`: "),
+            "{subcommand}: {err}"
+        );
+        assert!(!err.contains("$CARGO"), "{subcommand}: {err}");
+    }
+}
+
+#[test]
+fn a_dash_file_in_a_directory_gets_the_dot_slash_too() {
+    let case = Case::new("qa-dash-dir", SRC);
+    case.failing_stream(&[case.undefined_var_error()]);
+    std::fs::create_dir_all(case.sb.path("-d")).unwrap();
+    case.sb.write("-d/x.marigold", SRC);
+    let mut c = case.shim.command(&case.sb);
+    c.args(["build", "--unoptimized", "--", "-d/x.marigold"]);
+    let out = guarded(c, None);
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+    let wanted = "marigold build --unoptimized ./-d/x.marigold --only d1 --detail context";
+    assert!(text(&out.stderr).contains(wanted), "{}", text(&out.stderr));
+    let ran = run_hint(&case, wanted);
+    assert_eq!(code(&ran), 1, "{}", text(&ran.stderr));
+}
+
+#[test]
+fn the_stdin_note_is_only_printed_when_the_report_has_a_hint() {
+    let case = Case::new("qa-stdin-note", SRC);
+    case.failing_stream(&[case.undefined_var_error()]);
+    let with_hint = guarded(case.shim.command(&case.sb), Some(SRC.as_bytes()));
+    assert!(
+        text(&with_hint.stderr).contains("more: "),
+        "{}",
+        text(&with_hint.stderr)
+    );
+    assert!(text(&with_hint.stderr).contains("read from stdin"));
+    let mut c = case.shim.command(&case.sb);
+    c.args(["build", "--detail", "raw", "--only", "d1"]);
+    let raw = guarded(c, Some(SRC.as_bytes()));
+    assert_eq!(code(&raw), 1);
+    assert!(
+        !text(&raw.stderr).contains("more: "),
+        "{}",
+        text(&raw.stderr)
+    );
+    assert!(
+        !text(&raw.stderr).contains("read from stdin"),
+        "{}",
+        text(&raw.stderr)
+    );
+}
+
+#[test]
+fn uninstall_of_a_cargo_killed_by_a_signal_is_not_success() {
+    let case = Case::new("qa-uninstall-kill", GOOD);
+    write_executable(&case.shim.script, "#!/bin/sh\nkill -9 $$\n");
+    let out = case.run("uninstall", &[]);
+    assert_ne!(code(&out), 0, "{}", text(&out.stderr));
+}

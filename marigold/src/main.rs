@@ -765,13 +765,11 @@ fn run_cargo_command(args: Args) -> Result<()> {
     use std::io;
     use std::io::Read;
 
-    let marigold_cache_directory = match marigold_cache_directory() {
-        Ok(directory) => directory,
-        Err(message) => {
-            eprint!("{message}");
-            std::process::exit(2);
-        }
-    };
+    let marigold_cache_directory =
+        match build_job::cache_directory_or_exit_code(marigold_cache_directory()) {
+            Ok(directory) => directory,
+            Err(code) => std::process::exit(code),
+        };
 
     let file_name_argument = get_file_name_argument(&args);
     let program_name = program_name(file_name_argument.as_deref());
@@ -819,7 +817,7 @@ fn run_cargo_command(args: Args) -> Result<()> {
             Install { file: _ } => "install",
             Uninstall { file: _ } => std::process::exit(
                 match build_job::run_cargo_to_completion(&["uninstall", &program_name]) {
-                    Ok(status) => status.code().unwrap_or(0),
+                    Ok(status) => build_job::exit_code_of(&status),
                     Err(message) => {
                         eprint!("{message}");
                         2
@@ -881,7 +879,7 @@ fn run_cargo_command(args: Args) -> Result<()> {
         }
     };
 
-    std::process::exit(exit_status.code().unwrap_or(0));
+    std::process::exit(build_job::exit_code_of(&exit_status));
 }
 
 #[cfg(all(test, feature = "cli"))]
@@ -1373,5 +1371,62 @@ mod cache_directory_tests {
             );
             assert!(message.ends_with('\n'));
         }
+    }
+}
+
+#[cfg(all(test, feature = "cli"))]
+mod excerpt_window_tests {
+    use super::{source_excerpt, EXCERPT_WIDTH};
+
+    fn excerpt(source: &str, start: usize, end: usize) -> String {
+        let index = marigold_grammar::line_index::LineIndex::new(source);
+        source_excerpt(source, &index, start, end)
+    }
+
+    #[test]
+    fn ellipses_mark_only_the_cut_side() {
+        assert_eq!(EXCERPT_WIDTH, 100);
+        let source = format!("BAD{}\nx", "b".repeat(300));
+        let lines: Vec<String> = excerpt(&source, 0, 3).lines().map(str::to_string).collect();
+        assert_eq!(lines[1], format!("1 | BAD{}...", "b".repeat(97)));
+        assert_eq!(lines[2], "  | ^^^");
+        let source = format!("{}BAD\nx", "a".repeat(300));
+        let at = 300;
+        let lines: Vec<String> = excerpt(&source, at, at + 3)
+            .lines()
+            .map(str::to_string)
+            .collect();
+        assert_eq!(lines[1], format!("1 | ...{}BAD", "a".repeat(50)));
+    }
+
+    #[test]
+    fn the_window_keeps_half_its_width_before_the_range() {
+        let source = format!("{}BAD{}\nx", "a".repeat(199), "b".repeat(98));
+        let lines: Vec<String> = excerpt(&source, 199, 202)
+            .lines()
+            .map(str::to_string)
+            .collect();
+        assert_eq!(
+            lines[1],
+            format!("1 | ...{}BAD{}...", "a".repeat(50), "b".repeat(47))
+        );
+        assert_eq!(lines[2], format!("  | {}^^^", " ".repeat(3 + 50)));
+    }
+
+    #[test]
+    fn a_carriage_return_is_not_part_of_the_shown_line() {
+        let source = "range(0, 3).retur\r\nnext\r\n";
+        let start = source.find("retur").unwrap();
+        let lines: Vec<String> = excerpt(source, start, start + 5)
+            .lines()
+            .map(str::to_string)
+            .collect();
+        assert_eq!(lines[1], "1 | range(0, 3).retur");
+        assert_eq!(lines[2], "  |             ^^^^^");
+        let lines: Vec<String> = excerpt(source, start, start + 7)
+            .lines()
+            .map(str::to_string)
+            .collect();
+        assert_eq!(lines[2], "  |             ^^^^^");
     }
 }

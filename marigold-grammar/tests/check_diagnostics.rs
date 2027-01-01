@@ -1076,7 +1076,7 @@ fn no_grammar_rule_name_reaches_a_syntax_error_message() {
 }
 
 #[test]
-fn qa_three_or_more_expectations_are_joined_with_commas_and_a_final_or() {
+fn three_or_more_expectations_are_joined_with_commas_and_a_final_or() {
     let diags = marigold_check("struct Pair {\n    a: u32");
     let error = diags.iter().find(|d| d.code == "syntax-error").unwrap();
     assert_eq!(
@@ -1088,7 +1088,7 @@ fn qa_three_or_more_expectations_are_joined_with_commas_and_a_final_or() {
 }
 
 #[test]
-fn qa_trailing_garbage_names_the_end_of_the_program() {
+fn trailing_garbage_names_the_end_of_the_program() {
     for src in [
         "range(0, 3).return 7",
         "range(0, 3).return)",
