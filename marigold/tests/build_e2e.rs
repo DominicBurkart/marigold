@@ -568,3 +568,42 @@ fn a_literal_out_of_range_for_the_inferred_type_is_a_compile_error_on_its_own_ma
         "the range(...) input that holds the literal: {doc}"
     );
 }
+
+#[test]
+fn an_undefined_function_in_fold_and_keep_first_n_is_explained_like_one_in_map() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-fold");
+    for (stage, source, name) in [
+        ("fold", "range(0, 5).fold(0, add_them).return\n", "add_them"),
+        (
+            "keep_first_n",
+            "range(0, 5).keep_first_n(2, order_them).return\n",
+            "order_them",
+        ),
+    ] {
+        let file = format!("undefined_{stage}.marigold");
+        sb.write(&file, source);
+        let out = build(&sb, &["--format", "json", "--detail", "snippet"], &file);
+        assert_eq!(code(&out), 1, "{stage}: {}", text(&out.stderr));
+        let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let d = &doc["diagnostics"][0];
+        assert_eq!(
+            d["explanation"]["rule"], "undefined-function",
+            "{stage}: {doc}"
+        );
+        assert_eq!(
+            d["title"],
+            format!("function `{name}` is not defined"),
+            "{stage}"
+        );
+        assert!(
+            d["explanation"]["help"]
+                .as_str()
+                .unwrap()
+                .contains(&format!("`.{stage}(...)`")),
+            "{stage}: {doc}"
+        );
+    }
+}

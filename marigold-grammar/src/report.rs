@@ -1510,7 +1510,11 @@ fn backticked(s: &str) -> Option<&str> {
 fn stage_kind(k: SegmentKind) -> bool {
     matches!(
         k,
-        SegmentKind::StreamMap | SegmentKind::StreamFilter | SegmentKind::StreamFilterMap
+        SegmentKind::StreamMap
+            | SegmentKind::StreamFilter
+            | SegmentKind::StreamFilterMap
+            | SegmentKind::StreamFold
+            | SegmentKind::StreamKeepFirstN
     )
 }
 
@@ -1572,6 +1576,8 @@ fn stage_word(k: SegmentKind) -> &'static str {
     match k {
         SegmentKind::StreamMap => "map",
         SegmentKind::StreamFilter => "filter",
+        SegmentKind::StreamFold => "fold",
+        SegmentKind::StreamKeepFirstN => "keep_first_n",
         _ => "filter_map",
     }
 }
@@ -1792,7 +1798,9 @@ impl<'a> Report<'a> {
                         subject: None,
                     });
                 }
-                if stage_kind(kind) && here {
+                let called = first.starts_with("cannot find function `");
+                let init_is_a_value = kind == SegmentKind::StreamFold;
+                if stage_kind(kind) && here && (called || !init_is_a_value) {
                     return Some(Rule {
                         id: "undefined-function",
                         title: Some(format!("function `{name}` is not defined")),
