@@ -1,0 +1,762 @@
+//! `marigold build` and `marigold run`: compile a Marigold program through a real generated file
+//! and report what the compiler says in terms of the program.
+//!
+//! The generated Rust is written to `<project>/src/gen.rs`, byte for byte what `marigold emit`
+//! prints, and `src/main.rs` includes it with `include!("gen.rs")`. One `cargo build
+//! --message-format=json` compiles the project; its diagnostics are mapped back to the Marigold
+//! source with [`marigold_grammar::remap::Remapper`] and rendered by
+//! [`marigold_grammar::report::Report`]. The program that `m!()` would have expanded inside a
+//! user's own crate cannot be mapped: rustc gives every diagnostic in macro output one span, the
+//! whole invocation.
+//!
+//! # Streams
+//!
+//! Stdout belongs to the program. `run` never writes to it, and `build --format json` writes
+//! exactly one JSON document or nothing, so both work in a pipe. Everything marigold has to say
+//! (the report, its own errors) goes to stderr, next to cargo's progress lines.
+//!
+//! # Exit status
+//!
+//! * 0: the program compiled (and, for `run`, ran and exited with 0);
+//! * 1: the program does not compile: a Marigold syntax error, or at least one rustc error in
+//!   the generated code, shown or hidden;
+//! * 2: the tool or its environment failed: a usage error, an unreadable input, cargo missing,
+//!   cargo failing without a diagnostic about the program (a dependency that does not compile, a
+//!   failed download), or cargo output that could not be read;
+//! * `run` returns the exit status of the program, `128 + N` when it died from signal `N`.
+//!
+//! A failed compile used to exit with cargo's 101 under `run`, which is also what a panicking
+//! program exits with; 1 tells the two apart.
+
+use crate::{BuildFormat, ColorChoice, EmitFormat, ReportArgs};
+use marigold_grammar::remap::{lexical_path_matches, Remapper};
+use marigold_grammar::report::{Detail, RenderOptions, Report, ReportContext};
+use marigold_grammar::rustc_json::{parse_messages, Level, RustcDiagnostic, RustcSpan};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+/// Exit status of a program that does not compile.
+pub const EXIT_PROGRAM_ERRORS: i32 = 1;
+/// Exit status of a failure of the tool or its environment.
+pub const EXIT_TOOL_FAILURE: i32 = 2;
+/// The generated file, relative to the project directory.
+const GENERATED_FILE: &str = "src/gen.rs";
+/// Lines of unreadable cargo output that are quoted before the rest is only counted.
+const MAX_UNREADABLE_LINES_SHOWN: usize = 5;
+/// Characters of an unreadable cargo output line that are quoted.
+const MAX_UNREADABLE_LINE_CHARS: usize = 200;
+
+/// What `build` or `run` was asked to do.
+pub struct Job<'a> {
+    /// The Marigold file; `None` reads the program from stdin.
+    pub file: Option<&'a str>,
+    /// Skip `--release`.
+    pub unoptimized: bool,
+    /// `Json` puts the report on stdout as one document; `run` is always `Human`.
+    pub format: BuildFormat,
+    /// Run the program after a successful build.
+    pub run: bool,
+    /// How to render the report.
+    pub flags: ReportArgs,
+}
+
+/// Names that cargo refuses as a package name, or that name files on Windows.
+const RESERVED_NAMES: &[&str] = &[
+    "as",
+    "break",
+    "const",
+    "continue",
+    "crate",
+    "else",
+    "enum",
+    "extern",
+    "false",
+    "fn",
+    "for",
+    "if",
+    "impl",
+    "in",
+    "let",
+    "loop",
+    "match",
+    "mod",
+    "move",
+    "mut",
+    "pub",
+    "ref",
+    "return",
+    "self",
+    "static",
+    "struct",
+    "super",
+    "trait",
+    "true",
+    "type",
+    "unsafe",
+    "use",
+    "where",
+    "while",
+    "async",
+    "await",
+    "dyn",
+    "abstract",
+    "become",
+    "box",
+    "do",
+    "final",
+    "macro",
+    "override",
+    "priv",
+    "typeof",
+    "unsized",
+    "virtual",
+    "yield",
+    "try",
+    "gen",
+    "test",
+    "core",
+    "std",
+    "alloc",
+    "proc_macro",
+    "build",
+    "deps",
+    "examples",
+    "incremental",
+    "nul",
+    "con",
+    "aux",
+    "prn",
+];
+
+/// A name cargo accepts as a package name, made from a snake-cased file stem: other characters
+/// become `_`, a name that is empty or starts with a digit gets the prefix `p_`, and a name cargo
+/// or the file system reserves gets the suffix `_program`.
+pub fn package_name(stem: &str) -> String {
+    let mut name: String = stem
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                c.to_ascii_lowercase()
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) {
+        name.insert_str(0, "p_");
+    }
+    if RESERVED_NAMES.contains(&name.as_str()) {
+        name.push_str("_program");
+    }
+    name
+}
+
+/// The `main.rs` of a generated project: the prelude that prints what the program returns, and a
+/// `main` that includes the generated Rust from `gen.rs`.
+fn main_source() -> String {
+    format!(
+        "{}\n#[tokio::main] async fn main() {{ use ::marigold::marigold_impl::futures::StreamExt; let mut items = MarigoldFinish::items({{ include!(\"gen.rs\") }}.await); while let Some(item) = items.next().await {{ marigold_print_json!(item); }} }}",
+        crate::MAIN_PRELUDE
+    )
+}
+
+/// Writes `bytes` unless the file already has exactly these bytes, so cargo's fingerprints stay
+/// valid and a repeated build of an unchanged program does nothing.
+fn write_if_changed(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if std::fs::read(path).ok().as_deref() == Some(bytes) {
+        return Ok(());
+    }
+    std::fs::write(path, bytes)
+}
+
+/// A generated project on disk.
+struct Project {
+    dir: PathBuf,
+    manifest: PathBuf,
+    generated: PathBuf,
+}
+
+/// Writes the project of the program `rust` was generated from.
+fn write_project(dir: &Path, program_name: &str, rust: &str) -> std::io::Result<Project> {
+    let src = dir.join("src");
+    std::fs::create_dir_all(&src)?;
+    let generated = dir.join(GENERATED_FILE);
+    write_if_changed(&generated, rust.as_bytes())?;
+    write_if_changed(&src.join("main.rs"), main_source().as_bytes())?;
+    let manifest = dir.join("Cargo.toml");
+    write_if_changed(
+        &manifest,
+        crate::manifest_source(program_name, &crate::marigold_dependency_line()).as_bytes(),
+    )?;
+    Ok(Project {
+        dir: dir.to_path_buf(),
+        manifest,
+        generated,
+    })
+}
+
+/// The cargo to run: `$CARGO` (which cargo itself sets for the programs it starts, so
+/// `cargo run -- build x.marigold` uses the same cargo) or `cargo`.
+fn cargo_program() -> std::ffi::OsString {
+    std::env::var_os("CARGO")
+        .filter(|c| !c.is_empty())
+        .unwrap_or_else(|| "cargo".into())
+}
+
+/// `word` as one shell word: unchanged when it only has characters that need no quoting, else in
+/// single quotes (double quotes on Windows) so that the hints of the report run as printed.
+pub fn shell_quote(word: &str) -> String {
+    let plain = !word.is_empty()
+        && word
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_-./:=+@%,".contains(c));
+    if plain {
+        word.to_string()
+    } else if cfg!(windows) {
+        format!("\"{word}\"")
+    } else {
+        format!("'{}'", word.replace('\'', "'\\''"))
+    }
+}
+
+/// Whether the report is coloured. `Always` and `Never` are decisions; `Auto` colours when stderr
+/// is a terminal, `NO_COLOR` is unset or empty, and `TERM` is not `dumb`.
+pub fn decide_color(
+    choice: ColorChoice,
+    stderr_is_terminal: bool,
+    no_color: Option<&std::ffi::OsStr>,
+    term: Option<&str>,
+) -> bool {
+    match choice {
+        ColorChoice::Always => true,
+        ColorChoice::Never => false,
+        ColorChoice::Auto => {
+            stderr_is_terminal
+                && no_color.is_none_or(|v| v.is_empty())
+                && term.is_none_or(|t| t != "dumb")
+        }
+    }
+}
+
+/// The terminal width from `COLUMNS`, or the default.
+pub fn decide_width(columns: Option<&str>) -> usize {
+    columns
+        .and_then(|c| c.trim().parse().ok())
+        .unwrap_or(marigold_grammar::report::DEFAULT_WIDTH)
+}
+
+/// Writes `text` to stderr; a closed stderr is not an error worth dying for.
+fn write_stderr(text: &str) {
+    let mut stderr = std::io::stderr().lock();
+    let _ = stderr.write_all(text.as_bytes());
+    let _ = stderr.flush();
+}
+
+/// Whether the manifest path cargo printed names `manifest`, whichever way it spells the
+/// directories (cargo prints canonical paths; a symlinked home directory makes them differ).
+fn same_path(printed: &str, manifest: &Path) -> bool {
+    let printed = Path::new(printed);
+    match (printed.canonicalize(), manifest.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => printed == manifest,
+    }
+}
+
+/// Replaces absolute paths of the build in rustc's text with stable ones: the project directory
+/// disappears (`src/gen.rs`) and the cargo registry becomes `registry/`. The same program then
+/// reports the same text on every machine.
+struct PathRules {
+    prefixes: Vec<String>,
+    registries: Vec<String>,
+}
+
+impl PathRules {
+    fn new(project_dir: &Path) -> PathRules {
+        let mut roots: Vec<PathBuf> = vec![project_dir.to_path_buf()];
+        if let Ok(canonical) = project_dir.canonicalize() {
+            roots.push(canonical);
+        }
+        let mut prefixes = Vec::new();
+        for root in roots {
+            let root = root.display().to_string();
+            for form in [root.as_str(), root.strip_prefix(r"\\?\").unwrap_or(&root)] {
+                for separator in ['/', '\\'] {
+                    let prefix = format!("{}{separator}", form.trim_end_matches(['/', '\\']));
+                    if !prefixes.contains(&prefix) {
+                        prefixes.push(prefix);
+                    }
+                }
+            }
+        }
+        prefixes.sort_by_key(|p| std::cmp::Reverse(p.len()));
+
+        let cargo_home = std::env::var_os("CARGO_HOME")
+            .map(PathBuf::from)
+            .or_else(|| home::home_dir().map(|h| h.join(".cargo")));
+        let mut registries = Vec::new();
+        if let Some(home) = cargo_home {
+            let base = home.join("registry").join("src").display().to_string();
+            for separator in ['/', '\\'] {
+                registries.push(format!("{}{separator}", base.trim_end_matches(['/', '\\'])));
+            }
+        }
+        PathRules {
+            prefixes,
+            registries,
+        }
+    }
+
+    fn apply(&self, text: &str) -> String {
+        let mut out = text.to_string();
+        for registry in &self.registries {
+            while let Some(at) = out.find(registry.as_str()) {
+                let after = at + registry.len();
+                let index_end = out[after..]
+                    .find(['/', '\\'])
+                    .map_or(out.len(), |i| after + i + 1);
+                out.replace_range(at..index_end, "registry/");
+            }
+        }
+        for prefix in &self.prefixes {
+            if out.contains(prefix.as_str()) {
+                out = out.replace(prefix.as_str(), "");
+            }
+        }
+        out
+    }
+
+    fn span(&self, span: &mut RustcSpan) {
+        span.file_name = self.apply(&span.file_name);
+        if let Some(label) = &span.label {
+            span.label = Some(self.apply(label));
+        }
+        if let Some(expansion) = &mut span.expansion {
+            self.span(&mut expansion.span);
+        }
+    }
+
+    fn diagnostic(&self, diagnostic: &mut RustcDiagnostic) {
+        diagnostic.message = self.apply(&diagnostic.message);
+        if let Some(rendered) = &diagnostic.rendered {
+            diagnostic.rendered = Some(self.apply(rendered));
+        }
+        for span in &mut diagnostic.spans {
+            self.span(span);
+        }
+        for child in &mut diagnostic.children {
+            self.diagnostic(child);
+        }
+    }
+}
+
+/// What cargo printed on stdout, sorted into what the build needs.
+struct CargoOutput {
+    own: Vec<RustcDiagnostic>,
+    dependency_errors: Vec<String>,
+    executable: Option<PathBuf>,
+    unreadable: Vec<String>,
+}
+
+/// One line of cargo's JSON stream as a `compiler-artifact` of the project's executable.
+fn executable_of(line: &str, manifest: &Path) -> Option<PathBuf> {
+    let record: serde_json::Value = serde_json::from_str(line).ok()?;
+    if record["reason"] != "compiler-artifact" {
+        return None;
+    }
+    if !record["manifest_path"]
+        .as_str()
+        .is_some_and(|m| same_path(m, manifest))
+    {
+        return None;
+    }
+    let is_bin = record["target"]["kind"]
+        .as_array()
+        .is_some_and(|kinds| kinds.iter().any(|k| k == "bin"));
+    if !is_bin {
+        return None;
+    }
+    record["executable"].as_str().map(PathBuf::from)
+}
+
+/// Quotes a line cargo printed that is not a diagnostic, without control characters and cut at
+/// [`MAX_UNREADABLE_LINE_CHARS`].
+fn quoted(line: &str) -> String {
+    let mut out = String::new();
+    for (count, c) in line.chars().enumerate() {
+        if count >= MAX_UNREADABLE_LINE_CHARS {
+            out.push_str("...");
+            break;
+        }
+        if c.is_control() {
+            out.extend(c.escape_debug());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Sorts the JSON lines of `cargo build --message-format=json` into diagnostics about the
+/// project (`manifest`), errors of other packages, the executable, and the lines that could not
+/// be read (each described, for the message to the user).
+fn read_cargo_output(stdout: &str, manifest: &Path) -> CargoOutput {
+    let parsed = parse_messages(stdout);
+    let mut output = CargoOutput {
+        own: Vec::new(),
+        dependency_errors: Vec::new(),
+        executable: None,
+        unreadable: Vec::new(),
+    };
+    for message in parsed.messages {
+        let ours = message
+            .manifest_path
+            .as_deref()
+            .is_some_and(|m| same_path(m, manifest));
+        if ours {
+            output.own.push(message.diagnostic);
+        } else if message.diagnostic.level == Level::Error {
+            let text = message
+                .diagnostic
+                .rendered
+                .unwrap_or_else(|| format!("error: {}\n", message.diagnostic.message));
+            output.dependency_errors.push(text);
+        }
+    }
+    let lines: Vec<&str> = stdout.lines().collect();
+    for error in &parsed.errors {
+        let line = lines.get(error.line - 1).copied().unwrap_or("");
+        output.unreadable.push(format!(
+            "error: could not read line {} of cargo's output ({}): {}\n",
+            error.line,
+            error.message,
+            quoted(line)
+        ));
+    }
+    output.executable = lines
+        .iter()
+        .filter_map(|line| executable_of(line, manifest))
+        .next_back();
+    output
+}
+
+/// The exit status of a finished program: its code, or `128 + N` for death by signal `N`.
+fn exit_code_of(status: &std::process::ExitStatus) -> i32 {
+    if let Some(code) = status.code() {
+        return code;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(signal) = status.signal() {
+            return 128 + signal;
+        }
+    }
+    EXIT_TOOL_FAILURE
+}
+
+/// The hint command of the report: the command that shows the report again, without the flags
+/// that choose what to show (the report appends those).
+fn hint_command(job: &Job) -> String {
+    let mut command = String::from("marigold build");
+    if job.format == BuildFormat::Json {
+        command.push_str(" --format json");
+    }
+    if job.unoptimized {
+        command.push_str(" --unoptimized");
+    }
+    if let Some(file) = job.file {
+        command.push(' ');
+        command.push_str(&shell_quote(file));
+    }
+    command
+}
+
+/// Runs `build` or `run` and returns the exit status of the process.
+pub fn execute(job: &Job) -> i32 {
+    let Some(source) = crate::read_source(job.file) else {
+        return EXIT_TOOL_FAILURE;
+    };
+    let display = job.file.unwrap_or("<stdin>");
+    let program = match marigold_grammar::marigold_generate(&source) {
+        Ok(program) => program,
+        Err(e) => {
+            let format = match job.format {
+                BuildFormat::Json => EmitFormat::Json,
+                BuildFormat::Human => EmitFormat::Rust,
+            };
+            return crate::report_emit_failure(format, display, &source, &e);
+        }
+    };
+
+    let program_name = crate::program_name(job.file);
+    let dir = crate::marigold_cache_directory().join(&program_name);
+    let project = match write_project(&dir, &program_name, &program.rust) {
+        Ok(project) => project,
+        Err(e) => {
+            write_stderr(&format!(
+                "error: could not write the generated project to {}: {e}\n",
+                dir.display()
+            ));
+            return EXIT_TOOL_FAILURE;
+        }
+    };
+
+    let mut cargo = Command::new(cargo_program());
+    cargo.arg("build").arg("--message-format=json");
+    if !job.unoptimized {
+        cargo.arg("--release");
+    }
+    cargo.arg("--manifest-path").arg(&project.manifest);
+    cargo
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit());
+    let output = match cargo.output() {
+        Ok(output) => output,
+        Err(e) => {
+            write_stderr(&format!("error: could not run cargo: {e}\n"));
+            return EXIT_TOOL_FAILURE;
+        }
+    };
+    let cargo_succeeded = output.status.success();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut cargo_output = read_cargo_output(&stdout, &project.manifest);
+
+    let rules = PathRules::new(&project.dir);
+    for diagnostic in &mut cargo_output.own {
+        rules.diagnostic(diagnostic);
+    }
+
+    let is_generated = |file: &str| lexical_path_matches(&project.dir, file, &project.generated);
+    let remapper = Remapper::new(&program, &source, &is_generated);
+    let mapped: Vec<_> = cargo_output.own.iter().map(|d| remapper.remap(d)).collect();
+    let context = ReportContext::new(&source, display, &program, "");
+    let report = Report::new(&context, &mapped);
+    let counts = report.counts();
+
+    let json = job.format == BuildFormat::Json;
+    let detail = job.flags.detail.unwrap_or(if json {
+        Detail::Summary
+    } else {
+        Detail::Snippet
+    });
+    let color = !json
+        && decide_color(
+            job.flags.color,
+            {
+                use std::io::IsTerminal;
+                std::io::stderr().is_terminal()
+            },
+            std::env::var_os("NO_COLOR").as_deref(),
+            std::env::var("TERM").ok().as_deref(),
+        );
+    let mut options = RenderOptions::default()
+        .with_detail(detail)
+        .with_color(color)
+        .with_width(decide_width(std::env::var("COLUMNS").ok().as_deref()))
+        .with_only(job.flags.only.clone())
+        .with_show_noise(job.flags.show_noise)
+        .with_command(hint_command(job));
+    if let Some(limit) = job.flags.limit {
+        options = options.with_limit(limit);
+    }
+
+    let stream_damaged = !cargo_output.unreadable.is_empty();
+    let own_errors = counts.errors > 0;
+    let document_is_true = own_errors || (cargo_succeeded && !stream_damaged);
+    if json {
+        if document_is_true {
+            let code = crate::write_stdout(report.json_string(&options).as_bytes());
+            if code != 0 {
+                return code;
+            }
+        }
+    } else {
+        let total = counts.errors + counts.warnings + counts.other;
+        let hidden = counts.hidden_noise + counts.hidden_echo;
+        let visible = if job.flags.show_noise {
+            total
+        } else {
+            total.saturating_sub(hidden)
+        };
+        if !cargo_succeeded || visible > 0 {
+            write_stderr(&report.render_human(&options));
+            if !mapped.is_empty() && detail >= Detail::Context {
+                write_stderr(&format!(
+                    "generated Rust: {}\n",
+                    project.generated.display()
+                ));
+            }
+        }
+    }
+
+    for line in cargo_output
+        .unreadable
+        .iter()
+        .take(MAX_UNREADABLE_LINES_SHOWN)
+    {
+        write_stderr(line);
+    }
+    if cargo_output.unreadable.len() > MAX_UNREADABLE_LINES_SHOWN {
+        write_stderr(&format!(
+            "error: and {} more lines of cargo's output could not be read\n",
+            cargo_output.unreadable.len() - MAX_UNREADABLE_LINES_SHOWN
+        ));
+    }
+
+    if !cargo_succeeded {
+        for rendered in &cargo_output.dependency_errors {
+            write_stderr(rendered);
+        }
+        if own_errors {
+            return EXIT_PROGRAM_ERRORS;
+        }
+        write_stderr(&format!(
+            "error: cargo failed ({}) without a diagnostic for your program; its own output is above\n",
+            output
+                .status
+                .code()
+                .map_or("killed by a signal".to_string(), |c| format!(
+                    "exit status {c}"
+                ))
+        ));
+        return EXIT_TOOL_FAILURE;
+    }
+    if own_errors {
+        return EXIT_PROGRAM_ERRORS;
+    }
+    if stream_damaged {
+        write_stderr(&format!(
+            "error: {} line(s) of cargo's output could not be read, so the report may be incomplete\n",
+            cargo_output.unreadable.len()
+        ));
+        return EXIT_TOOL_FAILURE;
+    }
+    if !job.run {
+        return 0;
+    }
+    let Some(executable) = cargo_output.executable else {
+        write_stderr("error: cargo did not report an executable for the program\n");
+        return EXIT_TOOL_FAILURE;
+    };
+    match Command::new(&executable).status() {
+        Ok(status) => exit_code_of(&status),
+        Err(e) => {
+            write_stderr(&format!(
+                "error: could not run {}: {e}\n",
+                executable.display()
+            ));
+            EXIT_TOOL_FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn color_follows_the_flag_and_only_auto_looks_at_the_environment() {
+        let terminal = true;
+        assert!(decide_color(ColorChoice::Always, false, None, None));
+        assert!(decide_color(
+            ColorChoice::Always,
+            false,
+            Some(OsStr::new("1")),
+            Some("dumb")
+        ));
+        assert!(!decide_color(ColorChoice::Never, terminal, None, None));
+        assert!(decide_color(
+            ColorChoice::Auto,
+            terminal,
+            None,
+            Some("xterm")
+        ));
+        assert!(decide_color(ColorChoice::Auto, terminal, None, None));
+        assert!(!decide_color(ColorChoice::Auto, false, None, Some("xterm")));
+        assert!(!decide_color(
+            ColorChoice::Auto,
+            terminal,
+            Some(OsStr::new("1")),
+            Some("xterm")
+        ));
+        assert!(
+            decide_color(ColorChoice::Auto, terminal, Some(OsStr::new("")), None),
+            "an empty NO_COLOR is not set"
+        );
+        assert!(!decide_color(
+            ColorChoice::Auto,
+            terminal,
+            None,
+            Some("dumb")
+        ));
+    }
+
+    #[test]
+    fn the_width_is_columns_or_eighty() {
+        assert_eq!(decide_width(Some("120")), 120);
+        assert_eq!(decide_width(Some(" 100 ")), 100);
+        assert_eq!(decide_width(Some("wide")), 80);
+        assert_eq!(decide_width(Some("-5")), 80);
+        assert_eq!(decide_width(None), 80);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn words_are_quoted_for_the_shell_only_when_they_need_it() {
+        assert_eq!(shell_quote("prog.marigold"), "prog.marigold");
+        assert_eq!(
+            shell_quote("dir/a-b_c+d=e@f%g,h:i.mg"),
+            "dir/a-b_c+d=e@f%g,h:i.mg"
+        );
+        assert_eq!(shell_quote("my prog.mg"), "'my prog.mg'");
+        assert_eq!(shell_quote("it's.mg"), "'it'\\''s.mg'");
+        assert_eq!(shell_quote(""), "''");
+        assert_eq!(shell_quote("a$b"), "'a$b'");
+        assert_eq!(shell_quote("-dash"), "-dash");
+    }
+
+    #[test]
+    fn package_names_are_valid_for_any_stem() {
+        assert_eq!(package_name("prog"), "prog");
+        assert_eq!(package_name("my_prog's"), "my_prog_s");
+        assert_eq!(package_name("123abc"), "p_123abc");
+        assert_eq!(package_name(""), "p_");
+        assert_eq!(package_name("UPPER"), "upper");
+        assert_eq!(package_name("h\u{e9}llo"), "h_llo");
+        for reserved in [
+            "fn",
+            "test",
+            "build",
+            "deps",
+            "examples",
+            "incremental",
+            "nul",
+        ] {
+            assert_eq!(package_name(reserved), format!("{reserved}_program"));
+        }
+    }
+
+    #[test]
+    fn the_project_directory_and_the_registry_disappear_from_rustc_text() {
+        let dir = Path::new("/work/home/.marigold/prog");
+        let rules = PathRules {
+            prefixes: vec![format!("{}/", dir.display())],
+            registries: vec!["/cargo/registry/src/".to_string()],
+        };
+        assert_eq!(
+            rules.apply("--> /work/home/.marigold/prog/src/gen.rs:3:4"),
+            "--> src/gen.rs:3:4"
+        );
+        assert_eq!(
+            rules.apply("at /cargo/registry/src/index.crates.io-abc/tokio-1.0.0/src/lib.rs:1"),
+            "at registry/tokio-1.0.0/src/lib.rs:1"
+        );
+        assert_eq!(
+            rules.apply("/elsewhere/src/gen.rs"),
+            "/elsewhere/src/gen.rs"
+        );
+    }
+}

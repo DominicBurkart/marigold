@@ -1,7 +1,10 @@
 #[cfg(feature = "cli")]
 use anyhow::Result;
 #[cfg(feature = "cli")]
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Args as ClapArgs, Parser, Subcommand, ValueEnum};
+
+#[cfg(all(feature = "cli", not(target_family = "wasm")))]
+mod build_job;
 
 #[cfg(feature = "cli")]
 #[derive(ValueEnum, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -20,13 +23,121 @@ enum EmitFormat {
 }
 
 #[cfg(feature = "cli")]
+#[derive(ValueEnum, Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum BuildFormat {
+    #[default]
+    Human,
+    Json,
+}
+
+#[cfg(feature = "cli")]
+#[derive(ValueEnum, Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum ColorChoice {
+    #[default]
+    Auto,
+    Always,
+    Never,
+}
+
+/// Parses one diagnostic id of `--only`: `d` and a number, nothing else.
+#[cfg(feature = "cli")]
+fn parse_diagnostic_id(text: &str) -> Result<String, String> {
+    match text.strip_prefix('d') {
+        Some(digits) if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) => {
+            Ok(text.to_string())
+        }
+        _ => Err(format!(
+            "`{text}` is not a diagnostic id (an id is `d` and a number, like `d1`; \
+             separate several with commas, without blanks)"
+        )),
+    }
+}
+
+/// Parses `--detail`: a level name or the number 0 to 3.
+#[cfg(feature = "cli")]
+fn parse_detail(text: &str) -> Result<marigold_grammar::report::Detail, String> {
+    marigold_grammar::report::Detail::parse(text).ok_or_else(|| {
+        format!("`{text}` is not a detail level (use summary, snippet, context, raw, or 0 to 3)")
+    })
+}
+
+/// Parses `--limit`: a non-negative integer written with digits only.
+#[cfg(feature = "cli")]
+fn parse_limit(text: &str) -> Result<usize, String> {
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(format!("`{text}` is not a non-negative integer"));
+    }
+    text.parse()
+        .map_err(|_| format!("`{text}` is too large for a limit"))
+}
+
+/// How `build` and `run` report the diagnostics of the compiler. The flags are the ones the hints
+/// of the report print (`marigold_grammar::report::flags`), so a printed hint runs as printed.
+#[cfg(feature = "cli")]
+#[derive(ClapArgs, Debug, Clone, Default, PartialEq, Eq)]
+struct ReportArgs {
+    /// Show only these diagnostics, by id (`d1,d3`); ids are numbered in the report.
+    #[arg(long, value_name = "IDS", value_delimiter = ',', value_parser = parse_diagnostic_id)]
+    only: Vec<String>,
+
+    /// How much of each diagnostic to show: summary, snippet, context, raw (or 0 to 3). The
+    /// default is snippet, and summary with `--format json`.
+    #[arg(long, value_name = "LEVEL", value_parser = parse_detail)]
+    detail: Option<marigold_grammar::report::Detail>,
+
+    /// How many diagnostics to show in full (default 3).
+    #[arg(long, value_name = "N", value_parser = parse_limit)]
+    limit: Option<usize>,
+
+    /// Also show the diagnostics that only describe generated glue code.
+    #[arg(long, default_value_t = false)]
+    show_noise: bool,
+
+    /// Colour the report: `auto` colours when stderr is a terminal, `NO_COLOR` is unset and
+    /// `TERM` is not `dumb`.
+    #[arg(long, value_enum, default_value_t = ColorChoice::Auto)]
+    color: ColorChoice,
+}
+
+#[cfg(feature = "cli")]
 #[derive(Subcommand, Debug)]
 enum MarigoldCommand {
-    /// Run the program.
+    /// Compile the program and run it.
+    ///
+    /// The program's own output is the only thing on stdout, so the command can be used in
+    /// pipes. Compile errors are reported on stderr in terms of the Marigold program, and the
+    /// exit status is 1 for a program that does not compile, 2 when marigold or cargo fails,
+    /// and otherwise the exit status of the program.
     Run {
         /// Disables optimizations to speed up compilation.
         #[arg(short, long, default_value_t = false)]
         unoptimized: bool,
+
+        #[command(flatten)]
+        report: ReportArgs,
+
+        /// Path of the Marigold file to read
+        file: Option<String>,
+    },
+    /// Compile the program without running it and report what the compiler says about it.
+    ///
+    /// Writes the generated Rust to `~/.marigold/<program>/src/gen.rs` (byte for byte what
+    /// `marigold emit` prints), compiles it with cargo and maps every diagnostic back to the
+    /// Marigold program. The report is on stderr; with `--format json` stdout holds exactly
+    /// one JSON document (or nothing, when the build failed without a diagnostic about the
+    /// program). Exits 0 when the program compiles, 1 when it does not, 2 when the input
+    /// cannot be read or cargo fails for another reason.
+    Build {
+        /// Disables optimizations to speed up compilation.
+        #[arg(short, long, default_value_t = false)]
+        unoptimized: bool,
+
+        /// Output format of the report
+        #[arg(long, value_enum, default_value_t = BuildFormat::Human)]
+        format: BuildFormat,
+
+        #[command(flatten)]
+        report: ReportArgs,
 
         /// Path of the Marigold file to read
         file: Option<String>,
@@ -71,15 +182,18 @@ enum MarigoldCommand {
     /// prints one JSON document with the program, the Rust code and a list of segments,
     /// each mapping an expression of the program to the code generated for it.
     ///
+    /// `marigold build` and `marigold run` compile exactly this output (they write it to
+    /// `gen.rs` and include it), so a compiler error is reported in terms of your program.
     /// The generated code depends on the build features of this tool. `cargo install
     /// marigold -F cli` builds the grammar with the `io` feature, which is what the `m!`
-    /// macro has under `marigold run` (so the output compiles there), and a tool built
-    /// with `-F cli,tokio` or `-F cli,async-std` generates different code. The JSON
-    /// document lists the features in effect under `features`.
+    /// macro has, so the output is what `m!()` generates for the same program. A tool built
+    /// with `-F cli,tokio` or `-F cli,async-std` prints different, parallel code that
+    /// `m!()` never generates; `build` and `run` compile the printed code either way. The
+    /// JSON document lists the features in effect under `features`.
     ///
-    /// To compile the output, write it to a file next to the `main.rs` of a project that
-    /// depends on marigold with the features `tokio` and `io`, and run it with
-    /// `let _ = include!("gen.rs").await;` inside `#[tokio::main] async fn main()`.
+    /// To compile the output yourself, write it to a file next to the `main.rs` of a
+    /// project that depends on marigold with the features `tokio` and `io`, and run it
+    /// with `let _ = include!("gen.rs").await;` inside `#[tokio::main] async fn main()`.
     ///
     /// Offsets are byte offsets into the text of FILE as it is on disk (nothing is
     /// trimmed and line endings are kept). They do not refer to the re-spaced
@@ -120,10 +234,8 @@ fn get_file_name_argument(args: &Args) -> Option<String> {
     use MarigoldCommand::*;
 
     match &args.command {
-        Some(Run {
-            unoptimized: _,
-            file,
-        }) => file.clone(),
+        Some(Run { file, .. }) => file.clone(),
+        Some(Build { file, .. }) => file.clone(),
         Some(Install { file }) => file.clone(),
         Some(Uninstall { file }) => file.clone(),
         Some(Clean { file }) => file.clone(),
@@ -475,59 +587,137 @@ fn run_cargo_command(_args: Args) -> Result<()> {
     )
 }
 
+/// The directory that holds the generated projects (`~/.marigold`).
+#[cfg(all(feature = "cli", not(target_family = "wasm")))]
+fn marigold_cache_directory() -> std::path::PathBuf {
+    home::home_dir()
+        .expect("could not locate user's home directory for marigold cache")
+        .join(".marigold")
+}
+
+/// The name of the cargo package (and of its directory in the cache) that a program is built as:
+/// the snake-cased file stem, or `marigold_program` without a file. Always a name cargo accepts.
+#[cfg(all(feature = "cli", not(target_family = "wasm")))]
+fn program_name(file: Option<&str>) -> String {
+    use convert_case::{Case, Casing};
+
+    let mut file_name = match file {
+        Some(path) => {
+            let stem = std::path::Path::new(path)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("marigold_program");
+            if stem.len() > 1 {
+                stem.to_string()
+            } else {
+                "marigold_program".to_string()
+            }
+        }
+        None => "marigold_program".to_string(),
+    };
+
+    file_name = file_name.to_case(Case::Snake);
+    file_name = file_name
+        .strip_prefix("_")
+        .map(|s| s.to_string())
+        .unwrap_or(file_name);
+    file_name = file_name
+        .strip_suffix("_")
+        .map(|s| s.to_string())
+        .unwrap_or(file_name);
+    build_job::package_name(&file_name)
+}
+
+/// The manifest of the project a program is built in.
+///
+/// The empty `[workspace]` table detaches the project from any workspace that contains
+/// `~/.marigold`: cargo would refuse to build it and rustc's file names would be relative to
+/// the wrong directory.
+#[cfg(all(feature = "cli", not(target_family = "wasm")))]
+fn manifest_source(program_name: &str, marigold_dep: &str) -> String {
+    const RUST_EDITION: &str = "2021";
+
+    format!(
+        r#"[package]
+name = "{program_name}"
+edition = "{RUST_EDITION}"
+version = "0.0.1"
+
+[dependencies]
+serde = "1"
+serde_json = "1"
+tokio = {{ version = "1", features = ["full"]}}
+{marigold_dep}
+
+[workspace]
+        "#
+    )
+}
+
+/// The `marigold` dependency line of a generated manifest.
+#[cfg(all(feature = "cli", not(target_family = "wasm")))]
+fn marigold_dependency_line() -> String {
+    const MARIGOLD_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+    marigold_dependency(
+        std::env::var("MARIGOLD_WORKSPACE_PATH").ok().as_deref(),
+        MARIGOLD_VERSION,
+    )
+}
+
 #[cfg(all(feature = "cli", not(target_family = "wasm")))]
 fn run_cargo_command(args: Args) -> Result<()> {
     use MarigoldCommand::*;
 
-    use convert_case::{Case, Casing};
     use std::io;
     use std::io::Read;
     use std::process::Command;
 
-    const RUST_EDITION: &str = "2021";
-
-    let marigold_cache_directory = home::home_dir()
-        .expect("could not locate user's home directory for marigold cache")
-        .join(".marigold");
+    let marigold_cache_directory = marigold_cache_directory();
 
     let file_name_argument = get_file_name_argument(&args);
-
-    let program_name = {
-        let mut file_name = match &file_name_argument {
-            Some(path) => {
-                let stem = std::path::Path::new(path)
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("marigold_program");
-                if stem.len() > 1 {
-                    stem.to_string()
-                } else {
-                    "marigold_program".to_string()
-                }
-            }
-            None => "marigold_program".to_string(),
-        };
-
-        file_name = file_name.to_case(Case::Snake);
-        file_name = file_name
-            .strip_prefix("_")
-            .map(|s| s.to_string())
-            .unwrap_or(file_name);
-        file_name = file_name
-            .strip_suffix("_")
-            .map(|s| s.to_string())
-            .unwrap_or(file_name);
-        file_name
-    };
-
+    let program_name = program_name(file_name_argument.as_deref());
     let program_project_dir = marigold_cache_directory.join(&program_name);
 
     let command = match args.command {
+        Some(Run {
+            unoptimized,
+            report,
+            file,
+        }) => {
+            std::process::exit(build_job::execute(&build_job::Job {
+                file: file.as_deref(),
+                unoptimized,
+                format: BuildFormat::Human,
+                run: true,
+                flags: report,
+            }));
+        }
+        None => {
+            std::process::exit(build_job::execute(&build_job::Job {
+                file: None,
+                unoptimized: false,
+                format: BuildFormat::Human,
+                run: true,
+                flags: ReportArgs::default(),
+            }));
+        }
+        Some(Build {
+            unoptimized,
+            format,
+            report,
+            file,
+        }) => {
+            std::process::exit(build_job::execute(&build_job::Job {
+                file: file.as_deref(),
+                unoptimized,
+                format,
+                run: false,
+                flags: report,
+            }));
+        }
         Some(ref command) => match command {
-            Run {
-                unoptimized: _,
-                file: _,
-            } => "run",
+            Run { .. } | Build { .. } => unreachable!("handled above"),
             Install { file: _ } => "install",
             Uninstall { file: _ } => std::process::exit(
                 Command::new("cargo")
@@ -551,7 +741,6 @@ fn run_cargo_command(args: Args) -> Result<()> {
             Emit { .. } => unreachable!("emit is handled before cache setup"),
             Analyze { .. } => unreachable!("analyze is handled before cache setup"),
         },
-        None => "run", // default is run.
     };
 
     let program_src_dir = program_project_dir.join("src");
@@ -572,82 +761,23 @@ fn run_cargo_command(args: Args) -> Result<()> {
         program_main_source(&program_contents),
     )?;
 
-    const MARIGOLD_VERSION: &str = env!("CARGO_PKG_VERSION");
-
     let manifest_path = program_project_dir.join("Cargo.toml");
-
-    let marigold_dep = marigold_dependency(
-        std::env::var("MARIGOLD_WORKSPACE_PATH").ok().as_deref(),
-        MARIGOLD_VERSION,
-    );
 
     std::fs::write(
         &manifest_path,
-        format!(
-            r#"[package]
-name = "{program_name}"
-edition = "{RUST_EDITION}"
-version = "0.0.1"
-
-[dependencies]
-serde = "1"
-serde_json = "1"
-tokio = {{ version = "1", features = ["full"]}}
-{marigold_dep}
-        "#
-        ),
+        manifest_source(&program_name, &marigold_dependency_line()),
     )?;
 
-    let exit_status = {
-        if command == "run" {
-            let unoptimized = {
-                if let Some(Run {
-                    unoptimized,
-                    file: _,
-                }) = &args.command
-                {
-                    *unoptimized
-                } else {
-                    false
-                }
-            };
-            if unoptimized {
-                Command::new("cargo")
-                    .args([
-                        command,
-                        "--manifest-path",
-                        manifest_path
-                            .to_str()
-                            .expect("Marigold could not parse cache manifest path as utf-8"),
-                    ])
-                    .spawn()?
-                    .wait()?
-            } else {
-                Command::new("cargo")
-                    .args([
-                        command,
-                        "--release",
-                        "--manifest-path",
-                        manifest_path
-                            .to_str()
-                            .expect("Marigold could not parse cache manifest path as utf-8"),
-                    ])
-                    .spawn()?
-                    .wait()?
-            }
-        } else {
-            Command::new("cargo")
-                .args([
-                    command,
-                    "--path",
-                    program_project_dir
-                        .to_str()
-                        .expect("Marigold could not parse cache manifest path as utf-8"),
-                ])
-                .spawn()?
-                .wait()?
-        }
-    };
+    let exit_status = Command::new("cargo")
+        .args([
+            command,
+            "--path",
+            program_project_dir
+                .to_str()
+                .expect("Marigold could not parse cache manifest path as utf-8"),
+        ])
+        .spawn()?
+        .wait()?;
 
     std::process::exit(exit_status.code().unwrap_or(0));
 }

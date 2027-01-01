@@ -7,8 +7,9 @@ description = "The Marigold Programming Language."
 license = "Apache-2.0 OR MIT"
 repository = "https://github.com/DominicBurkart/marigold"
 # `tests/emit_cli.rs` includes a validator and reads programs from `marigold-grammar/tests`, which
-# are not part of the published `marigold` crate.
-exclude = ["tests/emit_cli.rs", "tests/golden/**"]
+# are not part of the published `marigold` crate. `tests/build_e2e.rs` and `tests/claims_cli.rs`
+# read the same programs and snapshots.
+exclude = ["tests/emit_cli.rs", "tests/build_e2e.rs", "tests/claims_cli.rs", "tests/golden/**"]
 
 [features]
 tokio = ["marigold-impl/tokio", "marigold-grammar/tokio"]
@@ -16,8 +17,9 @@ async-std = ["marigold-impl/async-std", "marigold-grammar/async-std"]
 io = ["marigold-impl/io", "marigold-grammar/io", "marigold-macros/io"]
 otel = ["marigold-impl/otel", "marigold-grammar/otel", "marigold-macros/otel"]
 otel-otlp = ["otel", "marigold-impl/otel-otlp"]
-# `marigold-grammar/io`: `marigold emit` must generate the code the `m!` macro generates under
-# `marigold run` (the macro is built with grammar feature `io`, see `marigold emit --help`).
+# `marigold-grammar/io`: `marigold emit` and `marigold build` must generate the code the `m!` macro
+# generates for the same program (the macro is built with grammar feature `io`, see `marigold emit
+# --help`). `marigold run` compiles what `emit` prints.
 cli = ["clap", "convert_case", "home", "serde_json", "marigold-grammar/io"]
 
 [dependencies]
