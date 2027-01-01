@@ -568,4 +568,25 @@ mod phrase_tests {
         }
         assert_eq!(seen, programs.len());
     }
+
+    #[test]
+    fn a_rule_without_a_phrase_is_named_by_its_own_name_and_the_message_roles_are_kept() {
+        assert_eq!(super::rule_words("some_new_rule"), "some new rule");
+        assert_eq!(super::rule_words("EOI"), "the end of the program");
+        use crate::parser::Rule;
+        use pest::error::ErrorVariant::ParsingError;
+        let message = |positives: Vec<Rule>, negatives: Vec<Rule>| {
+            super::syntax_error_message(&ParsingError {
+                positives,
+                negatives,
+            })
+        };
+        assert_eq!(message(vec![Rule::number], vec![]), "expected a number");
+        assert_eq!(message(vec![], vec![Rule::number]), "unexpected a number");
+        assert_eq!(
+            message(vec![Rule::number], vec![Rule::quoted_string]),
+            "unexpected a string in double quotes; expected a number"
+        );
+        assert_eq!(message(vec![], vec![]), "unknown parsing error");
+    }
 }
