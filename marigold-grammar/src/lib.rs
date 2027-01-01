@@ -86,6 +86,7 @@ pub mod emit;
 pub mod instrument;
 pub mod line_index;
 pub mod node_ids;
+pub mod node_join;
 pub mod nodes;
 pub mod parser;
 mod recovery;
