@@ -72,6 +72,7 @@ const KEYWORDS: &[&str] = &[
     "move",
     "mut",
     "none",
+    "parquet",
     "pub",
     "ref",
     "return",

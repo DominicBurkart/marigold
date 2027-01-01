@@ -113,6 +113,31 @@ they arrive, so the order across streams is unspecified.
 matches the installed CLI version. To build against a local checkout instead,
 set `MARIGOLD_WORKSPACE_PATH` to the checkout's `marigold` crate directory.
 
+### Parquet
+
+Read [Apache Parquet](https://parquet.apache.org/) files with the `parquet`
+format:
+
+```marigold
+struct Reading {
+    sensor: string_8,
+    value: i32,
+}
+
+read_file("readings.parquet", parquet, struct=Reading).ok_or_panic().return
+```
+
+`marigold run` and `marigold install` enable the `parquet` feature when a program
+needs it. With the `m!` macro, enable it on the `marigold` dependency.
+
+- Columns are matched to struct fields by name. Other columns are ignored, and an
+  `Option` field without a column is `None`.
+- Each row is a `Result`: a value that does not fit its field is an error for that
+  row. A file that is not Parquet is a single error.
+- Rows are decoded 1024 at a time. The compressed columns of one row group are
+  held in memory while it is read.
+- Not available on WebAssembly.
+
 ### Static Analysis
 
 Marigold can statically analyze your program's complexity:

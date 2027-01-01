@@ -272,7 +272,7 @@ stream_variable_declaration = {
 // # Available Input Functions
 //
 // 1. **range(start, end)**: Generate integers from start (inclusive) to end (exclusive)
-// 2. **read_file(path, csv, struct=Type)**: Read CSV file with deserialization
+// 2. **read_file(path, csv|parquet, struct=Type)**: Read a file with deserialization
 // 3. **select_all(stream1, stream2, ...)**: Combine multiple streams into one
 //
 // All input functions are async and produce Futures streams.
@@ -280,6 +280,7 @@ stream_variable_declaration = {
 input_function = {
     range_input |
     read_file_csv_input |
+    read_file_parquet_input |
     select_all_input
 }
 
@@ -313,6 +314,15 @@ inclusive_marker = { "=" }
 read_file_csv_input = {
     "read_file(" ~ quoted_string ~ "," ~ "csv" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~
     ("," ~ "infer_compression" ~ "=" ~ boolean_value)? ~ ")"
+}
+
+// read_file(path, parquet, struct=Type) - Read an Apache Parquet file
+// Columns are matched to the fields of Type by name. Compression is recorded in the file.
+// Needs the `parquet` feature.
+// Returns: Stream<Item = Result<Type, Error>>
+// Example: read_file("data.parquet", parquet, struct=MyData)
+read_file_parquet_input = {
+    "read_file(" ~ quoted_string ~ "," ~ "parquet" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~ ")"
 }
 
 // select_all(stream1, stream2, ...) - Combine multiple streams
