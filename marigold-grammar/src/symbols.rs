@@ -147,6 +147,7 @@ fn kind_of(source: ReferenceSource) -> SymbolKind {
         ReferenceSource::MapFn
         | ReferenceSource::FilterFn
         | ReferenceSource::FilterMapFn
+        | ReferenceSource::TakeWhileFn
         | ReferenceSource::FoldFn
         | ReferenceSource::KeepFirstNFn => SymbolKind::Function,
         ReferenceSource::ReadFileStruct => SymbolKind::Struct,

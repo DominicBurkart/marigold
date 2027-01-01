@@ -76,7 +76,8 @@
 //! `.return`) and `"non_returning_stream"` (ends in a sink such as `.write_file`), and the
 //! parts nested in them: `"input_range"`, `"input_read_file"`, `"input_select_all"`,
 //! `"input_variable"`, `"select_all_branch"`, `"stream_map"`, `"stream_filter"`,
-//! `"stream_filter_map"`, `"stream_permutations"`, `"stream_permutations_with_replacement"`,
+//! `"stream_filter_map"`, `"stream_take_while"`,
+//! `"stream_permutations"`, `"stream_permutations_with_replacement"`,
 //! `"stream_combinations"`, `"stream_keep_first_n"`, `"stream_fold"`, `"stream_ok"`,
 //! `"stream_ok_or_panic"`, `"output_write_file"` (two segments per `write_file`: the code
 //! before the stream and after it), `"function_signature"`, `"function_body"`,

@@ -1886,6 +1886,7 @@ fn suffix_is_verbatim(kind: SegmentKind) -> bool {
         | SegmentKind::StreamMap
         | SegmentKind::StreamFilter
         | SegmentKind::StreamFilterMap
+        | SegmentKind::StreamTakeWhile
         | SegmentKind::StreamPermutations
         | SegmentKind::StreamPermutationsWithReplacement
         | SegmentKind::StreamCombinations
@@ -1933,6 +1934,7 @@ fn is_user_authored(kind: SegmentKind) -> bool {
         | SegmentKind::StreamMap
         | SegmentKind::StreamFilter
         | SegmentKind::StreamFilterMap
+        | SegmentKind::StreamTakeWhile
         | SegmentKind::StreamPermutations
         | SegmentKind::StreamPermutationsWithReplacement
         | SegmentKind::StreamCombinations

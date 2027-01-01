@@ -294,8 +294,9 @@ input_function = {
 // Arguments: EnumName (identifier)
 // Returns: Stream<Item = EnumName>
 // Example: range(MyEnum)
+range_literal = @{ "-" ~ ASCII_DIGIT+ | free_text_literal }
 range_input = {
-    "range(" ~ free_text_literal ~ "," ~ inclusive_marker? ~ free_text_literal ~ ")" |
+    "range(" ~ range_literal ~ "," ~ inclusive_marker? ~ range_literal ~ ")" |
     "range(" ~ free_text_identifier ~ ")"
 }
 
@@ -340,7 +341,7 @@ input_and_maybe_stream_functions = {
 //
 // # Categories
 //
-// **Filtering**: filter, filter_map, keep_first_n
+// **Filtering**: filter, filter_map, take_while, keep_first_n
 // **Mapping**: map
 // **Combinatorics**: permutations, permutations_with_replacement, combinations
 // **Folding**: fold
@@ -365,6 +366,7 @@ stream_function = {
     keep_first_n_fn |
     filter_fn |
     filter_map_fn |
+    take_while_fn |
     map_fn |
     fold_fn |
     ok_fn |
@@ -385,6 +387,11 @@ filter_fn = { "filter(" ~ free_text_identifier ~ ")" }
 // Transforms Stream<T> -> Stream<U> where closure returns Option<U>
 // Argument: Rust closure returning Option<U>
 filter_map_fn = { "filter_map(" ~ free_text_identifier ~ ")" }
+
+// take_while(f) - Keep items until f first returns false, then stop
+// Transforms Stream<T> -> Stream<T>
+// Argument: Rust function taking &T and returning bool
+take_while_fn = { "take_while(" ~ free_text_identifier ~ ")" }
 
 // permutations(n) - Generate all ordered n-length permutations
 // Useful for combinatorial search spaces

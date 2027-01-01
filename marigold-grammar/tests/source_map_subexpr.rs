@@ -67,6 +67,7 @@ fn is_stream_fn(k: K) -> bool {
         K::StreamMap
             | K::StreamFilter
             | K::StreamFilterMap
+            | K::StreamTakeWhile
             | K::StreamPermutations
             | K::StreamPermutationsWithReplacement
             | K::StreamCombinations
@@ -132,6 +133,10 @@ fn expected_fn_text(kind: K, slice: &str) -> String {
         }
         K::StreamFilterMap => format!(
             "filter_map(|v| ::marigold::marigold_impl::futures::future::ready({}(v)))",
+            a[0]
+        ),
+        K::StreamTakeWhile => format!(
+            "take_while(|v| ::marigold::marigold_impl::futures::future::ready({}(v)))",
             a[0]
         ),
         K::StreamPermutations => format!(
@@ -1735,6 +1740,11 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "range(0, 3).filter_map(g).return",
         "filter_map(",
     ),
+    (
+        "take_while_fn",
+        "range(0, 3).take_while(g).return",
+        "take_while(",
+    ),
     ("map_fn", "range(0, 3).map(f).return", "map("),
     ("fold_fn", "range(0, 3).fold(0, add).return", "fold("),
     (
@@ -2412,7 +2422,7 @@ fn name(prefix: &'static str) -> impl Strategy<Value = String> {
 
 /// One stream function with random inner whitespace where the grammar allows it.
 fn arb_fn() -> impl Strategy<Value = String> {
-    (0u8..11, name("f"), name("g"), 1u32..4, ws(), ws()).prop_map(|(k, f, g, n, w1, w2)| match k {
+    (0u8..12, name("f"), name("g"), 1u32..4, ws(), ws()).prop_map(|(k, f, g, n, w1, w2)| match k {
         0 => format!("map({w1}{f}{w2})"),
         1 => format!("filter({w1}{f}{w2})"),
         2 => format!("filter_map({w1}{f}{w2})"),
@@ -2423,6 +2433,7 @@ fn arb_fn() -> impl Strategy<Value = String> {
         7 => format!("fold({w1}{n}{w2},{w1}{f}{w2})"),
         8 => format!("fold({w1}{g}{w2},{w2}{f}{w1})"),
         9 => "ok()".to_string(),
+        10 => format!("take_while({w1}{f}{w2})"),
         _ => "ok_or_panic()".to_string(),
     })
 }

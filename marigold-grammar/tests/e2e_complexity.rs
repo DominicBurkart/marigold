@@ -168,6 +168,19 @@ fn map_reports_o1_space() {
 }
 
 #[test]
+fn take_while_reports_o1_space() {
+    let result = analyze_file("tests/programs/card_take_while.marigold");
+    assert_eq!(result.streams.len(), 1);
+    assert_eq!(result.streams[0].space_class, ComplexityClass::O1);
+    assert_eq!(
+        result.streams[0].exact_space,
+        ExactComplexity::from_str("O(1)").unwrap()
+    );
+    assert!(!result.streams[0].collects_input);
+    assert_eq!(result.streams[0].time_class, ComplexityClass::O1);
+}
+
+#[test]
 fn chained_maps() {
     let result = analyze_file("tests/programs/chained_maps.marigold");
     assert_eq!(result.streams.len(), 1);

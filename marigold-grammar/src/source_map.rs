@@ -282,6 +282,8 @@ pub enum SegmentKind {
     StreamFilter,
     /// `filter_map(f)`
     StreamFilterMap,
+    /// `take_while(f)`
+    StreamTakeWhile,
     /// `permutations(n)`
     StreamPermutations,
     /// `permutations_with_replacement(n)`

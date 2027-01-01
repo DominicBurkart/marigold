@@ -52,6 +52,7 @@ fn kind_of(rule: Rule) -> Option<SegmentKind> {
         Rule::keep_first_n_fn => SegmentKind::StreamKeepFirstN,
         Rule::filter_fn => SegmentKind::StreamFilter,
         Rule::filter_map_fn => SegmentKind::StreamFilterMap,
+        Rule::take_while_fn => SegmentKind::StreamTakeWhile,
         Rule::map_fn => SegmentKind::StreamMap,
         Rule::fold_fn => SegmentKind::StreamFold,
         Rule::ok_fn => SegmentKind::StreamOk,

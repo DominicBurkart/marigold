@@ -1342,12 +1342,13 @@ pub(crate) fn input_cardinality(inp: &crate::nodes::InputFunctionNode) -> Symbol
 fn propagate_cardinality(cardinality: Symbolic, kind: &StreamFunctionKind) -> Symbolic {
     match kind {
         StreamFunctionKind::Map | StreamFunctionKind::OkOrPanic => cardinality,
-        StreamFunctionKind::Filter | StreamFunctionKind::FilterMap | StreamFunctionKind::Ok => {
-            match cardinality {
-                Symbolic::Filtered(_) => cardinality,
-                _ => Symbolic::Filtered(Box::new(cardinality)),
-            }
-        }
+        StreamFunctionKind::Filter
+        | StreamFunctionKind::FilterMap
+        | StreamFunctionKind::TakeWhile
+        | StreamFunctionKind::Ok => match cardinality {
+            Symbolic::Filtered(_) => cardinality,
+            _ => Symbolic::Filtered(Box::new(cardinality)),
+        },
         StreamFunctionKind::Permutations(k) => Symbolic::Permutations {
             n: Box::new(cardinality),
             k: *k,
@@ -1380,6 +1381,7 @@ fn space_for_kind(kind: &StreamFunctionKind) -> ComplexityClass {
         StreamFunctionKind::Map
         | StreamFunctionKind::Filter
         | StreamFunctionKind::FilterMap
+        | StreamFunctionKind::TakeWhile
         | StreamFunctionKind::Fold
         | StreamFunctionKind::Ok
         | StreamFunctionKind::OkOrPanic => ComplexityClass::O1,
@@ -1566,6 +1568,7 @@ fn describe_stream_fn(kind: &StreamFunctionKind) -> String {
         StreamFunctionKind::Map => "map(...)".to_string(),
         StreamFunctionKind::Filter => "filter(...)".to_string(),
         StreamFunctionKind::FilterMap => "filter_map(...)".to_string(),
+        StreamFunctionKind::TakeWhile => "take_while(...)".to_string(),
         StreamFunctionKind::Permutations(k) => format!("permutations({k})"),
         StreamFunctionKind::PermutationsWithReplacement(k) => {
             format!("permutations_with_replacement({k})")
@@ -1798,6 +1801,7 @@ mod tests {
             StreamFunctionKind::Map,
             StreamFunctionKind::Filter,
             StreamFunctionKind::FilterMap,
+            StreamFunctionKind::TakeWhile,
             StreamFunctionKind::Permutations(2),
             StreamFunctionKind::PermutationsWithReplacement(2),
             StreamFunctionKind::Combinations(2),
@@ -1811,6 +1815,7 @@ mod tests {
                 StreamFunctionKind::Map
                 | StreamFunctionKind::Filter
                 | StreamFunctionKind::FilterMap
+                | StreamFunctionKind::TakeWhile
                 | StreamFunctionKind::Permutations(_)
                 | StreamFunctionKind::PermutationsWithReplacement(_)
                 | StreamFunctionKind::Combinations(_)
@@ -2090,6 +2095,7 @@ mod tests {
             StreamFunctionKind::Map,
             StreamFunctionKind::Filter,
             StreamFunctionKind::FilterMap,
+            StreamFunctionKind::TakeWhile,
             StreamFunctionKind::Ok,
             StreamFunctionKind::Fold,
         ] {
@@ -2879,6 +2885,7 @@ mod proptests {
                 StreamFunctionKind::Map,
                 StreamFunctionKind::Filter,
                 StreamFunctionKind::FilterMap,
+            StreamFunctionKind::TakeWhile,
                 StreamFunctionKind::Fold,
                 StreamFunctionKind::Ok,
                 StreamFunctionKind::OkOrPanic,

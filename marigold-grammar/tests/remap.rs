@@ -50,6 +50,7 @@ fn kind_of(s: &str) -> SegmentKind {
         "stream_map" => SegmentKind::StreamMap,
         "stream_filter" => SegmentKind::StreamFilter,
         "stream_filter_map" => SegmentKind::StreamFilterMap,
+        "stream_take_while" => SegmentKind::StreamTakeWhile,
         "stream_permutations" => SegmentKind::StreamPermutations,
         "stream_permutations_with_replacement" => SegmentKind::StreamPermutationsWithReplacement,
         "stream_combinations" => SegmentKind::StreamCombinations,

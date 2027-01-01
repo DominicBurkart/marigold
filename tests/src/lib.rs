@@ -165,6 +165,99 @@ mod tests {
     // }
 
     #[tokio::test]
+    async fn test_take_while() {
+        fn less_than_4(i: &i32) -> bool {
+            *i < 4
+        }
+
+        assert_eq!(
+            m!(range(0, 10).take_while(less_than_4).return)
+                .await
+                .collect::<Vec<_>>()
+                .await,
+            vec![0, 1, 2, 3]
+        );
+    }
+
+    #[tokio::test]
+    async fn test_take_while_does_not_resume() {
+        fn is_even(i: &i32) -> bool {
+            *i % 2 == 0
+        }
+
+        assert_eq!(
+            m!(range(0, 10).take_while(is_even).return)
+                .await
+                .collect::<Vec<_>>()
+                .await,
+            vec![0]
+        );
+    }
+
+    #[tokio::test]
+    async fn test_take_while_negative_range() {
+        fn is_negative(i: &i32) -> bool {
+            *i < 0
+        }
+
+        assert_eq!(
+            m!(range(-3, 3).take_while(is_negative).return)
+                .await
+                .collect::<Vec<_>>()
+                .await,
+            vec![-3, -2, -1]
+        );
+    }
+
+    #[tokio::test]
+    async fn test_take_while_always_true_and_always_false() {
+        fn always_true(_i: &i32) -> bool {
+            true
+        }
+        fn always_false(_i: &i32) -> bool {
+            false
+        }
+
+        assert_eq!(
+            m!(range(0, 5).take_while(always_true).return)
+                .await
+                .collect::<Vec<_>>()
+                .await,
+            vec![0, 1, 2, 3, 4]
+        );
+        assert_eq!(
+            m!(range(0, 5).take_while(always_false).return)
+                .await
+                .collect::<Vec<_>>()
+                .await,
+            Vec::<i32>::new()
+        );
+    }
+
+    #[tokio::test]
+    async fn test_take_while_between_other_stream_functions() {
+        fn double(v: i32) -> i32 {
+            v * 2
+        }
+        fn less_than_10(i: &i32) -> bool {
+            *i < 10
+        }
+
+        assert_eq!(
+            m!(range(0, 100)
+                .map(double)
+                .take_while(less_than_10)
+                .permutations(2)
+                .return)
+            .await
+            .collect::<Vec<_>>()
+            .await
+            .len(),
+            20
+        );
+    }
+
+    #[tokio::test]
     async fn test_enum_range() {
         let r = m!(
             enum Words { Hello, World, }

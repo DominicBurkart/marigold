@@ -9,6 +9,7 @@ pub(crate) enum ReferenceSource {
     MapFn,
     FilterFn,
     FilterMapFn,
+    TakeWhileFn,
     FoldFn,
     KeepFirstNFn,
     ReadFileStruct,
@@ -82,6 +83,9 @@ impl SpanIndex {
                 }
                 Rule::filter_map_fn => {
                     index.add_function_ref(&pair, 0, ReferenceSource::FilterMapFn, expr_index)
+                }
+                Rule::take_while_fn => {
+                    index.add_function_ref(&pair, 0, ReferenceSource::TakeWhileFn, expr_index)
                 }
                 Rule::fold_fn => {
                     index.add_function_ref(&pair, 1, ReferenceSource::FoldFn, expr_index)

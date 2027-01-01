@@ -838,6 +838,10 @@ impl PestAstBuilder {
                 StreamFunctionKind::FilterMap,
                 Self::build_filter_map_fn(inner)?,
             ),
+            Rule::take_while_fn => (
+                StreamFunctionKind::TakeWhile,
+                Self::build_take_while_fn(inner)?,
+            ),
             Rule::permutations_fn => {
                 let n = Self::peek_numeric_arg(&inner)?;
                 (
@@ -927,6 +931,17 @@ impl PestAstBuilder {
         return Ok(format!(
             "filter_map(|v| async move {{ {filter_map_fn}(v) }})"
         ));
+    }
+
+    /// Never buffered, unlike `filter`: the predicate has to see the items in order,
+    /// and none after the first rejected one.
+    fn build_take_while_fn(pair: Pair<Rule>) -> Result<String, String> {
+        let take_while_fn =
+            next_pair(&mut pair.into_inner(), "Missing take_while function")?.as_str();
+
+        Ok(format!(
+            "take_while(|v| ::marigold::marigold_impl::futures::future::ready({take_while_fn}(v)))"
+        ))
     }
 
     fn build_permutations_fn(pair: Pair<Rule>) -> Result<String, String> {

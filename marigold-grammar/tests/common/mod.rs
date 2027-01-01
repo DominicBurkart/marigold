@@ -71,6 +71,7 @@ pub const RULE_KINDS: &[(&str, Option<K>)] = &[
     ("keep_first_n_fn", Some(K::StreamKeepFirstN)),
     ("filter_fn", Some(K::StreamFilter)),
     ("filter_map_fn", Some(K::StreamFilterMap)),
+    ("take_while_fn", Some(K::StreamTakeWhile)),
     ("map_fn", Some(K::StreamMap)),
     ("fold_fn", Some(K::StreamFold)),
     ("ok_fn", Some(K::StreamOk)),

@@ -428,6 +428,7 @@ const RESERVED_NAMES: &[&str] = &[
     "map",
     "filter",
     "filter_map",
+    "take_while",
     "permutations",
     "permutations_with_replacement",
     "combinations",

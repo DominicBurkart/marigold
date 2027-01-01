@@ -44,6 +44,7 @@ fn all_kinds() -> Vec<StreamFunctionKind> {
         StreamFunctionKind::OkOrPanic,
         StreamFunctionKind::Filter,
         StreamFunctionKind::FilterMap,
+        StreamFunctionKind::TakeWhile,
         StreamFunctionKind::Ok,
         StreamFunctionKind::Permutations(3),
         StreamFunctionKind::PermutationsWithReplacement(2),
@@ -61,6 +62,7 @@ fn every_stream_function_kind_has_a_transfer_rule() {
             | StreamFunctionKind::OkOrPanic
             | StreamFunctionKind::Filter
             | StreamFunctionKind::FilterMap
+            | StreamFunctionKind::TakeWhile
             | StreamFunctionKind::Ok
             | StreamFunctionKind::Permutations(_)
             | StreamFunctionKind::PermutationsWithReplacement(_)
@@ -113,6 +115,7 @@ fn filtering_stages_keep_the_upper_bound_and_lose_the_lower_bound() {
     for (kind, reason) in [
         (StreamFunctionKind::Filter, ReasonCode::OpaquePredicate),
         (StreamFunctionKind::FilterMap, ReasonCode::OpaquePredicate),
+        (StreamFunctionKind::TakeWhile, ReasonCode::OpaquePredicate),
         (StreamFunctionKind::Ok, ReasonCode::FallibleItems),
     ] {
         let from_constant = exact(9).after(&kind);
@@ -420,6 +423,7 @@ fn kind_strategy() -> impl Strategy<Value = StreamFunctionKind> {
         Just(StreamFunctionKind::OkOrPanic),
         Just(StreamFunctionKind::Filter),
         Just(StreamFunctionKind::FilterMap),
+        Just(StreamFunctionKind::TakeWhile),
         Just(StreamFunctionKind::Ok),
         (0u64..4).prop_map(StreamFunctionKind::Permutations),
         (1u64..4).prop_map(StreamFunctionKind::PermutationsWithReplacement),
@@ -477,9 +481,10 @@ fn reference_power(n: &BigUint, k: u64) -> BigUint {
 fn reference_count(count: &BigUint, kind: &StreamFunctionKind, choice: u64) -> BigUint {
     match kind {
         StreamFunctionKind::Map | StreamFunctionKind::OkOrPanic => count.clone(),
-        StreamFunctionKind::Filter | StreamFunctionKind::FilterMap | StreamFunctionKind::Ok => {
-            BigUint::from(choice) % (count + 1u32)
-        }
+        StreamFunctionKind::Filter
+        | StreamFunctionKind::FilterMap
+        | StreamFunctionKind::TakeWhile
+        | StreamFunctionKind::Ok => BigUint::from(choice) % (count + 1u32),
         StreamFunctionKind::Permutations(k) => reference_falling_factorial(count, *k),
         StreamFunctionKind::PermutationsWithReplacement(k) => reference_power(count, *k),
         StreamFunctionKind::Combinations(k) => reference_binomial(count, *k),
@@ -519,7 +524,7 @@ proptest! {
     ) {
         let filters = stages.iter().any(|k| matches!(
             k,
-            StreamFunctionKind::Filter | StreamFunctionKind::FilterMap | StreamFunctionKind::Ok
+            StreamFunctionKind::Filter | StreamFunctionKind::FilterMap | StreamFunctionKind::TakeWhile | StreamFunctionKind::Ok
         ));
         let mut resolution = symbolic_n();
         for kind in &stages {

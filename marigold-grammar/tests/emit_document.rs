@@ -214,7 +214,7 @@ fn kind_strings_are_snake_case_of_the_t1_variants() {
 
 #[test]
 fn nested_kind_strings_are_snake_case_and_documented() {
-    let src = "struct S { a: u8 }\nenum E { A }\nfn f(x: i32) -> i32 { x }\nx = select_all(range(0, 3), read_file(\"a.csv\", csv, struct=S)).map(f).filter(f).filter_map(f).permutations(1).permutations_with_replacement(1).combinations(1).keep_first_n(1, f).fold(0, f).ok().ok_or_panic()\nx.write_file(\"o.csv\", csv)";
+    let src = "struct S { a: u8 }\nenum E { A }\nfn f(x: i32) -> i32 { x }\nx = select_all(range(0, 3), read_file(\"a.csv\", csv, struct=S)).map(f).filter(f).filter_map(f).take_while(f).permutations(1).permutations_with_replacement(1).combinations(1).keep_first_n(1, f).fold(0, f).ok().ok_or_panic()\nx.write_file(\"o.csv\", csv)";
     let v = json_for(src);
     let mut kinds: Vec<&str> = v["segments"]
         .as_array()
@@ -233,6 +233,7 @@ fn nested_kind_strings_are_snake_case_and_documented() {
         "stream_map",
         "stream_filter",
         "stream_filter_map",
+        "stream_take_while",
         "stream_permutations",
         "stream_permutations_with_replacement",
         "stream_combinations",

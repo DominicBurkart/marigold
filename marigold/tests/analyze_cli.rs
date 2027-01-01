@@ -59,3 +59,17 @@ fn a_missing_file_exits_nonzero() {
     let out = analyze(&["/nonexistent/marigold-program"], "");
     assert!(!out.status.success(), "{out:?}");
 }
+
+#[test]
+fn take_while_reports_an_upper_bound_and_constant_space() {
+    let out = analyze(
+        &[],
+        "fn less_than_4(i: &i32) -> bool {\n  *i < 4\n}\n\nrange(0, 10).take_while(less_than_4).write_file(\"/proc/stdout\", csv)\n",
+    );
+    assert!(out.status.success(), "{out:?}");
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let stream = &json["streams"][0];
+    assert_eq!(stream["space_class"], "O(1)");
+    assert_eq!(stream["exact_space"], "O(1)");
+    assert_eq!(stream["cardinality"], "\u{2264}10");
+}

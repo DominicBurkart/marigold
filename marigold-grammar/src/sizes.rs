@@ -103,7 +103,7 @@ pub enum ReasonCode {
     UnboundInput,
     /// The stream consumes a variable that the program never declares.
     UndeclaredStreamVariable,
-    /// A `filter` or `filter_map` keeps an unknown share of its items.
+    /// A `filter`, `filter_map` or `take_while` keeps an unknown share of its items.
     OpaquePredicate,
     /// An `ok()` drops the items that fail to parse, an unknown share.
     FallibleItems,
@@ -560,9 +560,9 @@ impl Resolution {
     pub(crate) fn after(&self, kind: &StreamFunctionKind) -> Resolution {
         match kind {
             StreamFunctionKind::Map | StreamFunctionKind::OkOrPanic => self.clone(),
-            StreamFunctionKind::Filter | StreamFunctionKind::FilterMap => {
-                self.filtered(ReasonCode::OpaquePredicate)
-            }
+            StreamFunctionKind::Filter
+            | StreamFunctionKind::FilterMap
+            | StreamFunctionKind::TakeWhile => self.filtered(ReasonCode::OpaquePredicate),
             StreamFunctionKind::Ok => self.filtered(ReasonCode::FallibleItems),
             StreamFunctionKind::Fold => Resolution::new(one(), Some(one()), Vec::new()),
             StreamFunctionKind::KeepFirstN(k) => Resolution::new(

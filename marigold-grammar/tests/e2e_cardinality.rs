@@ -107,6 +107,39 @@ mod bounded {
     }
 
     #[test]
+    fn take_while() {
+        use marigold_grammar::complexity::Symbolic;
+
+        let result = analyze_file("tests/programs/card_take_while.marigold");
+        let upper_bound = Cardinality::Bounded(Symbolic::Filtered(Box::new(Symbolic::Constant(
+            BigUint::from(10u64),
+        ))));
+        assert_eq!(result.streams[0].cardinality, upper_bound);
+        assert_eq!(result.program_cardinality, upper_bound);
+    }
+
+    #[test]
+    fn take_while_is_only_an_upper_bound_for_every_source() {
+        use marigold_grammar::complexity::Symbolic;
+
+        for (source, bound) in [
+            ("range(-3, 3).take_while(p).return", 6u64),
+            ("range(0, =4).map(f).take_while(p).map(f).return", 5),
+            ("range(0, 5).take_while(p).take_while(p).return", 5),
+            ("x = range(0, 7).take_while(p)\nx.return", 7),
+        ] {
+            let result = marigold_grammar::marigold_analyze(source).unwrap();
+            assert_eq!(
+                result.streams[0].cardinality,
+                Cardinality::Bounded(Symbolic::Filtered(Box::new(Symbolic::Constant(
+                    BigUint::from(bound)
+                )))),
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
     fn filter_map() {
         let result = analyze_file("tests/programs/card_filter_map.marigold");
         assert!(

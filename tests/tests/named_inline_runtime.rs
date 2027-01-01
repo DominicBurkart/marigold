@@ -287,3 +287,34 @@ terminates_when_named!(
         range(0, 5).return
     }
 );
+
+fn under_three(a: &i32) -> bool {
+    *a < 3
+}
+
+// A consumer that stops early must not stall the other consumers of its variable.
+same_multiset!(
+    take_while_consumer_beside_a_full_consumer,
+    named {
+        x = range(0, 20)
+        x.take_while(under_three).return
+        x.map(f).return
+    },
+    inline {
+        range(0, 20).take_while(under_three).return
+        range(0, 20).map(f).return
+    }
+);
+
+same_multiset!(
+    take_while_in_a_variable,
+    named {
+        x = range(0, 20).take_while(under_three)
+        x.map(f).return
+        x.map(g).return
+    },
+    inline {
+        range(0, 20).take_while(under_three).map(f).return
+        range(0, 20).take_while(under_three).map(g).return
+    }
+);
