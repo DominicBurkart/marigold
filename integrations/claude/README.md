@@ -86,7 +86,10 @@ variable (`undefined-stream-variable` again; a Rust binding with a `get()`
 method can satisfy it), `undefined-fn` and `undefined-struct` are
 information, because Marigold fns and structs normally live in Rust code
 surrounding the program inside `m!()`; the message says the name may be a Rust
-item in scope and can be ignored in that case.
+item in scope and can be ignored in that case. `marigold build` does not
+ignore it: a `check` that exits 0 does not mean the program compiles, so
+`marigold build -u --format json <file>` is how to find out (follow the
+`disclosure.next` commands of its report for more detail).
 `resolver-diagnostics-truncated` is also information: more than 50
 redeclaration or undefined-name diagnostics were found, and only the first 50
 of that kind are reported. Fix those and check again.

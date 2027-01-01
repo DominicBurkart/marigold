@@ -81,8 +81,9 @@ struct ReportArgs {
     #[arg(long, value_name = "IDS", value_delimiter = ',', value_parser = parse_diagnostic_id)]
     only: Vec<String>,
 
-    /// How much of each diagnostic to show: summary, snippet, context, raw (or 0 to 3). The
-    /// default is snippet, and summary with `--format json`.
+    /// How much of each diagnostic to show: summary, snippet (the source line and marks), context
+    /// (adds notes, suggestions and the generated Rust), raw (adds rustc's own text), or 0 to 3.
+    /// The default is snippet (summary for `build --format json`).
     #[arg(long, value_name = "LEVEL", value_parser = parse_detail)]
     detail: Option<marigold_grammar::report::Detail>,
 
@@ -108,7 +109,9 @@ enum MarigoldCommand {
     /// The program's own output is the only thing on stdout, so the command can be used in
     /// pipes. Compile errors are reported on stderr in terms of the Marigold program, and the
     /// exit status is 1 for a program that does not compile, 2 when marigold or cargo fails,
-    /// and otherwise the exit status of the program.
+    /// and otherwise the exit status of the program (so a program that itself exits with 1 or
+    /// 2 looks like one of those; a panic exits with 101 and is not mapped to the Marigold
+    /// source).
     Run {
         /// Disables optimizations to speed up compilation.
         #[arg(short, long, default_value_t = false)]
@@ -125,9 +128,10 @@ enum MarigoldCommand {
     /// Writes the generated Rust to `~/.marigold/<program>/src/gen.rs` (byte for byte what
     /// `marigold emit` prints), compiles it with cargo and maps every diagnostic back to the
     /// Marigold program. The report is on stderr; with `--format json` stdout holds exactly
-    /// one JSON document (or nothing, when the build failed without a diagnostic about the
-    /// program). Exits 0 when the program compiles, 1 when it does not, 2 when the input
-    /// cannot be read or cargo fails for another reason.
+    /// one JSON document, or nothing when the build failed without a diagnostic about the
+    /// program or the program has a syntax error (which is reported on stderr as `marigold
+    /// check` reports it, and the build does not start). Exits 0 when the program compiles, 1
+    /// when it does not, 2 when the input cannot be read or cargo fails for another reason.
     Build {
         /// Disables optimizations to speed up compilation.
         #[arg(short, long, default_value_t = false)]
