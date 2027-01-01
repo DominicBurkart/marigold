@@ -62,10 +62,11 @@ fn run_guarded(mut command: Command, input: &[u8]) -> Output {
         if let Some(status) = child.try_wait().unwrap() {
             break status;
         }
-        assert!(
-            started.elapsed() < Duration::from_secs(HANG_GUARD_SECONDS),
-            "hang guard: the marigold process ran for more than {HANG_GUARD_SECONDS}s"
-        );
+        if started.elapsed() > Duration::from_secs(HANG_GUARD_SECONDS) {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("hang guard: the marigold process ran for more than {HANG_GUARD_SECONDS}s");
+        }
         std::thread::sleep(Duration::from_millis(10));
     };
     writer.join().unwrap();
@@ -173,12 +174,19 @@ fn html_is_deterministic_and_a_file_differs_from_stdin_only_by_its_title() {
     let from_file = String::from_utf8(a.stdout).unwrap();
     let from_stdin = String::from_utf8(c.stdout).unwrap();
     assert_ne!(from_file, from_stdin, "the file's name is in its title");
+    assert!(from_file.contains(&format!("<h1 id=\"mv-title\">{name}</h1>")));
     assert_eq!(
-        from_file.replacen(
-            &format!("<title>{name}</title>"),
-            "<title>Marigold source map</title>",
-            1
-        ),
+        from_file
+            .replacen(
+                &format!("<title>{name}</title>"),
+                "<title>Marigold source map</title>",
+                1
+            )
+            .replacen(
+                &format!("<h1 id=\"mv-title\">{name}</h1>"),
+                "<h1 id=\"mv-title\">Marigold source and generated Rust</h1>",
+                1
+            ),
         from_stdin
     );
 }
@@ -188,7 +196,11 @@ fn the_page_title_is_the_file_stem_escaped_and_the_default_for_stdin() {
     let src = "range(0, 3).return";
     let program = marigold_generate(src).unwrap();
     let document = EmitDocument::new(src, &program.rust, &program.map);
-    for stem in ["plain", "with space", "a<b>&\"'", "e\u{301}\u{1f600}"] {
+    let mut stems = vec!["plain", "with space", "a&b'c", "e\u{301}\u{1f600}"];
+    if !cfg!(windows) {
+        stems.push("a<b>&\"'");
+    }
+    for stem in stems {
         let path = temp_program(&format!("{stem}.marigold"), src);
         let out = run_file(&["--format", "html"], &path);
         let _ = std::fs::remove_file(&path);
@@ -222,6 +234,29 @@ fn a_program_that_does_not_compile_fails_exactly_like_format_rust() {
 }
 
 #[test]
+fn an_input_too_large_to_check_fails_exactly_like_format_rust() {
+    let dir = std::env::temp_dir().join(format!("marigold-html-big-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("too_big.marigold");
+    std::fs::write(
+        &path,
+        format!("{}range(0,", " ".repeat(10 * 1024 * 1024 + 1)),
+    )
+    .unwrap();
+    let html = run_file(&["--format", "html"], &path);
+    let rust = run_file(&["--format", "rust"], &path);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(html.status.code(), Some(1));
+    assert!(html.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&html.stderr).into_owned();
+    assert!(
+        stderr.contains(":1:10485770: error[syntax-error]: Parse error"),
+        "{stderr}"
+    );
+    assert_eq!(html.stderr, rust.stderr);
+}
+
+#[test]
 fn an_unreadable_input_exits_2_with_no_page() {
     let out = run_file(
         &["--format", "html"],
@@ -246,6 +281,12 @@ fn help_describes_the_html_format_and_unknown_formats_are_still_rejected() {
     let text = String::from_utf8_lossy(&help.stdout);
     assert!(text.contains("html"), "{text}");
     assert!(text.contains("#seg=N"), "{text}");
+    assert!(text.contains("#src=A-B"), "{text}");
+    assert!(text.contains("#gen=A-B"), "{text}");
+    assert!(
+        text.contains("The page title is the name of FILE without its extension."),
+        "{text}"
+    );
     let bad = run_stdin(&["--format", "pdf"], b"");
     assert_eq!(bad.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&bad.stderr).contains("html"));
@@ -279,4 +320,35 @@ fn a_reader_that_goes_away_early_is_not_an_error() {
         std::thread::sleep(Duration::from_millis(10));
     };
     assert!(status.success());
+}
+
+#[test]
+fn the_documentation_mentions_the_html_format() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for file in [
+        "README.md",
+        "marigold/README.md",
+        "integrations/claude/README.md",
+        "integrations/claude/skills/marigold/SKILL.md",
+    ] {
+        let text = std::fs::read_to_string(root.join(file)).unwrap();
+        assert!(
+            text.contains("html"),
+            "{file} does not mention the html format"
+        );
+    }
+    let skill =
+        std::fs::read_to_string(root.join("integrations/claude/skills/marigold/SKILL.md")).unwrap();
+    assert!(skill.contains("--format html"));
+    let too_wide: Vec<_> = skill
+        .lines()
+        .enumerate()
+        .skip(4)
+        .filter(|(_, line)| line.chars().count() > 80)
+        .map(|(n, _)| n + 1)
+        .collect();
+    assert!(
+        too_wide.is_empty(),
+        "SKILL.md lines over 80 columns: {too_wide:?}"
+    );
 }

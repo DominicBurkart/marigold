@@ -215,8 +215,8 @@ On both WebAssembly targets in the table:
 
 - Programs run on one thread. Use a current-thread tokio runtime.
 - `read_file` and `write_file` block that thread.
-- The `marigold` CLI offers `analyze`, `check` and `emit`. The other commands
-  need cargo.
+- The `marigold` CLI offers `analyze`, `check` and `emit` (`--format rust`,
+  `json` or `html`). The other commands need cargo.
 - `marigold-lsp` is not supported.
 - Metric readers that start a thread, such as `PeriodicReader`, do not work.
 

@@ -75,9 +75,9 @@ self-contained web page (no network, no other file) that shows the program next
 to the generated Rust with syntax highlighting: pointing at, selecting or
 clicking code on one side marks the code it came from or produced on the other,
 and `#seg=N`, `#src=A-B` and `#gen=A-B` in the address link to a segment or a
-byte range, so the page can be shared. If the program does not compile, stdout stays empty and the errors
-go to stderr as `marigold check` prints them. Offsets refer to the file as it
-is on disk, not to the text `m!()` sees. The output of the `cargo install
-marigold -F cli` build matches `marigold run`; a build with `-F cli,tokio`
-generates different code. UNVERIFIED: no test runs `marigold run` or compiles
-the emitted code, so neither claim is proven.
+byte range, so the page can be shared. If the program does not compile, stdout
+stays empty and the errors go to stderr as `marigold check` prints them. Offsets
+refer to the file as it is on disk, not to the text `m!()` sees. The output of
+the `cargo install marigold -F cli` build matches `marigold run`; a build with
+`-F cli,tokio` generates different code. UNVERIFIED: no test runs
+`marigold run` or compiles the emitted code, so neither claim is proven.
