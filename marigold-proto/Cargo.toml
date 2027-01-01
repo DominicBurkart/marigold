@@ -1,0 +1,28 @@
+[package]
+name = "marigold-proto"
+version = "0.3.0"
+edition = "2021"
+authors = ["Dominic <code@dominic.computer>"]
+description = "Verified, I/O-free protocol cores for the marigold language."
+license = "Apache-2.0 OR MIT"
+repository = "https://github.com/DominicBurkart/marigold"
+publish = false
+
+[dependencies]
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+proptest = "1"
+
+[target.'cfg(target_family = "wasm")'.dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std", "bit-set"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
+[lints.clippy]
+arithmetic_side_effects = "deny"
+indexing_slicing = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

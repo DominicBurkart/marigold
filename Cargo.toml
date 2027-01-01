@@ -5,6 +5,7 @@ members = [
   "marigold-grammar",
   "marigold-lsp",
   "marigold-impl",
+  "marigold-proto",
   "marigold-playground",
   "examples/algorithms",
   "examples/karp_np_complete",

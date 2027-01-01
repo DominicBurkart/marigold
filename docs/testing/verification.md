@@ -27,6 +27,39 @@ Nothing is proven about tokio tasks. Each target is a pure, synchronous,
 is tested under `sim`. Cores live in `marigold-proto`, which has no runtime
 dependency and forbids unsafe code.
 
+## Running the model checks
+
+```sh
+cargo install --locked kani-verifier --version 0.68.0
+cargo kani setup
+cargo kani -p marigold-proto
+```
+
+These do not run in CI yet. The session that wrote them may not create
+workflow files, so a maintainer needs to add this as
+`.github/workflows/verify.yaml`:
+
+```yaml
+name:                verify
+
+on:                  [push]
+
+env:
+  CARGO_TERM_COLOR:  always
+
+jobs:
+  kani:
+    name:            Kani
+    runs-on:         ubuntu-latest
+    timeout-minutes: 20
+    steps:
+    - uses:          actions/checkout@v4
+    - uses:          dtolnay/rust-toolchain@stable
+    - run:           cargo install --locked kani-verifier --version 0.68.0
+    - run:           cargo kani setup
+    - run:           cargo kani -p marigold-proto
+```
+
 ## Targets
 
 <!-- markdownlint-disable MD013 -->
