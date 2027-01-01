@@ -456,4 +456,15 @@ mod corners {
         let closed = "x = range(0, 5)\n/* open /* nested */ */\ny = range(1, 2)\nx.return\n";
         assert_eq!(marigold_symbols(closed).declarations.len(), 2);
     }
+
+    #[test]
+    fn a_nested_block_comment_in_a_function_body_may_hold_unbalanced_braces() {
+        let src = "fn f(x: i32) -> i32 { /* } /* } */ } */ x }\nrange(0, 3).map(f).return\n";
+        let program = marigold_generate(src).expect("the braces are inside the comment");
+        assert!(
+            program.rust.contains("/* } /* } */ } */ x"),
+            "the body is kept as written: {}",
+            program.rust
+        );
+    }
 }

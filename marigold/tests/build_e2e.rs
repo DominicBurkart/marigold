@@ -592,6 +592,38 @@ fn a_literal_out_of_range_for_the_inferred_type_is_a_compile_error_on_its_own_ma
 }
 
 #[test]
+fn an_undefined_fold_initial_value_is_not_called_a_function() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-fold-init");
+    sb.write(
+        "fold_init.marigold",
+        "fn add(a: i32, b: i32) -> i32 { a + b }\nrange(0, 5).fold(zero_value, add).return\n",
+    );
+    let out = build(
+        &sb,
+        &["--format", "json", "--detail", "snippet"],
+        "fold_init.marigold",
+    );
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let d = &doc["diagnostics"][0];
+    assert!(
+        d["rustc_message"]
+            .as_str()
+            .unwrap()
+            .contains("`zero_value`"),
+        "{doc}"
+    );
+    assert_eq!(
+        d["explanation"],
+        Value::Null,
+        "a value is not a function, the generic text says what rustc said: {doc}"
+    );
+}
+
+#[test]
 fn an_undefined_function_in_fold_and_keep_first_n_is_explained_like_one_in_map() {
     if real::skipped() {
         return;

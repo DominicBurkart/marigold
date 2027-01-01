@@ -2891,3 +2891,17 @@ fn a_shared_target_directory_does_not_leak_into_the_raw_text() {
         "{doc}"
     );
 }
+
+#[test]
+fn every_line_of_cargos_stderr_reaches_ours_including_blank_ones() {
+    let case = Case::new("stderr-blank", GOOD);
+    case.succeeding_stream(&[], None);
+    case.shim
+        .stderr_text("first\n\n\nsecond\nlast line without a newline");
+    let out = case.run("build", &[]);
+    assert_eq!(code(&out), 0);
+    assert_eq!(
+        text(&out.stderr),
+        "first\n\n\nsecond\nlast line without a newline"
+    );
+}

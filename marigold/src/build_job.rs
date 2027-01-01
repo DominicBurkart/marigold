@@ -853,6 +853,23 @@ mod tests {
     }
 
     #[test]
+    fn cargos_could_not_compile_line_is_recognised_with_and_without_colour() {
+        assert!(is_cargo_compile_failure(
+            "error: could not compile `p` (bin \"p\") due to 1 previous error\n"
+        ));
+        assert!(is_cargo_compile_failure(
+            "\u{1b}[1m\u{1b}[31merror\u{1b}[0m\u{1b}[1m: could not compile `p`\u{1b}[0m\n"
+        ));
+        assert!(!is_cargo_compile_failure("error: could not compile\n"));
+        assert!(!is_cargo_compile_failure(
+            "   Compiling p v0.0.1 (error: could not compile `p`)\n"
+        ));
+        assert!(!is_cargo_compile_failure(
+            "warning: could not compile `p`\n"
+        ));
+    }
+
+    #[test]
     fn words_are_quoted_for_the_unix_shell_only_when_they_need_it() {
         let quote = |word: &str| quote_for(word, false);
         assert_eq!(quote("prog.marigold"), "prog.marigold");
