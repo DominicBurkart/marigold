@@ -2486,6 +2486,13 @@ impl<'a> Report<'a> {
         if !hidden.is_empty() {
             text.push_str(&format!("; hidden: {}", hidden.join(", ")));
         }
+        let filtered: usize = sel.filtered.iter().map(|&i| self.entries[i].repeats).sum();
+        if filtered > 0 {
+            text.push_str(&format!(
+                "; not selected by --only: {}",
+                plural(filtered, "diagnostic", "diagnostics")
+            ));
+        }
         let mut out = vec![fit(Line::plain(text), width)];
         if approx {
             out.extend(hanging(

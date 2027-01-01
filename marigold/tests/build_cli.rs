@@ -2815,3 +2815,28 @@ fn cargo_is_told_whether_to_colour_its_own_output_by_the_color_flag() {
         );
     }
 }
+
+#[test]
+fn the_footer_says_how_many_diagnostics_only_left_out() {
+    let case = Case::new("only-footer", SRC);
+    let second = diagnostic(
+        "error",
+        Some("E0599"),
+        "no method named `nope` found",
+        vec![span_of("src/gen.rs", &case.rust, "all_streams", true, None)],
+    );
+    case.failing_stream(&[case.undefined_var_error(), second]);
+    let out = case.run("build", &["--only", "d1"]);
+    assert_eq!(code(&out), 1);
+    let err = text(&out.stderr);
+    assert!(
+        err.contains("\n1 error shown; not selected by --only: 1 diagnostic\n"),
+        "{err}"
+    );
+    let all = case.run("build", &[]);
+    assert!(
+        text(&all.stderr).contains("\n2 errors shown\n"),
+        "{}",
+        text(&all.stderr)
+    );
+}
