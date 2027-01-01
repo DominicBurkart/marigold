@@ -39,9 +39,29 @@
 //!
 //! [`Segment::ident`] is the Rust identifier the generated code defines for a statement-level
 //! segment (`returning_stream_0`, `non_returning_stream_1`, `stream_variable_runners_0`, or
-//! the declared name of a struct, enum, function or stream variable), for telemetry and
-//! profiling that names generated items. [`SourceMap::segments_for_ident`] finds the segments
-//! that define an identifier.
+//! the declared name of a struct, enum, function or stream variable), for tools that read names
+//! out of the generated Rust (rustc diagnostics, backtraces, symbol names).
+//! [`SourceMap::segments_for_ident`] finds the segments that define an identifier.
+//!
+//! The `returning_stream_{k}`, `non_returning_stream_{k}` and `stream_variable_runners_{k}` names
+//! are **positional**: `k` counts the statements of that kind in generation order, so
+//! adding or removing a statement before one renumbers every later one. They identify a place in
+//! one generated text, not a Marigold construct across edits. The stable handle of a construct
+//! is its [`crate::node_ids::NodeId`], which [`crate::node_join::NodeJoin`] joins to the
+//! segments of a map.
+//!
+//! ```
+//! use marigold_grammar::marigold_generate;
+//!
+//! let tail = "x = range(0, 3)\nx.return";
+//! let before = marigold_generate(tail).unwrap();
+//! assert_eq!(before.map.segments_for_ident("returning_stream_0").len(), 1);
+//!
+//! let after = marigold_generate(&format!("range(7, 8).return\n{tail}")).unwrap();
+//! let moved = after.map.segments_for_ident("returning_stream_1");
+//! assert_eq!(moved.len(), 1);
+//! assert_eq!(moved[0].source.end - moved[0].source.start, "x.return".len());
+//! ```
 //!
 //! # Instrumented maps
 //!
@@ -57,7 +77,8 @@
 //! join a part to a node by node id, or by the part's ordinal in the chain and its source
 //! range. Nesting is unchanged: any two generated ranges are nested or disjoint, the parts of a
 //! statement are ordered like the chain, and the source of a part lies inside the source of its
-//! parent. A `return` has no part in either map.
+//! parent. A `return` has no part in either map. See [`crate::node_join`] for the join
+//! between these parts and the node ids that the adapters report.
 //!
 //! # What the offsets mean
 //!
@@ -372,6 +393,10 @@ pub struct Segment {
     /// local (`k` counts within that kind, in the order the code is generated), or the
     /// declared name of a struct, enum, function or stream variable. `None` for nested
     /// segments. See [`SourceMap::segments_for_ident`].
+    ///
+    /// The `_{k}` names are positional: prepending a statement renumbers the later ones. Use
+    /// a [`crate::node_ids::NodeId`] (through [`crate::node_join::NodeJoin`]) to follow a
+    /// construct across edits. The declared names are as stable as the program text.
     pub ident: Option<String>,
 }
 
