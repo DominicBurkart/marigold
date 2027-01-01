@@ -113,6 +113,50 @@ they arrive, so the order across streams is unspecified.
 matches the installed CLI version. To build against a local checkout instead,
 set `MARIGOLD_WORKSPACE_PATH` to the checkout's `marigold` crate directory.
 
+### Compile errors
+
+`marigold run` and `marigold build` write the Rust that `marigold emit` prints
+to `~/.marigold/<program>/src/gen.rs`, compile it with cargo, and report what
+the compiler says in terms of your program: the Marigold line and column, the
+construct it is in, and the next command to get more detail. `build` compiles
+without running the program.
+
+```sh
+marigold build --unoptimized prog.marigold
+```
+
+```text
+error[E0425]: function `twice` is not defined
+ --> prog.marigold:3:17 [d1]
+  |
+3 | range(0, 4).map(twice).return
+  |                 ^^^^^ not found in this scope
+  = in `.map(twice)` of the returned stream at 3:1
+  = help: define `fn twice(...)` in this program, or fix the name used in
+          `.map(...)`
+  = more: marigold build --unoptimized prog.marigold --only d1 --detail context
+
+1 error shown
+```
+
+(cargo's own progress lines come first.)
+
+Stdout belongs to the program, so both commands work in pipes: `run` prints
+only what the program prints, and `build --format json` prints exactly one
+JSON document (or nothing, if cargo failed without a diagnostic about your
+program). The report goes to stderr next to cargo's progress lines. Exit
+status 0 means the program compiled (and, for `run`, exited with 0), 1 that it
+does not compile, 2 that the input could not be read or cargo failed for
+another reason. `run` returns the program's own exit status, `128 + N` when it
+died from signal `N`. A compile error used to exit with cargo's 101, which is
+also what a panicking program exits with.
+
+Flags, for `build` and `run`: `--detail summary|snippet|context|raw` (or
+`0`-`3`), `--only d1,d3`, `--limit N`, `--show-noise` (also show diagnostics
+about generated glue code) and `--color auto|always|never`. `build` also takes
+`--format human|json`. The width is read from `COLUMNS` (default 80). Set
+`CARGO` to use another cargo.
+
 ### Static Analysis
 
 Marigold can statically analyze your program's complexity:

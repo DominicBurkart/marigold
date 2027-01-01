@@ -72,7 +72,8 @@ maps each top-level Marigold expression to the generated code (byte offsets,
 1-based lines, columns in Unicode scalar values, the `source` and `rust` texts
 embedded). If the program does not compile, stdout stays empty and the errors
 go to stderr as `marigold check` prints them. Offsets refer to the file as it
-is on disk, not to the text `m!()` sees. The output of the `cargo install
-marigold -F cli` build matches `marigold run`; a build with `-F cli,tokio`
-generates different code. UNVERIFIED: no test runs `marigold run` or compiles
-the emitted code, so neither claim is proven.
+is on disk, not to the text `m!()` sees. `marigold build` and `marigold run`
+compile exactly this output, so a compile error is reported in terms of your
+program (`marigold build <file>`, or `--format json` for a document; exit 1 if
+the program does not compile). A build with `-F cli,tokio` prints different
+(parallel) code; `marigold/tests/claims_cli.rs` tests both claims.
