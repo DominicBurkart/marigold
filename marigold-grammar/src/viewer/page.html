@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="@@CSP@@">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>@@TITLE@@</title>
+<style>@@STYLE@@</style>
+</head>
+<body class="mv-wrap">
+<noscript><p class="mv-banner">This viewer needs JavaScript. The Marigold program, the generated Rust and the source map are embedded in this file as JSON (script element marigold-document).</p></noscript>
+<a class="mv-skip" href="#mv-panes">Skip to the code panes</a>
+<header class="mv-header">
+<h1 id="mv-title">@@HEADING@@</h1>
+<p id="mv-meta" class="mv-meta"></p>
+<div class="mv-toolbar" role="toolbar" aria-label="Viewer actions">
+<button type="button" id="mv-copy">Copy link</button>
+<button type="button" id="mv-clear">Clear selection</button>
+<button type="button" id="mv-wrap" aria-pressed="true">Wrap lines</button>
+<button type="button" id="mv-theme">Theme: auto</button>
+</div>
+</header>
+<div class="mv-live">
+<p id="mv-readout" class="mv-readout"></p>
+<p id="mv-status" class="mv-status" role="status" aria-live="polite" aria-atomic="true"></p>
+<div id="mv-banner" class="mv-banner" role="alert" hidden></div>
+</div>
+<main class="mv-main">
+<nav class="mv-outline" aria-labelledby="mv-h-outline"><h2 id="mv-h-outline">Segments</h2><div id="mv-outline-tree"></div></nav>
+<div id="mv-panes" class="mv-panes">
+<section class="mv-pane"><h2 id="mv-h-src">Marigold source</h2><div id="mv-source" class="mv-scroll" role="region" aria-label="Marigold source code"></div></section>
+<section class="mv-pane"><h2 id="mv-h-rust">Generated Rust</h2><div id="mv-rust" class="mv-scroll" role="region" aria-label="Generated Rust code"></div></section>
+<section id="mv-asm" class="mv-pane" hidden><h2 id="mv-h-asm">Assembly</h2><div id="mv-asm-body" class="mv-scroll" role="region" aria-label="Assembly"></div></section>
+</div>
+</main>
+<script type="application/json" id="marigold-document">@@DATA@@</script>
+<script>@@SCRIPT@@</script>
+</body>
+</html>

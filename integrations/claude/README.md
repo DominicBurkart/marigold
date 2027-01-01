@@ -119,9 +119,12 @@ from a clone).
 program, and `marigold emit --format json <file>` prints a JSON document that
 also maps each top-level expression to the code generated for it. Offsets are
 byte offsets into the file; lines are 1-based and columns count Unicode scalar
-values. Errors go to stderr, stdout is a complete document or empty.
-`marigold build` and `marigold run` compile exactly this output, and a
-build with `-F cli,tokio` prints different (parallel) code;
+values. `marigold emit --format html <file>` prints the same information as one
+self-contained web page that shows the program next to the generated Rust and
+marks the matching code on the other side when you point at, select or click
+code. Errors go to stderr, stdout is a complete document or empty.
+`marigold build` and `marigold run` compile exactly this output, and a build
+with `-F cli,tokio` prints different (parallel) code;
 `marigold/tests/claims_cli.rs` tests both claims against a real rustc.
 
 The `marigold_check` tool is exposed only by `marigold-lsp mcp`. This plugin
