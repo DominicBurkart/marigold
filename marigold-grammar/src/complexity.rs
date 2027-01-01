@@ -1287,6 +1287,50 @@ fn binomial(n: &BigUint, k: u64) -> Option<BigUint> {
     Some(numerator / denominator)
 }
 
+/// [`falling_factorial`] in fixed width, which Aeneas can translate (it cannot read
+/// `BigUint`). `None` if the value does not fit. Nothing calls it: it exists to be
+/// proven, and tests check that it agrees with the `BigUint` version.
+#[allow(dead_code, clippy::question_mark)]
+fn falling_factorial_u64(n: u64, k: u64) -> Option<u64> {
+    if k > n {
+        return Some(0);
+    }
+    let mut result = 1u64;
+    let mut current = n;
+    let mut remaining = k;
+    while remaining > 0 {
+        // Not `?`, which Aeneas would leave as an axiom.
+        match result.checked_mul(current) {
+            Some(product) => result = product,
+            None => return None,
+        }
+        current -= 1;
+        remaining -= 1;
+    }
+    Some(result)
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::falling_factorial_u64;
+
+    /// For n up to 8: zero exactly when k > n, and
+    /// ff(n, k + 1) = ff(n, k) * (n - k) when k < n.
+    #[kani::proof]
+    #[kani::unwind(10)]
+    fn falling_factorial_step_relation() {
+        let n: u64 = kani::any();
+        let k: u64 = kani::any();
+        kani::assume(n <= 8);
+        let value = falling_factorial_u64(n, k);
+        assert!((value == Some(0)) == (k > n));
+        if k < n {
+            let next = falling_factorial_u64(n, k + 1);
+            assert!(next == value.and_then(|v| v.checked_mul(n - k)));
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct StreamComplexity {
     pub description: String,
@@ -1791,6 +1835,64 @@ pub(crate) fn analyze_nodes_with(
 
 #[cfg(test)]
 mod tests {
+    fn big(n: u64) -> BigUint {
+        BigUint::from(n)
+    }
+
+    fn factorial(k: u64) -> BigUint {
+        (1..=k).map(big).product()
+    }
+
+    #[test]
+    fn falling_factorial_boundaries_and_known_values() {
+        for n in [0, 1, 7] {
+            assert_eq!(falling_factorial(&big(n), 0), Some(big(1)));
+        }
+        assert_eq!(falling_factorial(&big(5), 3), Some(big(60)));
+        assert_eq!(falling_factorial(&big(10), 3), Some(big(720)));
+        assert_eq!(falling_factorial(&big(3), 4), Some(big(0)));
+        assert_eq!(falling_factorial(&big(0), 1), Some(big(0)));
+    }
+
+    #[test]
+    fn falling_factorial_step_relation() {
+        for n in 0..=12u64 {
+            for k in 0..n {
+                let here = falling_factorial(&big(n), k).unwrap();
+                let next = falling_factorial(&big(n), k + 1).unwrap();
+                assert_eq!(next, here * big(n - k), "n={n} k={k}");
+            }
+        }
+    }
+
+    #[test]
+    fn binomial_times_k_factorial_equals_falling_factorial() {
+        assert_eq!(binomial(&big(5), 2), Some(big(10)));
+        assert_eq!(binomial(&big(3), 4), Some(big(0)));
+        for n in 0..=20u64 {
+            for k in 0..=20u64 {
+                assert_eq!(
+                    binomial(&big(n), k).map(|b| b * factorial(k)),
+                    falling_factorial(&big(n), k),
+                    "n={n} k={k}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn falling_factorial_u64_agrees_with_biguint() {
+        for n in 0..=30u64 {
+            for k in 0..=32u64 {
+                let exact = falling_factorial(&big(n), k).unwrap();
+                match falling_factorial_u64(n, k) {
+                    Some(value) => assert_eq!(big(value), exact, "n={n} k={k}"),
+                    None => assert!(exact > big(u64::MAX), "n={n} k={k}"),
+                }
+            }
+        }
+    }
+
     use super::*;
 
     fn every_stream_function_kind() -> Vec<StreamFunctionKind> {

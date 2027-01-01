@@ -78,3 +78,16 @@ status = "covered"
 provable = "none"
 features = ["tokio"]
 covered_by = ["marigold-impl/src/multi_consumer_stream.rs::multiple_consumers_each_receive_full_stream"]
+
+[[invariant]]
+id = "analyzer-cardinality-sound"
+surface = "interface"
+statement = "For every n and k, falling_factorial(n, k) equals the product n times (n-1) down to (n-k+1), is zero exactly when k is greater than n, and binomial(n, k) times k factorial equals falling_factorial(n, k), so binomial never truncates."
+status = "covered"
+provable = "lean"
+covered_by = [
+  "marigold-grammar/src/complexity.rs::falling_factorial_boundaries_and_known_values",
+  "marigold-grammar/src/complexity.rs::falling_factorial_step_relation",
+  "marigold-grammar/src/complexity.rs::binomial_times_k_factorial_equals_falling_factorial",
+  "marigold-grammar/src/complexity.rs::falling_factorial_u64_agrees_with_biguint",
+]

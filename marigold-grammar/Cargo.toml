@@ -37,3 +37,6 @@ proptest = { version = "1", default-features = false, features = ["std", "bit-se
 [[bench]]
 name = "parser_bench"
 harness = false
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
