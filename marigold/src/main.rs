@@ -1034,7 +1034,7 @@ mod tests {
 
 #[cfg(all(test, feature = "cli", not(target_family = "wasm")))]
 mod manifest_dependency {
-    use super::marigold_dependency;
+    use super::{marigold_dependency, marigold_features};
 
     #[test]
     fn a_windows_workspace_path_is_escaped_for_toml() {
