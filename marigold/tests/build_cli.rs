@@ -2038,3 +2038,34 @@ fn the_generated_position_of_a_diagnostic_is_its_line_in_the_file_on_disk() {
         "{generated}"
     );
 }
+
+#[test]
+fn the_generated_excerpt_of_a_human_report_is_numbered_like_the_file_on_disk() {
+    let case = Case::new("excerpt-lines", SRC);
+    let glue = diagnostic(
+        "error",
+        Some("E0599"),
+        "no method named `nope` found",
+        vec![span_of(
+            "src/gen.rs",
+            &case.rust,
+            "all_streams",
+            true,
+            Some("here"),
+        )],
+    );
+    case.failing_stream(&[glue]);
+    let out = case.run("build", &["--detail", "context", "--show-noise"]);
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+    let (line, column) = line_col(&case.rust, "all_streams");
+    assert!(
+        text(&out.stderr).contains(&format!("src/gen.rs:{line}:{column}")),
+        "{}",
+        text(&out.stderr)
+    );
+    assert!(
+        text(&out.stderr).contains(&format!("\n{line} | ")),
+        "the excerpt rows carry the line number of the file on disk: {}",
+        text(&out.stderr)
+    );
+}
