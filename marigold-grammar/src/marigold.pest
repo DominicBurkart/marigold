@@ -328,9 +328,9 @@ grpc_serve_input = {
     grpc_option* ~ ")"
 }
 
-// A numeric option of std.net.grpc.serve. The names allowed differ between the source and
-// the sink, and are checked when the code is generated.
-grpc_option = { "," ~ identifier ~ "=" ~ number }
+// An option of std.net.grpc.serve. The names allowed, which differ between the source and
+// the sink, and their kinds of value are checked when the code is generated.
+grpc_option = { "," ~ identifier ~ "=" ~ (number | quoted_string) }
 
 select_all_input = {
     "select_all(" ~

@@ -154,3 +154,43 @@ async fn requests_flow_through_a_pipeline_to_subscribers() {
     sensors.sort_unstable();
     assert_eq!(sensors, [2, 3]);
 }
+
+#[tokio::test]
+async fn a_sink_can_sit_beside_a_returning_stream() {
+    let program = async {
+        m! {
+            struct Reading {
+                sensor: u32
+            }
+
+            fn reading(i: i32) -> Reading {
+                Reading { sensor: i as u32 }
+            }
+
+            range(0, 3)
+                .map(reading)
+                .std.net.grpc.serve("127.0.0.1:27155/interop.Collector/Watch")
+
+            range(7, 9).return
+        }
+        .await
+        .collect::<Vec<_>>()
+        .await
+    };
+    let call = async {
+        let mut stream = client(27155)
+            .await
+            .watch(pb::Empty {})
+            .await
+            .unwrap()
+            .into_inner();
+        let mut sensors = Vec::new();
+        while let Some(message) = stream.message().await.unwrap() {
+            sensors.push(message.sensor);
+        }
+        sensors
+    };
+    let (returned, sensors) = tokio::join!(program, call);
+    assert_eq!(returned, [7, 8]);
+    assert_eq!(sensors, [0, 1, 2]);
+}

@@ -54,26 +54,45 @@ fn target<'a>(pair: Option<Pair<'a, Rule>>) -> Result<&'a str, String> {
 fn options(kind: &str, allowed: Options, pairs: Pairs<'_, Rule>) -> Result<String, String> {
     let mut code = format!("{RUNTIME}::{kind}::default()");
     let mut seen = Vec::new();
+    let (mut certificate, mut key) = (None, None);
     for option in pairs {
         let mut parts = option.into_inner();
         let (Some(name), Some(value)) = (parts.next(), parts.next()) else {
             return Err("Incomplete std.net.grpc.serve option".to_string());
         };
-        let (name, value) = (name.as_str(), value.as_str());
+        let (name, is_text, value) = (
+            name.as_str(),
+            value.as_rule() == Rule::quoted_string,
+            value.as_str(),
+        );
+        if seen.contains(&name) {
+            return Err(format!("std.net.grpc.serve option `{name}` is repeated"));
+        }
+        seen.push(name);
+        if let Some(path) = match name {
+            "tls_cert" => Some(&mut certificate),
+            "tls_key" => Some(&mut key),
+            _ => None,
+        } {
+            if !is_text {
+                return Err(format!(
+                    "std.net.grpc.serve option `{name}` takes a quoted path"
+                ));
+            }
+            *path = Some(value);
+            continue;
+        }
         let Some((_, method, is_duration)) = allowed.iter().find(|(n, ..)| *n == name) else {
-            let names: Vec<_> = allowed.iter().map(|(n, ..)| *n).collect();
+            let mut names: Vec<_> = allowed.iter().map(|(n, ..)| *n).collect();
+            names.extend(["tls_cert", "tls_key"]);
             return Err(format!(
                 "std.net.grpc.serve has no option `{name}` here; the options are {}",
                 names.join(", ")
             ));
         };
-        if seen.contains(&name) {
-            return Err(format!("std.net.grpc.serve option `{name}` is repeated"));
-        }
-        seen.push(name);
-        let value: u32 = value
-            .parse()
-            .map_err(|_| format!("std.net.grpc.serve option `{name}` is too large: {value}"))?;
+        let value: u32 = value.parse().map_err(|_| {
+            format!("std.net.grpc.serve option `{name}` takes a number below 2^32, not {value}")
+        })?;
         if *is_duration {
             code.push_str(&format!(
                 ".{method}(::std::time::Duration::from_millis({value}))"
@@ -81,6 +100,11 @@ fn options(kind: &str, allowed: Options, pairs: Pairs<'_, Rule>) -> Result<Strin
         } else {
             code.push_str(&format!(".{method}({value})"));
         }
+    }
+    match (certificate, key) {
+        (Some(certificate), Some(key)) => code.push_str(&format!(".tls({certificate}, {key})")),
+        (None, None) => {}
+        _ => return Err("std.net.grpc.serve needs both tls_cert and tls_key".to_string()),
     }
     Ok(code)
 }
@@ -121,7 +145,8 @@ mod tests {
     #[test]
     fn source_and_sink_generate_runtime_calls() {
         let code = marigold_parse(&format!(
-            "{STRUCT}std.net.grpc.serve(\":1/p.S/In\", struct=R, max_calls=2, timeout_ms=5)\
+            "{STRUCT}std.net.grpc.serve(\":1/p.S/In\", struct=R, max_calls=2, timeout_ms=5, \
+             tls_cert=\"c.pem\", tls_key=\"k.pem\")\
              .ok_or_panic().std.net.grpc.serve(\":2/p.S/Out\", subscribers=3)"
         ))
         .unwrap();
@@ -129,6 +154,7 @@ mod tests {
         assert!(code.contains(".max_calls(2)"));
         assert!(code.contains(".deadline(::std::time::Duration::from_millis(5))"));
         assert!(code.contains(".subscribers(3)"));
+        assert!(code.contains(".tls(\"c.pem\", \"k.pem\")"), "{code}");
         assert!(code.contains("compile_error!"));
     }
 
@@ -141,6 +167,9 @@ mod tests {
             "std.net.grpc.serve(\":1/p.S/M\", struct=R, max_calls=1, max_calls=2).return",
             "range(0, 1).std.net.grpc.serve(\":1/p.S/M\", max_calls=1)",
             "range(0, 1).std.net.grpc.serve(\":1/p.S/M\", struct=R)",
+            "range(0, 1).std.net.grpc.serve(\":1/p.S/M\", tls_cert=\"c.pem\")",
+            "range(0, 1).std.net.grpc.serve(\":1/p.S/M\", tls_cert=1, tls_key=2)",
+            "range(0, 1).std.net.grpc.serve(\":1/p.S/M\", subscribers=\"2\")",
         ] {
             assert!(
                 marigold_parse(&format!("{STRUCT}{program}")).is_err(),
