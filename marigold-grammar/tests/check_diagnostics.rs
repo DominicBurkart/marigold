@@ -1141,7 +1141,14 @@ fn an_unclosed_block_comment_is_reported_wherever_pest_stops_before_it() {
             "fn f(x: i32) -> i32 { x } /* open\nrange(0, 3).map(f).return",
             26,
         ),
-        ("range(0, 3) // a /* in a line comment\n.retur", 0),
+        ("range(0, 3).retur // a /* in a line comment\n", 0),
+        ("range(0, 3).retur(\"a/*b\")", 0),
+        ("range(0, 3).retur /* \" */ /* open", 26),
+        ("range(0, 3).retur /* // */ /* open", 27),
+        (
+            "fn f(c: char) -> bool { c == '\"' }\nrange(0, 3).retur /* open",
+            53,
+        ),
     ] {
         let diags = marigold_check(src);
         let error = diags.iter().find(|d| d.code == "syntax-error").unwrap();
