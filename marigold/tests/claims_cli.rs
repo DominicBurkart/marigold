@@ -347,7 +347,7 @@ fn rustc_errors_in_code_from_the_macro_have_one_call_site_span_and_cannot_be_map
     let span = &diagnostic.spans[0];
     let invocation = format!("marigold::m!({src})");
     let at = main_rs.find(&invocation).unwrap();
-    assert_eq!(span.file_name, "src/main.rs");
+    assert_eq!(span.file_name.replace('\\', "/"), "src/main.rs");
     assert_eq!(
         (span.byte_start, span.byte_end),
         (at, at + invocation.len()),
@@ -355,8 +355,8 @@ fn rustc_errors_in_code_from_the_macro_have_one_call_site_span_and_cannot_be_map
     );
 
     let program = marigold_generate(src).unwrap();
-    let mains = |f: &str| f == "src/main.rs";
-    let gens = |f: &str| f == "src/gen.rs";
+    let mains = |f: &str| f.replace('\\', "/") == "src/main.rs";
+    let gens = |f: &str| f.replace('\\', "/") == "src/gen.rs";
     let anything = |_: &str| true;
     let prefix = &main_rs[..at + "marigold::m!(".len()];
     let configurations: [(&str, Remapper); 4] = [
