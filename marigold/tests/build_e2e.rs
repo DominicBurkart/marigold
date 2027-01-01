@@ -1,0 +1,490 @@
+//! `marigold build` / `marigold run` against the real cargo and rustc (issue #400, task T6).
+//!
+//! Every test shares one target directory (`CARGO_TARGET_TMPDIR/cli-target`, also used by
+//! `run_cli.rs`), so the dependencies are compiled once per `cargo test` run. The first call
+//! (`real::warm_up`) may use the network and has no hang guard; everything after it runs with
+//! `CARGO_NET_OFFLINE=true` under the plain 60 s hang guard. Set `MARIGOLD_TEST_NO_CARGO=1` to
+//! skip these tests where there is no toolchain (CI must not: `skipping_is_not_possible_in_ci`).
+//! Always `--unoptimized`: the optimized profile only changes how long the compile takes.
+#![cfg(all(feature = "cli", not(target_family = "wasm")))]
+
+mod build_support;
+
+use build_support::*;
+use serde_json::Value;
+use std::path::Path;
+
+fn build(sb: &Sandbox, args: &[&str], file: &str) -> std::process::Output {
+    let mut c = real::marigold_real(sb);
+    c.arg("build").arg("--unoptimized").args(args).arg(file);
+    guarded(c, None)
+}
+
+fn copy_golden(sb: &Sandbox, name: &str) -> String {
+    let from = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden/emit")
+        .join(format!("{name}.marigold"));
+    let to = format!("{name}.marigold");
+    sb.write(&to, std::fs::read(from).unwrap());
+    to
+}
+
+#[test]
+fn skipping_is_not_possible_in_ci() {
+    if std::env::var_os("CI").is_some() {
+        assert!(
+            std::env::var_os("MARIGOLD_TEST_NO_CARGO").is_none(),
+            "the real-cargo tests must run in CI"
+        );
+    }
+}
+
+#[test]
+fn an_error_in_a_function_body_points_at_the_marigold_line_and_column() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-body");
+    let src = "fn f(x: i32) -> i32 { x + undefined_var }\nrange(0, 3).map(f).return\n";
+    sb.write("body_error.marigold", src);
+    let file = "body_error.marigold";
+    let out = build(&sb, &[], file);
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+    assert_eq!(text(&out.stdout), "");
+    let err = text(&out.stderr);
+    let (line, col) = line_col(src, "undefined_var");
+    assert!(
+        err.contains("error[E0425]: cannot find value `undefined_var` in this scope\n"),
+        "{err}"
+    );
+    assert!(
+        err.contains(&format!("--> body_error.marigold:{line}:{col} [d1]\n")),
+        "{err}"
+    );
+    assert!(
+        err.contains("1 | fn f(x: i32) -> i32 { x + undefined_var }\n"),
+        "{err}"
+    );
+    let caret_row = err
+        .lines()
+        .find(|l| l.contains("^^^^^^^^^^^^^"))
+        .expect("an exact underline");
+    assert_eq!(
+        caret_row.find('^').unwrap() - caret_row.find('|').unwrap(),
+        col + 1,
+        "the carets sit under the identifier: {err}"
+    );
+    assert!(
+        !err.contains("src/main.rs") && !err.contains("src/gen.rs\n"),
+        "no generated-code position at the default level: {err}"
+    );
+    assert!(!err.contains("MarigoldFinish"), "{err}");
+}
+
+#[test]
+fn the_json_report_of_a_real_build_is_one_document_with_exact_ranges() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-json");
+    let src = "fn f(x: i32) -> i32 { x + undefined_var }\nrange(0, 3).map(f).return\n";
+    sb.write("json_error.marigold", src);
+    let file = "json_error.marigold";
+    let out = build(&sb, &["--format", "json"], file);
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+    let doc: Value = serde_json::from_slice(&out.stdout).expect("stdout is one JSON document");
+    assert_eq!(doc["version"], 1);
+    let d = &doc["diagnostics"][0];
+    assert_eq!(d["code"], "E0425");
+    assert_eq!(d["location"]["precision"], "exact");
+    let start = src.find("undefined_var").unwrap();
+    assert_eq!(d["location"]["range"]["start"], start);
+    assert_eq!(d["location"]["range"]["end"], start + 13);
+    assert!(
+        doc["counts"]["hidden_noise"].as_u64().unwrap() >= 1,
+        "every program has glue warnings: {doc}"
+    );
+    assert!(
+        !text(&out.stderr).contains("\"version\""),
+        "stderr never carries the document"
+    );
+
+    let next = d["disclosure"]["next"][1]["command"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        next.starts_with("marigold build --format json --unoptimized "),
+        "{next}"
+    );
+    assert!(next.ends_with("--only d1 --detail context"), "{next}");
+    let words: Vec<&str> = next.split(' ').collect();
+    let mut again = real::marigold_real(&sb);
+    again.args(&words[1..]);
+    let out2 = guarded(again, None);
+    let doc2: Value = serde_json::from_slice(&out2.stdout).unwrap();
+    assert_eq!(
+        doc2["diagnostics"][0]["id"], "d1",
+        "a hint is a command that runs and gives the same diagnostic"
+    );
+    assert!(
+        doc2["diagnostics"][0]["provenance"].is_object(),
+        "context level is deeper than summary"
+    );
+}
+
+#[test]
+fn a_clean_program_builds_without_a_word_from_marigold_and_run_prints_only_its_output() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-clean");
+    sb.write(
+        "clean_run.marigold",
+        "fn f(x: i32) -> i32 { x * 2 }\nrange(0, 4).map(f).return\n",
+    );
+    let file = "clean_run.marigold";
+    let out = build(&sb, &[], file);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    assert_eq!(text(&out.stdout), "");
+    let err = text(&out.stderr);
+    for line in err.lines() {
+        let line = line.trim_start();
+        assert!(
+            [
+                "Compiling",
+                "Finished",
+                "Locking",
+                "Fresh",
+                "Blocking",
+                "Downloaded",
+                "Downloading"
+            ]
+            .iter()
+            .any(|p| line.starts_with(p)),
+            "only cargo's own progress lines, nothing about the generated glue warnings: {err}"
+        );
+    }
+    let mut c = real::marigold_real(&sb);
+    c.arg("run").arg("--unoptimized").arg(file);
+    let out = guarded(c, None);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    assert_eq!(text(&out.stdout), "0\n2\n4\n6\n");
+}
+
+#[test]
+fn a_warning_in_the_users_code_is_shown_and_the_build_still_succeeds() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-warn");
+    let src = "fn f(x: i32) -> i32 { let y = 1; x }\nrange(0, 3).map(f).return\n";
+    sb.write("user_warning.marigold", src);
+    let file = "user_warning.marigold";
+    let out = build(&sb, &[], file);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let (line, col) = line_col(src, "y = 1");
+    assert!(
+        text(&out.stderr).contains("warning[unused_variables]: unused variable: `y`\n"),
+        "{}",
+        text(&out.stderr)
+    );
+    assert!(
+        text(&out.stderr).contains(&format!("--> user_warning.marigold:{line}:{col} [d1]")),
+        "{}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
+fn crlf_and_astral_characters_before_the_error_do_not_shift_the_position() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-crlf");
+    let src = "fn f(x: i32) -> i32 {\r\n    let note = \"\u{e9}\u{1f600}\"; x + undefined_var\r\n}\r\nrange(0, 3).map(f).return\r\n\r\n";
+    sb.write("crlf_unicode.marigold", src);
+    let file = "crlf_unicode.marigold";
+    let out = build(&sb, &["--format", "json"], file);
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let r = &doc["diagnostics"][0]["location"]["range"];
+    assert_eq!(
+        (r["start_line"].as_u64(), r["start_column"].as_u64()),
+        (Some(2), Some(26))
+    );
+    assert_eq!(r["start"], src.find("undefined_var").unwrap());
+    let human = build(&sb, &[], "crlf_unicode.marigold");
+    assert!(!text(&human.stderr).contains('\r'));
+}
+
+#[test]
+fn every_golden_program_builds_or_fails_for_the_reason_the_program_has() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-golden");
+    let compiles = [
+        "g01_unnamed_returning",
+        "g02_unnamed_nonreturning",
+        "g03_var_named_returning",
+        "g06_struct_plain",
+        "g07_struct_bounded",
+        "g08_enum_and_range",
+        "g09_fn",
+        "g11_struct_enum_struct_interleave",
+        "g12_read_file",
+        "g15_two_of_each",
+        "g16_unicode",
+        "g17_crlf",
+        "g19_empty",
+        "g20_whitespace_only",
+        "g22_bounded_enum_ref",
+        "g23_only_declarations",
+        "g24_stream_var_only",
+        "g26_bounded_types_example",
+    ];
+    let undefined_function = [
+        "g04_var_named_nonreturning",
+        "g05_var_from_prior",
+        "g13_select_all",
+        "g14_multiline",
+        "g18_trailing_ws_between_vars",
+        "g21_all_stream_fns",
+        "g25_corpus_multi_consumer",
+    ];
+    for name in compiles {
+        let file = copy_golden(&sb, name);
+        let out = build(&sb, &[], &file);
+        assert_eq!(code(&out), 0, "{name}: {}", text(&out.stderr));
+        assert_eq!(text(&out.stdout), "", "{name}");
+        assert!(
+            !text(&out.stderr).contains("[d1]"),
+            "{name}: {}",
+            text(&out.stderr)
+        );
+    }
+    for name in undefined_function {
+        let file = copy_golden(&sb, name);
+        let out = build(&sb, &[], &file);
+        assert_eq!(code(&out), 1, "{name}: {}", text(&out.stderr));
+        assert_eq!(text(&out.stdout), "", "{name}");
+        let err = text(&out.stderr);
+        assert!(err.contains("error[E0425]"), "{name}: {err}");
+        assert!(
+            err.contains(&format!("--> {name}.marigold:")),
+            "{name}: {err}"
+        );
+        assert!(!err.contains("src/main.rs"), "{name}: {err}");
+    }
+    let file = copy_golden(&sb, "g10_out_of_order");
+    let out = build(&sb, &[], &file);
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains("error[E"),
+        "{}",
+        text(&out.stderr)
+    );
+    assert!(
+        !text(&out.stderr).contains("g10_out_of_order.marigold:1:1"),
+        "an error in generated glue is not given an invented position: {}",
+        text(&out.stderr)
+    );
+    assert!(!text(&out.stderr).contains("panicked"));
+    assert_eq!(compiles.len() + undefined_function.len() + 1, 26);
+}
+
+#[test]
+fn file_names_that_are_not_valid_package_names_still_build() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-names");
+    for name in [
+        "123abc.marigold",
+        "fn.marigold",
+        "test.marigold",
+        "my prog's.marigold",
+        "h\u{e9}llo.marigold",
+        "UPPER.marigold",
+        "a.b.marigold",
+        "dash-.marigold",
+        "x_.marigold",
+        "with space.mg",
+        "build.marigold",
+        "deps.marigold",
+        "examples.marigold",
+        "incremental.marigold",
+    ] {
+        sb.write(name, "range(0, 1).return\n");
+        let out = build(&sb, &[], name);
+        assert_eq!(code(&out), 0, "{name}: {}", text(&out.stderr));
+    }
+}
+
+#[test]
+fn an_ancestor_workspace_does_not_break_file_names_or_the_build() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-ancestor");
+    std::fs::write(sb.home.join("Cargo.toml"), "[workspace]\nmembers = []\n").unwrap();
+    let src = "fn f(x: i32) -> i32 { x + undefined_var }\nrange(0, 3).map(f).return\n";
+    sb.write("ancestor_ws.marigold", src);
+    let file = "ancestor_ws.marigold";
+    let out = build(&sb, &["--format", "json"], file);
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        doc["diagnostics"][0]["location"]["precision"], "exact",
+        "{doc}"
+    );
+}
+
+#[test]
+fn a_compile_error_and_a_panic_have_different_exit_codes_and_the_panic_is_the_programs() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-exit");
+    sb.write(
+        "bad.marigold",
+        "fn f(x: i32) -> i32 { x + nope }\nrange(0, 3).map(f).return\n",
+    );
+    let mut c = real::marigold_real(&sb);
+    c.arg("run").arg("--unoptimized").arg("bad.marigold");
+    assert_eq!(code(&guarded(c, None)), 1);
+
+    sb.write(
+        "panics.marigold",
+        "fn inv(x: i32) -> i32 { 100 / x }\nrange(0, 2).map(inv).return\n",
+    );
+    let mut c = real::marigold_real(&sb);
+    c.arg("run").arg("--unoptimized").arg("panics.marigold");
+    let out = guarded(c, None);
+    assert_eq!(code(&out), 101, "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains("attempt to divide by zero"),
+        "{}",
+        text(&out.stderr)
+    );
+    assert!(!text(&out.stderr).contains("[d1]"));
+}
+
+#[test]
+fn relative_paths_of_a_program_are_relative_to_the_working_directory() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-cwd");
+    sb.write(
+        "writer.marigold",
+        "range(0, 3).write_file(\"rel.csv\", csv)\n",
+    );
+    let mut c = real::marigold_real(&sb);
+    c.arg("run").arg("--unoptimized").arg("writer.marigold");
+    let out = guarded(c, None);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    assert_eq!(
+        std::fs::read_to_string(sb.path("rel.csv")).unwrap(),
+        "0\n1\n2\n"
+    );
+}
+
+#[test]
+fn run_reads_its_program_from_stdin_when_no_file_is_given() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-stdin");
+    let mut c = real::marigold_real(&sb);
+    c.arg("run").arg("--unoptimized");
+    let out = guarded(c, Some(b"range(0, 3).return\n"));
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    assert_eq!(text(&out.stdout), "0\n1\n2\n");
+    assert!(sb.project("marigold_program").join("src/gen.rs").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn real_pipelines_carry_only_the_programs_output_and_the_reports_stay_on_stderr() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-pipes");
+    sb.write(
+        "pipe_good.marigold",
+        "fn f(x: i32) -> i32 { x * 2 }\nrange(0, 4).map(f).return\n",
+    );
+    sb.write(
+        "pipe_bad.marigold",
+        "fn f(x: i32) -> i32 { x * nope }\nrange(0, 4).map(f).return\n",
+    );
+
+    let out = guarded(
+        real::shell(
+            &sb,
+            "\"$MG\" run --unoptimized pipe_good.marigold 2>err.txt | tr 0-9 a-j",
+        ),
+        None,
+    );
+    assert_eq!(text(&out.stdout), "a\nc\ne\ng\n");
+    let err = std::fs::read_to_string(sb.path("err.txt")).unwrap();
+    assert!(!err.contains("[d1]") && !err.contains("error"), "{err}");
+
+    let out = guarded(
+        real::shell(
+            &sb,
+            "cat pipe_good.marigold | \"$MG\" run --unoptimized 2>err.txt | tr 0-9 a-j",
+        ),
+        None,
+    );
+    assert_eq!(
+        text(&out.stdout),
+        "a\nc\ne\ng\n",
+        "the program may come from a pipe and go into one"
+    );
+
+    let out = guarded(
+        real::shell(
+            &sb,
+            "{ \"$MG\" run --unoptimized pipe_bad.marigold 2>err.txt; echo \"status=$?\" >status.txt; } | wc -c",
+        ),
+        None,
+    );
+    assert_eq!(
+        text(&out.stdout).trim(),
+        "0",
+        "a program that does not compile prints nothing into the pipe"
+    );
+    assert_eq!(
+        std::fs::read_to_string(sb.path("status.txt"))
+            .unwrap()
+            .trim(),
+        "status=1"
+    );
+    let err = std::fs::read_to_string(sb.path("err.txt")).unwrap();
+    assert!(
+        err.contains("error[E0425]") && err.contains("pipe_bad.marigold:1:"),
+        "{err}"
+    );
+
+    let out = guarded(
+        real::shell(
+            &sb,
+            "{ \"$MG\" build --unoptimized --format json pipe_bad.marigold 2>err.txt; echo \"status=$?\" >status.txt; } | grep -c '\"version\": 1'",
+        ),
+        None,
+    );
+    assert_eq!(
+        text(&out.stdout).trim(),
+        "1",
+        "one JSON document for the next command of the pipe"
+    );
+    assert_eq!(
+        std::fs::read_to_string(sb.path("status.txt"))
+            .unwrap()
+            .trim(),
+        "status=1"
+    );
+}

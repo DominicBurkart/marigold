@@ -1,0 +1,260 @@
+//! Comments outside function bodies (issue #400, task T6, gate (a)).
+//!
+//! `marigold run` used to paste the program into `m!()`, where rustc strips every comment before
+//! the macro sees a token, so a program with `// note` between its expressions ran. `run` now
+//! compiles the file `marigold emit` prints, which goes through this grammar, so the grammar must
+//! accept what the macro accepted or `run` rejects programs that work today.
+//!
+//! Oracle: every case marks its comments with `OPEN` and `CLOSE`. The test derives two texts from
+//! it: the source with the comments in place, and the same source with every comment byte
+//! replaced by a blank (line breaks kept, one blank per UTF-8 byte), which the grammar accepted
+//! before this change. Generated Rust, source map and diagnostics of the two must be identical,
+//! offsets included, because a comment is exactly as much whitespace as its blanked twin.
+
+use marigold_grammar::{marigold_check, marigold_generate, marigold_parse, marigold_symbols};
+
+const OPEN: char = '\u{1}';
+const CLOSE: char = '\u{2}';
+
+fn with_comments(marked: &str) -> String {
+    marked.replace([OPEN, CLOSE], "")
+}
+
+fn blanked(marked: &str) -> String {
+    let mut out = String::new();
+    let mut inside = false;
+    for c in marked.chars() {
+        match c {
+            OPEN => inside = true,
+            CLOSE => inside = false,
+            '\n' | '\r' => out.push(c),
+            _ if inside => out.extend(std::iter::repeat_n(' ', c.len_utf8())),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+const CASES: &[(&str, &str)] = &[
+    ("line comment before the program", "\u{1}// a note\u{2}\nrange(0, 3).return"),
+    ("line comment after the program, no final newline", "range(0, 3).return \u{1}// done\u{2}"),
+    ("line comment after the program, final newline", "range(0, 3).return\u{1}// done\u{2}\n"),
+    (
+        "line comment between two expressions",
+        "range(0, 3).return\n\u{1}// second\u{2}\nrange(5, 7).return\n",
+    ),
+    (
+        "line comment between stream functions",
+        "fn f(x: i32) -> i32 { x }\nrange(0, 3) \u{1}// mid\u{2}\n    .map(f)\n    .return\n",
+    ),
+    (
+        "line comment after a stream function",
+        "fn f(x: i32) -> i32 { x }\nrange(0, 3).map(f) \u{1}// mid\u{2}\n    .return\n",
+    ),
+    (
+        "block comment between the input and the output",
+        "range(0, 3)\u{1}/* mid */\u{2}.return",
+    ),
+    (
+        "block comment inside the argument list",
+        "range(\u{1}/* from */\u{2}0, \u{1}/* to */\u{2}3).return",
+    ),
+    (
+        "multi-line block comment with a blank line",
+        "\u{1}/* line one\n\n   line two */\u{2}\nrange(0, 3).return\n",
+    ),
+    (
+        "comment that mentions code, strings and braces",
+        "\u{1}// fn f() -> i32 { \"unbalanced ' } range(0,\u{2}\nrange(0, 3).return\n",
+    ),
+    (
+        "comment with multibyte characters",
+        "\u{1}// caf\u{e9} \u{1f600} \u{65e5}\u{672c}\u{2}\nrange(0, 3).return\n",
+    ),
+    (
+        "doc comment lines before a function",
+        "\u{1}/// Doubles.\u{2}\n\u{1}//! inner\u{2}\nfn f(x: i32) -> i32 { x * 2 }\nrange(0, 3).map(f).return\n",
+    ),
+    (
+        "CRLF line endings around comments",
+        "\u{1}// one\u{2}\r\nrange(0, 3) \u{1}// two\u{2}\r\n    .return\r\n\u{1}// three\u{2}\r\n",
+    ),
+    (
+        "comment only",
+        "\u{1}// nothing to run\u{2}\n",
+    ),
+    (
+        "block comment only",
+        "\u{1}/* nothing */\u{2}",
+    ),
+    (
+        "comment between struct fields and enum variants",
+        "struct P {\n    x: i32, \u{1}// the x\u{2}\n    y: i32, \u{1}/* the y */\u{2}\n}\nenum E {\n    A, \u{1}// first\u{2}\n    B,\n}\nrange(0, 3).return\n",
+    ),
+    (
+        "comment between a stream variable and its use",
+        "x = range(0, 5) \u{1}// declared\u{2}\n\u{1}// used\u{2}\nx.return\n",
+    ),
+    (
+        "comment markers inside the quoted string of a path stay text",
+        "range(0, 3).write_file(\"out//dir/*file*.csv\", csv) \u{1}// really a comment\u{2}\n",
+    ),
+];
+
+#[test]
+fn comments_outside_function_bodies_are_accepted_and_are_exactly_whitespace() {
+    for (name, marked) in CASES {
+        let (commented, blank) = (with_comments(marked), blanked(marked));
+        assert_eq!(
+            commented.len(),
+            blank.len(),
+            "{name}: the twin keeps every offset"
+        );
+        let twin = marigold_generate(&blank)
+            .unwrap_or_else(|e| panic!("{name}: the blanked twin must parse: {e:?}"));
+        let program = marigold_generate(&commented)
+            .unwrap_or_else(|e| panic!("{name}: a program with comments must parse: {e:?}"));
+        assert_eq!(program.rust, twin.rust, "{name}: same generated Rust");
+        assert_eq!(
+            program.map.segments(),
+            twin.map.segments(),
+            "{name}: same source map"
+        );
+        assert_eq!(marigold_parse(&commented).unwrap(), program.rust, "{name}");
+        assert!(
+            marigold_check(&commented).is_empty(),
+            "{name}: {:?}",
+            marigold_check(&commented)
+        );
+    }
+}
+
+#[test]
+fn a_path_that_looks_like_a_comment_is_kept_in_the_generated_code() {
+    let src = "range(0, 3).write_file(\"out//dir/*file*.csv\", csv)";
+    let program = marigold_generate(src).unwrap();
+    assert!(
+        program.rust.contains("out//dir/*file*.csv"),
+        "{}",
+        program.rust
+    );
+}
+
+#[test]
+fn comments_inside_function_bodies_still_reach_the_generated_code() {
+    let src = "fn f(x: i32) -> i32 {\n    // in the body\n    x /* and here */\n}\nrange(0, 3).map(f).return\n";
+    let program = marigold_generate(src).unwrap();
+    assert!(program.rust.contains("// in the body"), "{}", program.rust);
+    assert!(program.rust.contains("/* and here */"), "{}", program.rust);
+}
+
+#[test]
+fn an_unterminated_block_comment_is_a_syntax_error() {
+    for src in [
+        "range(0, 3).return /* never closed",
+        "/* never closed\nrange(0, 3).return",
+        "range(0, 3).return /* closed *",
+    ] {
+        assert!(marigold_generate(src).is_err(), "{src:?}");
+        assert!(
+            marigold_check(src).iter().any(|d| d.is_error()),
+            "{src:?}: check reports it"
+        );
+    }
+}
+
+#[test]
+fn a_single_slash_is_still_not_a_comment() {
+    for src in [
+        "/ range(0, 3).return",
+        "range(0, 3).return /",
+        "range(0, 3) / .return",
+    ] {
+        assert!(marigold_generate(src).is_err(), "{src:?}");
+    }
+}
+
+#[test]
+fn a_syntax_error_after_a_comment_is_reported_where_the_blanked_twin_reports_it() {
+    for marked in [
+        "\u{1}// a note\u{2}\nrange(0, 3).retur\n",
+        "range(0, 3).return\n\u{1}/* a\n note */\u{2}\nrange(0, 3).retur\n",
+        "\u{1}// a \"quoted word\u{2}\nrange(0, 3).retur\nrange(0, 3).return\n",
+        "\u{1}// it's\u{2}\nrange(0, 3).return\n\u{1}// a \"quote\u{2}\nrange(0, 3).retur\n",
+    ] {
+        let (commented, blank) = (with_comments(marked), blanked(marked));
+        let diagnostics = marigold_check(&commented);
+        assert!(diagnostics.iter().any(|d| d.is_error()), "{marked:?}");
+        assert_eq!(
+            serde_json::to_value(&diagnostics).unwrap(),
+            serde_json::to_value(marigold_check(&blank)).unwrap(),
+            "{marked:?}: same diagnostics, same offsets"
+        );
+    }
+}
+
+#[test]
+fn recovery_keeps_indexing_the_chunks_that_parse_when_a_comment_has_a_quote() {
+    for marked in [
+        "\u{1}// a \"quote\u{2}\nx = range(0, 5)\nrange(0, 1).retur\nx.return\n",
+        "x = range(0, 5)\n\u{1}// don't \"stop\u{2}\nrange(0, 1).retur\nx.return\n",
+    ] {
+        let (commented, blank) = (with_comments(marked), blanked(marked));
+        let index = marigold_symbols(&commented);
+        let twin = marigold_symbols(&blank);
+        assert_eq!(index.declarations.len(), 1, "{marked:?}");
+        assert_eq!(
+            serde_json::to_value(&index.declarations).unwrap(),
+            serde_json::to_value(&twin.declarations).unwrap(),
+            "{marked:?}"
+        );
+        assert_eq!(
+            serde_json::to_value(&index.references).unwrap(),
+            serde_json::to_value(&twin.references).unwrap(),
+            "{marked:?}"
+        );
+    }
+}
+
+#[test]
+fn node_ids_and_content_hashes_ignore_comments() {
+    use marigold_grammar::marigold_node_ids;
+
+    let key = |src: &str| -> Vec<(String, String, usize, usize, String)> {
+        marigold_node_ids(src, "program")
+            .iter()
+            .map(|n| {
+                (
+                    n.id.as_str().to_string(),
+                    format!("{:?}", n.kind),
+                    n.expr_index,
+                    n.ordinal,
+                    n.content_hash.clone(),
+                )
+            })
+            .collect()
+    };
+    let mut compared = 0;
+    for (name, marked) in CASES {
+        let (commented, blank) = (with_comments(marked), blanked(marked));
+        assert_eq!(key(&commented), key(&blank), "{name}");
+        compared += key(&blank).len();
+    }
+    assert!(
+        compared >= 20,
+        "the cases hold nodes to compare: {compared}"
+    );
+}
+
+#[test]
+fn a_comment_inside_a_stream_does_not_change_its_node_ids() {
+    use marigold_grammar::marigold_node_ids;
+
+    let plain = marigold_node_ids("range(0, 3).map(f).return", "p");
+    let commented = marigold_node_ids("range(0, 3) /* \"x */ .map(f) // y\n .return", "p");
+    let ids = |nodes: &[marigold_grammar::NodeInfo]| -> Vec<String> {
+        nodes.iter().map(|n| n.id.as_str().to_string()).collect()
+    };
+    assert_eq!(ids(&plain), ids(&commented));
+    assert_eq!(plain.len(), 3);
+}
