@@ -993,14 +993,18 @@ fn responses(
 /// [`publish`] and [`Output::forward`], as the `std.net.grpc.serve` sink does. The returned
 /// stream yields nothing and ends when the sink is done. A failure is reported on standard
 /// error, since a Marigold sink has no items to carry it.
-pub fn sink<S>(
+///
+/// The stream's item type is the caller's choice, so that a program can have sinks beside
+/// streams that return items.
+pub fn sink<S, Out>(
     items: S,
     target: &'static str,
     options: OutputOptions,
-) -> Pin<Box<dyn Stream<Item = ()> + Send>>
+) -> Pin<Box<dyn Stream<Item = Out> + Send>>
 where
     S: Stream + Send + 'static,
     S::Item: Serialize + Send,
+    Out: Send + 'static,
 {
     Box::pin(
         futures::stream::once(async move {
@@ -1012,6 +1016,6 @@ where
                 eprintln!("marigold: std.net.grpc.serve(\"{target}\"): {error}");
             }
         })
-        .filter_map(|()| futures::future::ready(None)),
+        .filter_map(|()| futures::future::ready(None::<Out>)),
     )
 }
