@@ -78,6 +78,18 @@ fn stderr(out: &Output) -> String {
 }
 
 #[test]
+fn run_accepts_comments_outside_fn_bodies() {
+    let sandbox = Sandbox::new("comments");
+    let program = sandbox.write(
+        "commented_program.marigold",
+        "// { (\r\n/// \"doc\"\r\n//! inner\r\nfn double(x: i32) -> i32 { x * 2 } // a\r\nrange(0, 3) // b\r\n  .map(double)\r\n  .return // no newline at EOF )",
+    );
+    let out = marigold_run(&sandbox, &program);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stdout(&out), "0\n2\n4\n");
+}
+
+#[test]
 fn run_handles_returning_writing_and_mixed_programs() {
     let sandbox = Sandbox::new("shapes");
 

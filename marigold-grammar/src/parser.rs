@@ -47,6 +47,34 @@ pub trait MarigoldParser {
     fn name(&self) -> &'static str;
 }
 
+/// The length of `text` without the whitespace and `//` comments that end it.
+///
+/// Several rules include the blanks and comments that follow them in their span.
+/// `text` must be the text of a pair that holds no function body, whose Rust
+/// literals this does not understand.
+pub(crate) fn code_len(text: &str) -> usize {
+    let bytes = text.as_bytes();
+    let mut end = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b' ' | b'\t' | b'\r' | b'\n' => i += 1,
+            b'/' if bytes.get(i + 1) == Some(&b'/') => {
+                i = text[i..].find('\n').map_or(bytes.len(), |n| i + n);
+            }
+            b'"' => {
+                i = text[i + 1..].find('"').map_or(bytes.len(), |n| i + n + 2);
+                end = i;
+            }
+            _ => {
+                i += 1;
+                end = i;
+            }
+        }
+    }
+    end
+}
+
 /// Pest parser backend
 pub struct PestParser;
 
@@ -112,7 +140,8 @@ impl PestParser {
     /// `Rule::expr` never nests and `PestAstBuilder::build_program` produces one
     /// `TypedExpression` per `Rule::expr`, so this list is parallel to the builder's
     /// output: the range of `expressions[i]` is `ranges[i]`. A stream variable's
-    /// `expr` pair includes its trailing whitespace, which is trimmed here.
+    /// `expr` pair includes its trailing whitespace and comments, which are trimmed here.
+    /// A function declaration ends with its body and needs no trimming.
     fn expr_ranges(pairs: &pest::iterators::Pairs<'_, Rule>) -> Vec<crate::diagnostics::ByteRange> {
         #[cfg(test)]
         crate::source_map::count_ranges_computed();
@@ -120,9 +149,17 @@ impl PestParser {
             .clone()
             .flatten()
             .filter(|p| p.as_rule() == Rule::expr)
-            .map(|p| crate::diagnostics::ByteRange {
-                start: p.as_span().start(),
-                end: p.as_span().start() + p.as_str().trim_end().len(),
+            .map(|p| {
+                let text = p.as_str();
+                let is_fn = p
+                    .clone()
+                    .into_inner()
+                    .any(|inner| inner.as_rule() == Rule::fn_decl);
+                let len = if is_fn { text.len() } else { code_len(text) };
+                crate::diagnostics::ByteRange {
+                    start: p.as_span().start(),
+                    end: p.as_span().start() + len,
+                }
             })
             .collect()
     }

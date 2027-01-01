@@ -12,6 +12,11 @@
 
 WHITESPACE = _{ " " | "\t" | "\r" | "\n" }
 
+// A `//` line comment, allowed wherever whitespace is allowed between tokens. Pest
+// never applies it inside atomic rules, so `//` in a quoted string is text, and
+// function bodies keep their own comment rules.
+COMMENT = _{ "//" ~ (!"\n" ~ ANY)* }
+
 // === Program Structure ===
 //
 // A Marigold program is a sequence of top-level expressions. The grammar uses
@@ -597,6 +602,7 @@ fn_param = {
 // Supports: simple types (i32), generics (Vec<T>), array types ([T; N], [[T; N]; M]),
 // and path types (std::cmp::Ordering). No spaces allowed outside brackets.
 fn_param_type_inner_segment = @{
+    fn_line_comment |
     ("[" ~ fn_param_type_inner_segment* ~ "]") |
     ("<" ~ fn_param_type_inner_segment* ~ ">") |
     (!("[" | "]" | "<" | ">") ~ ANY)
@@ -604,7 +610,7 @@ fn_param_type_inner_segment = @{
 fn_param_type_segment = @{
     ("[" ~ fn_param_type_inner_segment* ~ "]") |
     ("<" ~ fn_param_type_inner_segment* ~ ">") |
-    (!("[" | "]" | "<" | ">" | "," | ")" | "{" | "}" | " " | "\t" | "\n" | "\r") ~ ANY)
+    (!("//" | "[" | "]" | "<" | ">" | "," | ")" | "{" | "}" | " " | "\t" | "\n" | "\r") ~ ANY)
 }
 fn_param_type = @{ fn_param_type_segment+ }
 

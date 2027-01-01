@@ -243,3 +243,20 @@ fn build_info_names_the_version_and_the_features_in_effect() {
         assert!(features.contains(&"io"));
     }
 }
+
+#[test]
+fn comments_are_highlighted_and_left_out_of_stream_labels() {
+    let source = "// c\nrange(0, 3) // d\n  .return // e";
+    let result = marigold_playground::inspect(source);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    let labels: Vec<_> = result.streams.iter().map(|s| s.label.as_str()).collect();
+    assert_eq!(labels, ["range(0, 3) .return"]);
+    assert_eq!(
+        result
+            .tokens
+            .iter()
+            .filter(|t| t.class == TokenClass::Comment)
+            .count(),
+        3
+    );
+}

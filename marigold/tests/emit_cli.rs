@@ -665,7 +665,7 @@ const BAD_PROGRAMS: [(&str, &str); 9] = [
         "syntax_after_valid_chunk",
         "x = range(0,3)\nrange(0,1).retur",
     ),
-    ("toplevel_comment", "// c\nrange(0,1).return"),
+    ("toplevel_block_comment", "/* c */\nrange(0,1).return"),
     ("unknown_enum", "range(Color).return"),
     (
         "unknown_enum_other_declared",
