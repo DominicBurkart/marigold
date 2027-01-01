@@ -104,7 +104,7 @@ pub async fn read_parquet<T>(path: impl AsRef<Path>) -> Rows<T>
 where
     T: DeserializeOwned + Send + 'static,
 {
-    let file = tokio::fs::File::open(path)
+    let file = crate::tokio::fs::File::open(path)
         .await
         .expect("Marigold could not open file");
 
@@ -248,11 +248,11 @@ where
     let layout = layout::<T>().expect("could not derive a Parquet schema for the items");
 
     if let Some(parent) = path.parent() {
-        tokio::fs::create_dir_all(parent)
+        crate::tokio::fs::create_dir_all(parent)
             .await
             .expect("could not create parent directory for output file");
     }
-    let file = tokio::fs::File::create(path)
+    let file = crate::tokio::fs::File::create(path)
         .await
         .expect("Could not write to file");
 
