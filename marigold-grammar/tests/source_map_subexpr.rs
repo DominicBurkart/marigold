@@ -57,7 +57,7 @@ fn is_stmt_kind(k: K) -> bool {
 fn is_input(k: K) -> bool {
     matches!(
         k,
-        K::InputRange | K::InputReadFile | K::InputSelectAll | K::InputVariable
+        K::InputRange | K::InputReadFile | K::InputSelectAll | K::InputVariable | K::InputGrpcServe
     )
 }
 
@@ -214,6 +214,10 @@ fn check_input_text(kind: K, slice: &str, text: &str) {
             assert_eq!(norm(text), norm(&expected), "{slice}");
         }
         K::InputSelectAll => {}
+        K::InputGrpcServe => assert!(
+            text.contains("::marigold::marigold_impl::net::grpc::server::source::<"),
+            "{text}"
+        ),
         k => panic!("{k:?}"),
     }
 }
@@ -328,7 +332,7 @@ fn check_statement_layout(src: &str, g: &GeneratedProgram, i: usize) {
             };
             let (mut chain, mut prefix, mut postfix) = (Vec::new(), None, None);
             for &k in &kids {
-                if segs[k].kind == K::OutputWriteFile {
+                if matches!(segs[k].kind, K::OutputWriteFile | K::OutputGrpcServe) {
                     if chain.is_empty() {
                         assert!(prefix.replace(k).is_none(), "two setup regions");
                     } else {
@@ -341,7 +345,7 @@ fn check_statement_layout(src: &str, g: &GeneratedProgram, i: usize) {
             assert_eq!(
                 s.kind == K::NonReturningStream,
                 prefix.is_some(),
-                "write_file <=> two OutputWriteFile regions"
+                "a sink <=> two regions"
             );
             assert_eq!(prefix.is_some(), postfix.is_some());
             let text = gtext(g, s);
@@ -388,6 +392,13 @@ fn check_statement_layout(src: &str, g: &GeneratedProgram, i: usize) {
                 let (p, q) = (&segs[p], &segs[q]);
                 assert_eq!(p.source, q.source, "both regions come from the same call");
                 let call = stext(src, p);
+                if p.kind == K::OutputGrpcServe {
+                    assert!(call.starts_with("std.net.grpc.serve("), "{call}");
+                    let (pt, qt) = (gtext(g, p), gtext(g, q));
+                    assert!(pt.ends_with("net::grpc::server::sink("), "{pt}");
+                    assert!(qt.contains("OutputOptions::default()"), "{qt}");
+                    return;
+                }
                 assert!(
                     call.starts_with("write_file(") && call.ends_with(')'),
                     "{call}"
@@ -585,7 +596,9 @@ fn assert_nested(src: &str, g: &GeneratedProgram) {
                     is_input(c.kind) || is_stream_fn(c.kind)
                 }
                 K::NonReturningStream => {
-                    is_input(c.kind) || is_stream_fn(c.kind) || c.kind == K::OutputWriteFile
+                    is_input(c.kind)
+                        || is_stream_fn(c.kind)
+                        || matches!(c.kind, K::OutputWriteFile | K::OutputGrpcServe)
                 }
                 K::InputSelectAll => c.kind == K::SelectAllBranch,
                 K::Function => matches!(c.kind, K::FunctionSignature | K::FunctionBody),
@@ -1753,6 +1766,16 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "write_file(",
     ),
     ("return_fn", "range(0, 3).return", "return"),
+    (
+        "grpc_serve_input",
+        "struct R { a: i32 }\nstd.net.grpc.serve(\":1/p.S/M\", struct=R).return",
+        "std.net.grpc.serve(",
+    ),
+    (
+        "grpc_serve_output",
+        "range(0, 3).std.net.grpc.serve(\":1/p.S/M\")",
+        "std.net.grpc.serve(",
+    ),
 ];
 
 /// Names of the alternatives of the grammar rule `rule_name`, read from `marigold.pest`.
@@ -1820,7 +1843,8 @@ fn every_grammar_alternative_produces_its_segment_kind() {
                     .iter()
                     .filter(|s| s.kind == kind && stext(program, s).starts_with(starts))
                     .count();
-                let expected = if kind == K::OutputWriteFile { 2 } else { 1 };
+                let sink = matches!(kind, K::OutputWriteFile | K::OutputGrpcServe);
+                let expected = if sink { 2 } else { 1 };
                 assert_eq!(found, expected, "{rule}: {program:?}");
             }
             None => {
@@ -2432,10 +2456,11 @@ fn dot(w1: &str, w2: &str) -> String {
 }
 
 fn arb_leaf_input() -> impl Strategy<Value = String> {
-    (0u8..4, 0u32..9, ws(), ws()).prop_map(|(k, n, w1, w2)| match k {
+    (0u8..5, 0u32..9, ws(), ws()).prop_map(|(k, n, w1, w2)| match k {
         0 => format!("range({w1}{n},{w2}{})", n + 3),
         1 => format!("range({n},{w1}={w2}{})", n + 3),
         2 => format!("read_file({w1}\"in{n}.csv\"{w2},csv,struct=R{n})"),
+        3 => format!("std.net.grpc.serve({w1}\":1/p.S/M{n}\"{w2},struct=R{n})"),
         _ => format!(
             "read_file(\"in{n}.csv.gz\",{w1}csv,struct=R{n}{w2},{w1}infer_compression={})",
             n % 2 == 0
@@ -2489,11 +2514,12 @@ fn arb_chain() -> impl Strategy<Value = String> {
 }
 
 fn arb_output() -> impl Strategy<Value = String> {
-    (0u8..6, 0u32..5).prop_map(|(k, n)| match k {
+    (0u8..7, 0u32..5).prop_map(|(k, n)| match k {
         0 | 1 => "return".to_string(),
         2 => format!("write_file(\"o{n}.csv\", csv)"),
         3 => format!("write_file(\"o{n}.csv.gz\",csv)"),
         4 => format!("write_file( \"\u{65e5}{n}.csv\" , csv , compression=gz )"),
+        5 => format!("std.net.grpc.serve(\":1/p.S/M{n}\", subscribers=2)"),
         _ => format!("write_file(\"o{n}.csv\", csv, compression=none)"),
     })
 }

@@ -58,6 +58,8 @@ fn kind_of(s: &str) -> SegmentKind {
         "stream_ok" => SegmentKind::StreamOk,
         "stream_ok_or_panic" => SegmentKind::StreamOkOrPanic,
         "output_write_file" => SegmentKind::OutputWriteFile,
+        "input_grpc_serve" => SegmentKind::InputGrpcServe,
+        "output_grpc_serve" => SegmentKind::OutputGrpcServe,
         "function_signature" => SegmentKind::FunctionSignature,
         "function_body" => SegmentKind::FunctionBody,
         "struct_field" => SegmentKind::StructField,
