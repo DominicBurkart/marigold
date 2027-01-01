@@ -88,6 +88,26 @@ const CASES: &[(&str, &str)] = &[
         "fn f(x: i32) -> i32 {\n    x\n}\nrange(0, 3).map(f \u{1}// the fn\u{2}\n).return\n",
     ),
     (
+        "nested block comment before the program",
+        "\u{1}/* a /* nested */ still a comment */\u{2}\nrange(0, 3).return\n",
+    ),
+    (
+        "nested block comment in the argument list",
+        "range(0, \u{1}/* /* one */ /* two */ */\u{2}3).return\n",
+    ),
+    (
+        "nested block comment that contains a line comment marker and a quote",
+        "\u{1}/* a // b /* \" */ c */\u{2}\nrange(0, 3).return\n",
+    ),
+    (
+        "deeply nested block comments",
+        "\u{1}/*/*/*/*/*/*/*/*/* deep */*/*/*/*/*/*/*/*/\u{2}\nrange(0, 3).return\n",
+    ),
+    (
+        "nested block comment after a stream function",
+        "fn f(x: i32) -> i32 { x }\nrange(0, 3).map(f) \u{1}/* a /* b */ c */\u{2}\n    .return\n",
+    ),
+    (
         "comment only",
         "\u{1}// nothing to run\u{2}\n",
     ),
@@ -162,6 +182,10 @@ fn an_unterminated_block_comment_is_a_syntax_error() {
         "range(0, 3).return /* never closed",
         "/* never closed\nrange(0, 3).return",
         "range(0, 3).return /* closed *",
+        "/* a /* nested */ range(0, 3).return",
+        "/* a /* b /* c */ */ range(0, 3).return",
+        "range(0, 3).return /*/* */",
+        "range(0, 3) /* a /* b */ c .return",
     ] {
         assert!(marigold_generate(src).is_err(), "{src:?}");
         assert!(
@@ -265,4 +289,38 @@ fn a_comment_inside_a_stream_does_not_change_its_node_ids() {
     };
     assert_eq!(ids(&plain), ids(&commented));
     assert_eq!(plain.len(), 3);
+}
+
+#[test]
+fn nested_block_comments_end_where_rust_ends_them() {
+    let twin = "range(0, 3).return\n";
+    for depth in [1usize, 2, 8, 64] {
+        let comment = format!("{}x{}", "/* ".repeat(depth), " */".repeat(depth));
+        let src = format!("{comment}\n{twin}");
+        assert_eq!(
+            marigold_generate(&src).unwrap().rust,
+            marigold_generate(twin).unwrap().rust,
+            "depth {depth}"
+        );
+        let too_few = format!("{}x{}\n{twin}", "/* ".repeat(depth), " */".repeat(depth - 1));
+        assert!(marigold_generate(&too_few).is_err(), "depth {depth}: one */ short");
+        let one_more_closer = format!("{comment} */\n{twin}");
+        assert!(
+            marigold_generate(&one_more_closer).is_err(),
+            "depth {depth}: a stray */ is not a comment"
+        );
+    }
+}
+
+#[test]
+fn nested_comments_do_not_change_node_ids_and_recovery_survives_them() {
+    let plain = "range(0, 3).return\nrange(5, 7).return\n";
+    let nested = "/* a /* b */ \" */\nrange(0, 3).return\n/* c /* d */ e */\nrange(5, 7).return\n";
+    assert_eq!(
+        marigold_generate(nested).unwrap().rust,
+        marigold_generate(plain).unwrap().rust
+    );
+    let broken = "/* a /* b */ \" */\nrange(0, 3).retur\n/* c /* d */ e */\nrange(5, 7).return\n";
+    let diagnostics = marigold_check(broken);
+    assert!(diagnostics.iter().any(|d| d.is_error()));
 }
