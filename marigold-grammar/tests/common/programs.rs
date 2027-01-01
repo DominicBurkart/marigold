@@ -199,4 +199,24 @@ pub const PROGRAMS: &[(&str, &str, Opts)] = &[
         "x = range(0, 3).map(f)\nx.return\nx.write_file(\"o.csv\", csv)",
         Opts::Hostile,
     ),
+    (
+        "read_file_tab_in_literal",
+        "read_file(\"a\tb.csv\", csv, struct=S).ok().return",
+        Opts::Plain,
+    ),
+    (
+        "read_file_literal_ending_in_backslash",
+        "read_file(\"a\\\", csv, struct=S).ok().return",
+        Opts::Plain,
+    ),
+    (
+        "read_file_spaced_arguments",
+        "read_file( \"x.csv\" , csv , struct=S ).ok().return",
+        Opts::Plain,
+    ),
+    (
+        "select_all_read_file_ok_member",
+        "select_all(read_file(\"a.csv\", csv, struct=S).ok(), range(0, 1)).return",
+        Opts::Plain,
+    ),
 ];

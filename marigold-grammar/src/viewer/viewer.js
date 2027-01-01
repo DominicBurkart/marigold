@@ -1170,6 +1170,15 @@ function createApp(doc, env) {
     if (env.requestAnimationFrame) { env.requestAnimationFrame(again); }
   }
 
+  function revealInPage(pane, ranges) {
+    if (!ranges.length) { return; }
+    var root = env.document.scrollingElement || env.document.documentElement;
+    if (!root || !(root.scrollHeight > root.clientHeight + 1)) { return; }
+    var i = firstAtomEndingAfter(pane, ranges[0][0]);
+    var el = i < pane.atoms.count ? pane.atomEls[i] : null;
+    if (el && el.scrollIntoView) { el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'auto' }); }
+  }
+
   function pin(focus, announceIt) {
     state.pinned = focus;
     state.selection = null;
@@ -1469,6 +1478,12 @@ function createApp(doc, env) {
       var range = [unitToByte(off, sr.a, false), unitToByte(off, sr.b, true)];
       return sr.pane === 'source' ? { src: range } : { gen: range };
     }
+    var ur = state.pinned && state.pinned.userRange;
+    if (ur) {
+      var uoff = ur.pane === 'source' ? ix.srcOff : ix.genOff;
+      var urange = [unitToByte(uoff, ur.a, false), unitToByte(uoff, ur.b, true)];
+      return ur.pane === 'source' ? { src: urange } : { gen: urange };
+    }
     if (state.pinned && state.pinned.primary.length === 1) { return { seg: state.pinned.primary[0] }; }
     return null;
   }
@@ -1477,7 +1492,9 @@ function createApp(doc, env) {
     if (link.errors.length) { byId('mv-status').textContent = 'Link ignored: ' + link.errors.join(', ') + '.'; return; }
     if (link.seg !== null) {
       if (link.seg >= ix.n) { byId('mv-status').textContent = 'Link ignored: no segment ' + link.seg + ' in this document.'; return; }
-      pin(focusFromSegment(ix, link.seg), true);
+      var linked = focusFromSegment(ix, link.seg);
+      pin(linked, true);
+      revealInPage(panes.source, focusRanges(ix, linked, 'source').primary);
       return;
     }
     var which = link.src ? 'source' : link.gen ? 'rust' : null;
@@ -1494,6 +1511,7 @@ function createApp(doc, env) {
     render();
     scrollTo(panes[which], [[a, b]]);
     scrollTo(panes[which === 'source' ? 'rust' : 'source'], focusRanges(ix, f, which === 'source' ? 'rust' : 'source').primary);
+    revealInPage(panes[which], [[a, b]]);
   }
 
   function copyLink() {

@@ -63,6 +63,7 @@ body{display:block}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media (forced-colors:active){.mv-pri,[role="treeitem"][aria-selected="true"]>.mv-o{outline:2px solid Highlight;background:Canvas}.mv-twin{outline:2px dashed Highlight}.mv-l.mv-ctx{border-left:4px solid Highlight}}
 @media print{
+:root:root:root{color-scheme:light;--bg:#ffffff;--panel:#f6f8fa;--fg:#1f2328;--muted:#59636e;--border:#8c959f;--pri:#ffe58f;--twin:#d4ebff;--ctx:#fff7d6;--link:#c9f7d0;--chip:#e8ecf0;--accent:#0550ae;--focus:#0969da;--t-keyword:#a0111f;--t-function:#6639ba;--t-type:#8a3b00;--t-number:#0550ae;--t-string:#0a3069;--t-operator:#1f2328;--t-comment:#59636e;--t-variable:#1f2328;--t-punctuation:#424a53;--t-lifetime:#0b5d1e;--t-macro:#0b5d1e;--t-attribute:#59636e;}
 html,body{height:auto;background:#fff;color:#000}
 body{display:block}
 .mv-skip,.mv-toolbar,.mv-outline,.mv-live .mv-readout{display:none}
