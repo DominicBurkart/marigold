@@ -128,7 +128,7 @@ fn main_prelude() -> String {
         };
         if let Some(at) = text.find("const MAIN_PRELUDE: &str = r#\"") {
             let body = &text[at + "const MAIN_PRELUDE: &str = r#\"".len()..];
-            return body[..body.find("\"#;").unwrap()].to_string();
+            return body[..body.find("\"#;").unwrap()].replace("\r\n", "\n");
         }
     }
     panic!("MAIN_PRELUDE not found in marigold/src (the prelude `run` has always used)");
@@ -2838,5 +2838,29 @@ fn the_footer_says_how_many_diagnostics_only_left_out() {
         text(&all.stderr).contains("\n2 errors shown\n"),
         "{}",
         text(&all.stderr)
+    );
+}
+
+#[test]
+fn a_shared_target_directory_does_not_leak_into_the_raw_text() {
+    let case = Case::new("target-dir", SRC);
+    let target = case.sb.path("shared-target");
+    let mut error = case.undefined_var_error();
+    error["rendered"] = serde_json::json!(format!(
+        "error: the full type name has been written to '{}/debug/deps/prog.long-type-1.txt'\n",
+        target.display()
+    ));
+    case.failing_stream(&[error]);
+    let mut c = case.shim.command(&case.sb);
+    c.env("CARGO_TARGET_DIR", &target)
+        .args(["build", "--format", "json", "--detail", "raw", NAME]);
+    let out = guarded(c, None);
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(
+        doc["diagnostics"][0]["rendered"]
+            .as_str()
+            .unwrap()
+            .contains("written to 'target/debug/deps/prog.long-type-1.txt'"),
+        "{doc}"
     );
 }

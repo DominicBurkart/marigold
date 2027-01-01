@@ -305,6 +305,7 @@ fn same_path(printed: &str, manifest: &Path) -> bool {
 struct PathRules {
     prefixes: Vec<String>,
     registries: Vec<String>,
+    targets: Vec<String>,
 }
 
 impl PathRules {
@@ -337,9 +338,27 @@ impl PathRules {
                 registries.push(format!("{}{separator}", base.trim_end_matches(['/', '\\'])));
             }
         }
+        let mut targets = Vec::new();
+        if let Some(target) = std::env::var_os("CARGO_TARGET_DIR").filter(|t| !t.is_empty()) {
+            if let Ok(target) = std::path::absolute(target) {
+                let mut forms = vec![target.clone()];
+                forms.extend(target.canonicalize().ok());
+                for form in forms {
+                    let form = form.display().to_string();
+                    for separator in ['/', '\\'] {
+                        let prefix = format!("{}{separator}", form.trim_end_matches(['/', '\\']));
+                        if !targets.contains(&prefix) {
+                            targets.push(prefix);
+                        }
+                    }
+                }
+            }
+        }
+        targets.sort_by_key(|p| std::cmp::Reverse(p.len()));
         PathRules {
             prefixes,
             registries,
+            targets,
         }
     }
 
@@ -355,6 +374,11 @@ impl PathRules {
                         after + i + usize::from(separator)
                     });
                 out.replace_range(at..index_end, "registry/");
+            }
+        }
+        for target in &self.targets {
+            if out.contains(target.as_str()) {
+                out = out.replace(target.as_str(), "target/");
             }
         }
         for prefix in &self.prefixes {
@@ -862,6 +886,7 @@ mod tests {
         let rules = PathRules {
             prefixes: Vec::new(),
             registries: vec!["/cargo/registry/src/".to_string()],
+            targets: Vec::new(),
         };
         assert_eq!(
             rules.apply("cannot read /cargo/registry/src/index.crates.io-abc (denied) more"),
@@ -933,6 +958,7 @@ mod tests {
         let rules = PathRules {
             prefixes: vec![format!("{}/", dir.display())],
             registries: vec!["/cargo/registry/src/".to_string()],
+            targets: vec!["/shared/target/".to_string()],
         };
         assert_eq!(
             rules.apply("--> /work/home/.marigold/prog/src/gen.rs:3:4"),
@@ -945,6 +971,10 @@ mod tests {
         assert_eq!(
             rules.apply("/elsewhere/src/gen.rs"),
             "/elsewhere/src/gen.rs"
+        );
+        assert_eq!(
+            rules.apply("written to '/shared/target/debug/deps/p.long-type-1.txt'"),
+            "written to 'target/debug/deps/p.long-type-1.txt'"
         );
     }
 }
