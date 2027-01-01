@@ -3,7 +3,7 @@
 
 fn main() {
     println!("cargo:rerun-if-changed=proto");
-    #[cfg(feature = "grpc")]
+    #[cfg(feature = "net-grpc")]
     {
         let descriptors = protox::compile(["proto/interop.proto"], ["proto"])
             .expect("could not parse the interop .proto file");

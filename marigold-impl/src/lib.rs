@@ -5,11 +5,11 @@ pub use std::cmp::Ordering;
 mod async_runtime;
 pub mod collect_and_apply;
 pub mod combinations;
-#[cfg(all(feature = "grpc", not(target_family = "wasm")))]
-pub mod grpc;
 pub mod keep_first_n;
 pub mod marifold;
 pub mod multi_consumer_stream;
+#[cfg(all(feature = "net", not(target_family = "wasm")))]
+pub mod net;
 pub mod permutations;
 #[cfg(feature = "protobuf")]
 pub mod protobuf;

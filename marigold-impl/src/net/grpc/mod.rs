@@ -1,14 +1,19 @@
-//! gRPC support for Marigold programs.
+//! gRPC support for Marigold programs, `std.net.grpc`.
 //!
 //! Messages are encoded with [`crate::protobuf`], whose module documentation says how a
-//! Marigold struct maps to a protobuf message. Everything here needs a Tokio runtime.
+//! Marigold struct maps to a protobuf message. Everything here needs a Tokio runtime, and
+//! nothing here panics when the network fails: failures are [`Error`] values.
 
 use std::fmt;
 
 mod codec;
+mod request;
 pub mod server;
 
-/// Why a gRPC input or output failed.
+pub use request::{ReplyError, ReplyHandle, Request};
+pub use tonic::Code;
+
+/// Why a gRPC source or sink failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Error {
@@ -16,8 +21,6 @@ pub enum Error {
     Address(String),
     /// The address could not be listened on.
     Bind(String),
-    /// A certificate or key could not be read or used.
-    Tls(String),
     /// The server stopped with an error.
     Serve(String),
 }
@@ -27,7 +30,6 @@ impl fmt::Display for Error {
         match self {
             Error::Address(m) => write!(f, "invalid gRPC target: {m}"),
             Error::Bind(m) => write!(f, "could not listen: {m}"),
-            Error::Tls(m) => write!(f, "TLS error: {m}"),
             Error::Serve(m) => write!(f, "gRPC server failed: {m}"),
         }
     }
@@ -35,8 +37,9 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// Split `address/package.Service/Method` into the address and the request path.
-fn split_target(target: &str) -> Result<(&str, String), Error> {
+/// Split `address/package.Service/Method` into the address and the request path. A bare
+/// `:port` address listens on the loopback interface only.
+fn split_target(target: &str) -> Result<(String, String), Error> {
     let invalid = || {
         Error::Address(format!(
             "`{target}` is not of the form `host:port/package.Service/Method`"
@@ -47,6 +50,11 @@ fn split_target(target: &str) -> Result<(&str, String), Error> {
     if address.is_empty() || service.is_empty() || method.is_empty() || method.contains('/') {
         return Err(invalid());
     }
+    let address = if address.starts_with(':') {
+        format!("127.0.0.1{address}")
+    } else {
+        address.to_string()
+    };
     Ok((address, format!("/{path}")))
 }
 
@@ -57,9 +65,10 @@ mod tests {
     #[test]
     fn splits_the_address_from_the_path() {
         assert_eq!(
-            split_target("127.0.0.1:50051/a.b.Service/Method").unwrap(),
-            ("127.0.0.1:50051", "/a.b.Service/Method".to_string())
+            split_target("0.0.0.0:50051/a.b.Service/Method").unwrap(),
+            ("0.0.0.0:50051".into(), "/a.b.Service/Method".into())
         );
+        assert_eq!(split_target(":80/S/M").unwrap().0, "127.0.0.1:80");
         for bad in [
             "",
             "h:1",

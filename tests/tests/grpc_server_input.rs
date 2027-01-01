@@ -1,12 +1,12 @@
 //! The gRPC server input against a tonic client generated from `proto/interop.proto`.
-#![cfg(feature = "grpc")]
+#![cfg(feature = "net-grpc")]
 
 use futures::StreamExt;
-use marigold::marigold_impl::grpc::server::{listen, Input, InputOptions};
-use marigold::marigold_impl::grpc::Error;
+use marigold::marigold_impl::net::grpc::server::{listen, source, Input, InputOptions, Reply};
+use marigold::marigold_impl::net::grpc::{Code, Error, ReplyError, Request};
 use std::net::SocketAddr;
 use std::time::Duration;
-use tonic::transport::{Certificate, Channel, ClientTlsConfig, Endpoint};
+use tonic::transport::Channel;
 
 mod pb {
     tonic::include_proto!("interop");
@@ -14,7 +14,7 @@ mod pb {
 
 use pb::collector_client::CollectorClient;
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq)]
 struct Tag {
     id: u32,
 }
@@ -75,7 +75,7 @@ async fn client(address: SocketAddr) -> CollectorClient<Channel> {
 async fn finish(input: Input<Reading>) -> Vec<Reading> {
     tokio::time::timeout(
         Duration::from_secs(20),
-        input.map(Result::unwrap).collect::<Vec<_>>(),
+        input.map(|item| item.unwrap().message).collect::<Vec<_>>(),
     )
     .await
     .expect("the stream did not end")
@@ -188,48 +188,108 @@ async fn dropping_the_stream_stops_the_server() {
 }
 
 #[tokio::test]
-async fn setup_failures_are_errors() {
+async fn setup_failures_are_errors_not_panics() {
     let (_input, address) = serve("Push", InputOptions::default()).await;
-    let taken = listen::<Reading>(
-        &format!("{address}/interop.Collector/Push"),
-        InputOptions::default(),
-    )
-    .await;
-    assert!(matches!(taken, Err(Error::Bind(_))));
-    let target = listen::<Reading>("127.0.0.1:0", InputOptions::default()).await;
-    assert!(matches!(target, Err(Error::Address(_))));
-    let tls = InputOptions::default().tls("/nonexistent.pem", "/nonexistent.key");
-    let missing = listen::<Reading>("127.0.0.1:0/interop.Collector/Push", tls).await;
-    assert!(matches!(missing, Err(Error::Tls(_))));
+    let taken = format!("{address}/interop.Collector/Push");
+    let result = listen::<Reading>(&taken, InputOptions::default()).await;
+    assert!(matches!(result, Err(Error::Bind(_))));
+    let result = listen::<Reading>("127.0.0.1:0", InputOptions::default()).await;
+    assert!(matches!(result, Err(Error::Address(_))));
+    let items: Vec<_> = source::<Reading>("no-port", InputOptions::default())
+        .collect()
+        .await;
+    assert!(matches!(items.as_slice(), [Err(Error::Address(_))]));
+}
+
+fn answering(max_calls: u64) -> InputOptions {
+    InputOptions::default()
+        .reply(Reply::FromPipeline)
+        .max_calls(max_calls)
 }
 
 #[tokio::test]
-async fn serves_tls() {
-    let generated = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
-    let directory = std::env::temp_dir().join(format!("marigold-grpc-tls-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).unwrap();
-    let certificate = directory.join("cert.pem");
-    let key = directory.join("key.pem");
-    std::fs::write(&certificate, generated.cert.pem()).unwrap();
-    std::fs::write(&key, generated.signing_key.serialize_pem()).unwrap();
+async fn the_pipeline_answers_each_call_through_its_item() {
+    let (input, address) = serve("Push", answering(2)).await;
+    let pipeline = tokio::spawn(async move {
+        input
+            .map(Result::unwrap)
+            .for_each(|request: Request<Reading>| async move {
+                if request.sensor == 1 {
+                    request.reply.send(&()).unwrap();
+                    assert_eq!(request.reply.send(&()), Err(ReplyError::Closed));
+                } else {
+                    request
+                        .reply
+                        .fail(Code::NotFound, "no such sensor")
+                        .unwrap();
+                }
+            })
+            .await
+    });
+    let mut client = client(address).await;
+    client.push(message(1)).await.unwrap();
+    let status = client.push(message(2)).await.unwrap_err();
+    assert_eq!(status.code(), tonic::Code::NotFound);
+    assert_eq!(status.message(), "no such sensor");
+    pipeline.await.unwrap();
+}
 
-    let options = InputOptions::default().max_calls(1).tls(&certificate, &key);
+#[tokio::test]
+async fn an_unanswered_call_meets_its_deadline() {
+    let options = answering(1).deadline(Duration::from_millis(300));
     let (input, address) = serve("Push", options).await;
     let items = tokio::spawn(finish(input));
-    let tls = ClientTlsConfig::new()
-        .ca_certificate(Certificate::from_pem(generated.cert.pem()))
-        .domain_name("localhost");
-    let channel = Endpoint::from_shared(format!("https://{address}"))
-        .unwrap()
-        .tls_config(tls)
-        .unwrap()
-        .connect()
+    let status = client(address).await.push(message(1)).await.unwrap_err();
+    assert_eq!(status.code(), tonic::Code::DeadlineExceeded);
+    assert_eq!(items.await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_pipeline_answered_method_is_unary() {
+    let (input, address) = serve("PushAll", answering(1)).await;
+    let items = tokio::spawn(finish(input));
+    let status = client(address)
         .await
-        .unwrap();
-    CollectorClient::new(channel)
-        .push(message(1))
+        .push_all(futures::stream::iter([message(1), message(2)]))
         .await
-        .unwrap();
+        .unwrap_err();
+    assert_eq!(status.code(), tonic::Code::InvalidArgument);
+    assert!(items.await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn oversized_messages_and_excess_calls_are_refused() {
+    let options = InputOptions::default()
+        .max_message_bytes(100)
+        .max_in_flight(1)
+        .max_calls(2);
+    let (input, address) = serve("PushAll", options).await;
+    let items = tokio::spawn(finish(input));
+    let (hold, held) = tokio::sync::oneshot::channel::<()>();
+    let waiting = futures::stream::once(async {
+        held.await.unwrap();
+        message(1)
+    });
+    let mut first = client(address).await;
+    let first = tokio::spawn(async move { first.push_all(waiting).await });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let mut second = client(address).await;
+    let status = second
+        .push_all(futures::stream::iter([message(2)]))
+        .await
+        .unwrap_err();
+    assert_eq!(status.code(), tonic::Code::ResourceExhausted);
+    hold.send(()).unwrap();
+    first.await.unwrap().unwrap();
+
+    let large = pb::Reading {
+        label: "x".repeat(200),
+        ..message(3)
+    };
+    let status = second
+        .push_all(futures::stream::iter([large]))
+        .await
+        .unwrap_err();
+    assert_eq!(status.code(), tonic::Code::ResourceExhausted);
     assert_eq!(items.await.unwrap(), vec![reading(1)]);
-    std::fs::remove_dir_all(directory).unwrap();
 }
