@@ -527,6 +527,33 @@ fn a_reader_that_stops_early_ends_the_program_quietly_like_head_does_to_any_unix
     assert_eq!(code(&out), 0, "{err}");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn a_write_error_other_than_a_closed_pipe_is_still_reported_and_fails_the_program() {
+    use std::process::Stdio;
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-full");
+    sb.write("write_full.marigold", "range(0, 3).return\n");
+    let mut c = real::marigold_real(&sb);
+    c.arg("run")
+        .arg("--unoptimized")
+        .arg("write_full.marigold")
+        .stdin(Stdio::null())
+        .stdout(
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open("/dev/full")
+                .unwrap(),
+        )
+        .stderr(Stdio::piped());
+    let out = c.spawn().unwrap().wait_with_output().unwrap();
+    let err = text(&out.stderr);
+    assert!(err.contains("failed printing to stdout"), "{err}");
+    assert_eq!(code(&out), 101, "{err}");
+}
+
 #[test]
 fn relative_paths_of_a_program_are_relative_to_the_working_directory() {
     if real::skipped() {
