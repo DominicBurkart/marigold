@@ -1318,7 +1318,7 @@ mod proofs {
     /// ff(n, k + 1) = ff(n, k) * (n - k) when k < n.
     #[kani::proof]
     #[kani::unwind(10)]
-    fn falling_factorial_step_relation() {
+    fn falling_factorial_u64_steps_down() {
         let n: u64 = kani::any();
         let k: u64 = kani::any();
         kani::assume(n <= 8);
