@@ -9,11 +9,17 @@ repository = "https://github.com/DominicBurkart/marigold"
 # `tests/asm_parse.rs` reads the assembly fixtures and its proptest seeds from `tests/fixtures/asm`,
 # which are not part of the published `marigold-grammar` crate (several MB of `.s` text), so the
 # test and its seed file stay out of the package with them. The unit tests in `src/asm.rs` and
-# the doctests need no fixture and are published.
+# the doctests need no fixture and are published. The viewer and emit document tests read the
+# rest of the workspace (goldens, the pest grammar, a browser) and stay out as well.
 exclude = [
     "tests/fixtures/asm/**",
     "tests/asm_parse.rs",
     "tests/asm_parse.proptest-regressions",
+    "tests/emit_document.rs",
+    "tests/viewer_js.rs",
+    "tests/viewer_js/**",
+    "tests/viewer_e2e.rs",
+    "tests/viewer_e2e/**",
 ]
 
 [features]
@@ -35,6 +41,7 @@ serde_json = "1"
 
 [dev-dependencies]
 tempfile = "3"
+proc-macro2 = "1"
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 criterion = { version = "0.5", features = ["html_reports"] }
