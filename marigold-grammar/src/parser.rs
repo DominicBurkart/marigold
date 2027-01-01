@@ -685,9 +685,7 @@ impl PestParser {
     ) -> Result<crate::source_map::Emit, String> {
         #[cfg(feature = "otel")]
         if let Some(plan) = plan {
-            return plan
-                .unnamed(expr_index, node)
-                .map(crate::source_map::Emit::text);
+            return plan.unnamed(expr_index, node);
         }
         let _ = (plan, expr_index);
         Ok(node.emit())
@@ -700,9 +698,7 @@ impl PestParser {
     ) -> Result<crate::source_map::Emit, String> {
         #[cfg(feature = "otel")]
         if let Some(plan) = plan {
-            return plan
-                .named(expr_index, node)
-                .map(crate::source_map::Emit::text);
+            return plan.named(expr_index, node);
         }
         let _ = (plan, expr_index);
         Ok(node.emit())
@@ -715,9 +711,7 @@ impl PestParser {
     ) -> Result<crate::source_map::Emit, String> {
         #[cfg(feature = "otel")]
         if let Some(plan) = plan {
-            return plan
-                .variable(expr_index, node)
-                .map(crate::source_map::Emit::text);
+            return plan.variable(expr_index, node);
         }
         let _ = (plan, expr_index);
         Ok(node.declaration_emit())
@@ -730,9 +724,7 @@ impl PestParser {
     ) -> Result<crate::source_map::Emit, String> {
         #[cfg(feature = "otel")]
         if let Some(plan) = plan {
-            return plan
-                .variable_from_prior(expr_index, node)
-                .map(crate::source_map::Emit::text);
+            return plan.variable_from_prior(expr_index, node);
         }
         let _ = (plan, expr_index);
         Ok(node.declaration_emit())

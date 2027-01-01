@@ -138,12 +138,12 @@ impl UnnamedStreamNode {
 }
 
 /// The generated code of an output function before the stream (empty for `return`).
-fn emit_output_prefix(emit: &mut Emit, out: &OutputFunctionNode) {
+pub(crate) fn emit_output_prefix(emit: &mut Emit, out: &OutputFunctionNode) {
     emit.piece(Role::OutPrefix, |e| e.push(&out.stream_prefix));
 }
 
 /// The generated code of an output function after the stream (empty for `return`).
-fn emit_output_postfix(emit: &mut Emit, out: &OutputFunctionNode) {
+pub(crate) fn emit_output_postfix(emit: &mut Emit, out: &OutputFunctionNode) {
     emit.piece(Role::OutPostfix, |e| e.push(&out.stream_postfix));
 }
 
@@ -336,10 +336,10 @@ pub(crate) fn emit_deferred(
 }
 
 #[cfg(feature = "otel")]
-pub(crate) fn defer_until_polled(variable: &str, chain: &str, pin: bool) -> String {
+pub(crate) fn defer_until_polled(variable: &str, chain: Emit, pin: bool) -> Emit {
     let mut emit = Emit::default();
-    emit_deferred(&mut emit, variable, pin, |e| e.push(chain));
-    emit.s
+    emit_deferred(&mut emit, variable, pin, |e| e.splice(chain));
+    emit
 }
 
 fn emit_stream_source(emit: &mut Emit, variable: &str, funs: &[StreamFunctionNode], pin: bool) {

@@ -211,12 +211,45 @@ pub fn marigold_parse_instrumented(
 /// Like [`marigold_parse_instrumented`], together with the map back to the Marigold source.
 ///
 /// `rust` is byte-for-byte what [`marigold_parse_instrumented`] returns for the same input and
-/// options. Each instrumented statement maps to the expression it was generated from.
+/// options. The map has the same segments as the map of [`marigold_generate`], one per
+/// statement-level construct and one per part of it (the input, every stream function, the
+/// `write_file` regions, a function's signature and body, struct fields, enum variants), with
+/// the same source ranges, [`source_map::Segment::ident`]s and kinds. A part's generated range is
+/// the same bytes as in the plain code; only the code around it differs: the instrumentation
+/// wraps the input and every stream function in adapter calls that name the nodes, so
+/// consecutive parts of a chain are separated by those adapter calls instead of `.`. Do not rely
+/// on adjacency: the adapters around `write_file`'s two regions differ, and in a named stream
+/// that collects its whole input (`digits = range(0, 5)` then `digits.permutations(2).return`)
+/// the input part `digits.get()` is outside the adapters of its own node. Join a part to a node
+/// by node id, or by the part's ordinal in the chain and its source range. A `return` generates
+/// no code of its own, so it has no part (the adapters that name its node are in the statement).
 ///
-/// The map only has the statement-level segments (and their [`source_map::Segment::ident`]),
-/// not the nested segments [`marigold_generate`] returns for the parts of a statement: the
-/// instrumentation wraps the input and every stream function in nested adapter calls, so the
-/// parts are not adjacent regions of the generated code.
+/// The adapters carry the node ids of [`marigold_node_ids`], which is how a span or metric that
+/// has a `marigold.node_id` finds its generated code.
+///
+/// ```
+/// use marigold_grammar::instrument::CodegenOptions;
+/// use marigold_grammar::source_map::SegmentKind;
+/// use marigold_grammar::{marigold_generate_instrumented, marigold_node_ids};
+///
+/// let src = "range(0, 5).map(double).return";
+/// let program = marigold_generate_instrumented(src, &CodegenOptions::new("demo")).unwrap();
+///
+/// let kinds: Vec<_> = program.map.segments().iter().map(|s| s.kind).collect();
+/// assert_eq!(
+///     kinds,
+///     [SegmentKind::ReturningStream, SegmentKind::InputRange, SegmentKind::StreamMap]
+/// );
+///
+/// let map_fn = &program.map.segments()[2];
+/// assert_eq!(&src[map_fn.source.start..map_fn.source.end], "map(double)");
+/// assert!(program.rust[map_fn.generated.start..map_fn.generated.end].starts_with("map("));
+///
+/// let node = &marigold_node_ids(src, "demo")[1];
+/// assert_eq!(node.range, map_fn.source);
+/// let after = &program.rust[map_fn.generated.end..];
+/// assert!(after.starts_with(&format!(", ::marigold::marigold_impl::telemetry::NodeMeta::new(\"{}\"", node.id)));
+/// ```
 #[cfg(feature = "otel")]
 pub fn marigold_generate_instrumented(
     s: &str,
