@@ -15,6 +15,7 @@ tokio = ["marigold-impl/tokio", "marigold-grammar/tokio"]
 async-std = ["marigold-impl/async-std", "marigold-grammar/async-std"]
 io = ["marigold-impl/io", "marigold-grammar/io", "marigold-macros/io"]
 protobuf = ["io", "marigold-impl/protobuf"]
+grpc = ["protobuf", "marigold-impl/grpc"]
 otel = ["marigold-impl/otel", "marigold-grammar/otel", "marigold-macros/otel"]
 otel-otlp = ["otel", "marigold-impl/otel-otlp"]
 # `marigold-grammar/io`: `marigold emit` must generate the code the `m!` macro generates under

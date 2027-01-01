@@ -1,0 +1,42 @@
+// What a peer of a Marigold program writes: the Marigold struct
+//
+//   struct Reading { sensor: u32, value: i64, label: string_16, color: Color,
+//                    note: Option<i32>, tag: Tag }
+//
+// as a message whose field numbers follow the declaration order.
+syntax = "proto3";
+
+package interop;
+
+enum Color {
+  RED = 0;
+  GREEN = 1;
+  BLUE = 2;
+}
+
+message Tag {
+  uint32 id = 1;
+}
+
+message Reading {
+  uint32 sensor = 1;
+  int64 value = 2;
+  string label = 3;
+  Color color = 4;
+  optional int32 note = 5;
+  Tag tag = 6;
+}
+
+message Empty {}
+
+// A message that no Reading decodes from: field 1 is a string here.
+message Garbage {
+  string sensor = 1;
+}
+
+service Collector {
+  rpc Push(Reading) returns (Empty);
+  rpc PushAll(stream Reading) returns (Empty);
+  rpc PushGarbage(Garbage) returns (Empty);
+  rpc Watch(Empty) returns (stream Reading);
+}

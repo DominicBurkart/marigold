@@ -11,6 +11,16 @@ license = "Apache-2.0 OR MIT"
 tokio = ["marigold/tokio"]
 async-std = ["marigold/async-std"]
 io = ["marigold/io", "marigold/tokio"]
+grpc = [
+  "marigold/grpc",
+  "marigold/tokio",
+  "dep:prost",
+  "dep:protox",
+  "dep:rcgen",
+  "dep:tonic",
+  "dep:tonic-prost",
+  "dep:tonic-prost-build",
+]
 otel = ["marigold/otel"]
 otel-otlp = ["otel", "marigold/otel-otlp"]
 
@@ -20,6 +30,17 @@ version = "=0.3.0"
 
 [dependencies.marigold-grammar]
 path = "../marigold-grammar"
+
+# Optional rather than dev-dependencies so that they are only built for `grpc`.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+prost = { version = "0.14", optional = true }
+rcgen = { version = "0.14", optional = true }
+tonic = { version = "0.14", features = ["tls-ring"], optional = true }
+tonic-prost = { version = "0.14", optional = true }
+
+[build-dependencies]
+protox = { version = "0.9", optional = true }
+tonic-prost-build = { version = "0.14", optional = true }
 
 [dev-dependencies]
 futures = "0.3"

@@ -13,6 +13,7 @@ tokio = ["tokio/rt", "tokio/macros", "tokio/sync", "tokio/io-util", "tokio/time"
 async-std = ["dep:async-std", "dep:num_cpus"]
 io = ["dep:tokio", "tokio/io-util", "dep:csv-async", "dep:async-compression", "dep:tokio-util", "dep:flate2", "dep:serde", "arrayvec/serde"]
 protobuf = ["io", "dep:prost"]
+grpc = ["protobuf", "dep:tonic", "dep:bytes"]
 bench-instrumentation = []
 otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:pin-project-lite"]
 otel-otlp = ["otel", "dep:opentelemetry-otlp"]
@@ -52,6 +53,8 @@ tracing-subscriber = { version = "0.3", features = ["registry"] }
 opentelemetry_sdk = { version = "=0.33.0", default-features = false, features = ["trace", "metrics", "testing"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+bytes = { version = "1", optional = true }
+tonic = { version = "0.14", default-features = false, features = ["codegen", "server", "tls-ring"], optional = true }
 tokio = { version = "1", default-features = false, optional = true, features = ["full"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
