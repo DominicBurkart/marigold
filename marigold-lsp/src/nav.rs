@@ -119,10 +119,21 @@ fn skip_literal_or_comment(bytes: &[u8], i: usize) -> Option<usize> {
         ),
         b'/' if bytes.get(i + 1) == Some(&b'*') => {
             let mut j = i + 2;
-            while j < n && !(bytes[j] == b'*' && bytes.get(j + 1) == Some(&b'/')) {
-                j += 1;
+            let mut depth = 1usize;
+            while j < n && depth > 0 {
+                match (bytes[j], bytes.get(j + 1)) {
+                    (b'/', Some(b'*')) => {
+                        depth += 1;
+                        j += 2;
+                    }
+                    (b'*', Some(b'/')) => {
+                        depth -= 1;
+                        j += 2;
+                    }
+                    _ => j += 1,
+                }
             }
-            Some((j + 2).min(n))
+            Some(j.min(n))
         }
         b'"' => {
             let mut j = i + 1;
