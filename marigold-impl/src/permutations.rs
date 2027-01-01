@@ -174,7 +174,6 @@ mod tests {
 
     #[tokio::test]
     async fn permutations_with_replacement_empty_stream() {
-        // empty stream yields nothing regardless of k
         let result: Vec<Vec<i32>> = futures::stream::iter(Vec::<i32>::new())
             .permutations_with_replacement(2)
             .await
