@@ -419,6 +419,11 @@ case("data_directive_without_an_operand_consumes_a_waiting_loc",
      LOC + '1 5 1\n\t.long\n' + SECY + '\t.text\n\tnop\n', rows=[["nop", None, L(1, 5, 1)]], llvm_differs=True,
      why="llvm-mc emits nothing for an empty operand list and the .loc stays waiting (then is dropped); the parser consumes it (known difference)")
 
+case("previous_twice_swaps_back",
+     '\t.text\n' + LOC + '1 5 1\n\tnop\n\t.section .y,"ax",@progbits\n\t.previous\n\t.previous\n\tnop\n\t.previous\n\tnop\n',
+     rows=[["nop", None, L(1, 5, 1)], ["nop", None, None], ["nop", None, L(1, 5, 1)]],
+     why=".previous swaps the current and the previous section: text, y, text, y (the first nop after the two swaps is in .y), text")
+
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "marigold-grammar", "tests", "fixtures", "asm", "adversarial.json")
 json.dump(cases, open(OUT, "w"), indent=1, ensure_ascii=False)
 print(len(cases), "cases")

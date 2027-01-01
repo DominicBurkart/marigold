@@ -5227,5 +5227,41 @@
   "stats": {},
   "dialect": "gas",
   "llvm_differs": true
+ },
+ {
+  "name": "previous_twice_swaps_back",
+  "why": ".previous swaps the current and the previous section: text, y, text, y (the first nop after the two swaps is in .y), text",
+  "input": "\t.text\n\t.loc\t1 5 1\n\tnop\n\t.section .y,\"ax\",@progbits\n\t.previous\n\t.previous\n\tnop\n\t.previous\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    null
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas"
  }
 ]

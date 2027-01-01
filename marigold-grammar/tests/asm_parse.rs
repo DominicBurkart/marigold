@@ -355,7 +355,7 @@ fn ok_loc_line(t: &str) -> bool {
 fn hand_written_adversarial_cases() {
     let text = std::fs::read_to_string(fixtures().join("adversarial.json")).unwrap();
     let cases: Vec<Value> = serde_json::from_str(&text).unwrap();
-    assert!(cases.len() >= 173, "the table lost cases: {}", cases.len());
+    assert!(cases.len() >= 174, "the table lost cases: {}", cases.len());
     let failures: Vec<String> = cases.iter().filter_map(|c| check_case(c).err()).collect();
     assert!(
         failures.is_empty(),
