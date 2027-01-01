@@ -14,7 +14,7 @@ pub trait Permutable<T: Clone> {
     async fn permutations_with_replacement(
         self,
         k: usize,
-    ) -> futures::stream::Iter<itertools::structs::MultiProduct<std::vec::IntoIter<T>>>;
+    ) -> futures::stream::Iter<CartesianPower<T>>;
 }
 
 /// This is a glue trait to allow streams to use Permutable in itertools.
@@ -40,20 +40,72 @@ where
     async fn permutations_with_replacement(
         self,
         k: usize,
-    ) -> futures::stream::Iter<itertools::structs::MultiProduct<std::vec::IntoIter<T>>> {
-        use itertools::Itertools;
-
+    ) -> futures::stream::Iter<CartesianPower<T>> {
         let items = self.collect::<Vec<_>>().await;
-        let iterators: Vec<std::vec::IntoIter<T>> =
-            (0..k).map(|_| items.clone().into_iter()).collect();
-        let product = iterators.into_iter().multi_cartesian_product();
-        futures::stream::iter(product)
+        futures::stream::iter(CartesianPower::new(items, k))
     }
 }
+
+#[derive(Clone, Debug)]
+pub struct CartesianPower<T> {
+    items: Vec<T>,
+    slots: Vec<(usize, T)>,
+    done: bool,
+}
+
+impl<T: Clone> CartesianPower<T> {
+    fn new(items: Vec<T>, k: usize) -> Self {
+        let done = k > 0 && items.is_empty();
+        let slots = match items.first() {
+            Some(first) => vec![(0, first.clone()); k],
+            None => Vec::new(),
+        };
+        Self { items, slots, done }
+    }
+}
+
+impl<T: Clone> Iterator for CartesianPower<T> {
+    type Item = Vec<T>;
+
+    fn next(&mut self) -> Option<Vec<T>> {
+        if self.done {
+            return None;
+        }
+        let output = self.slots.iter().map(|(_, item)| item.clone()).collect();
+        for (index, slot) in self.slots.iter_mut().rev() {
+            *index += 1;
+            if let Some(item) = self.items.get(*index) {
+                slot.clone_from(item);
+                return Some(output);
+            }
+            *index = 0;
+            slot.clone_from(&self.items[0]);
+        }
+        self.done = true;
+        Some(output)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        if self.done {
+            return (0, Some(0));
+        }
+        let n = self.items.len();
+        self.slots
+            .iter()
+            .try_fold(0usize, |rest, &(index, _)| {
+                rest.checked_mul(n)?.checked_add(n - 1 - index)
+            })
+            .and_then(|rest| rest.checked_add(1))
+            .map_or((usize::MAX, None), |len| (len, Some(len)))
+    }
+}
+
+impl<T: Clone> std::iter::FusedIterator for CartesianPower<T> {}
 
 #[cfg(test)]
 mod tests {
     use super::Permutable;
+    use futures::stream::Stream;
     use futures::stream::StreamExt;
 
     #[tokio::test]
@@ -174,12 +226,66 @@ mod tests {
 
     #[tokio::test]
     async fn permutations_with_replacement_empty_stream() {
-        // empty stream yields nothing regardless of k
         let result: Vec<Vec<i32>> = futures::stream::iter(Vec::<i32>::new())
             .permutations_with_replacement(2)
             .await
             .collect::<Vec<_>>()
             .await;
         assert!(result.is_empty());
+    }
+
+    fn power<T: Clone + Send + std::fmt::Debug + 'static>(
+        items: Vec<T>,
+        k: usize,
+    ) -> impl futures::stream::Stream<Item = Vec<T>> + Unpin {
+        futures::executor::block_on(futures::stream::iter(items).permutations_with_replacement(k))
+    }
+
+    fn reference<T: Clone>(items: &[T], k: usize) -> Vec<Vec<T>> {
+        let n = items.len();
+        (0..n.pow(k as u32))
+            .map(|mut rank| {
+                let mut digits = vec![0; k];
+                for digit in digits.iter_mut().rev() {
+                    *digit = rank % n;
+                    rank /= n;
+                }
+                digits.into_iter().map(|d| items[d].clone()).collect()
+            })
+            .collect()
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn permutations_with_replacement_matches_reference(
+            items in proptest::collection::vec(0u8..4, 0..6),
+            k in 0usize..6,
+        ) {
+            let expected = reference(&items, k);
+            let mut stream = power(items, k);
+            for (emitted, item) in expected.iter().enumerate() {
+                let remaining = expected.len() - emitted;
+                proptest::prop_assert_eq!(stream.size_hint(), (remaining, Some(remaining)));
+                let next = futures::executor::block_on(stream.next());
+                proptest::prop_assert_eq!(next.as_ref(), Some(item));
+            }
+            for _ in 0..3 {
+                proptest::prop_assert_eq!(stream.size_hint(), (0, Some(0)));
+                proptest::prop_assert_eq!(futures::executor::block_on(stream.next()), None);
+            }
+        }
+    }
+
+    #[test]
+    fn permutations_with_replacement_of_owned_items() {
+        let items = vec!["a".to_string(), "b".to_string()];
+        let result = futures::executor::block_on(power(items.clone(), 3).collect::<Vec<_>>());
+        assert_eq!(result, reference(&items, 3));
+    }
+
+    #[test]
+    fn permutations_with_replacement_size_hint_overflow() {
+        let stream = power(vec![0u8, 1], usize::BITS as usize);
+        assert_eq!(stream.size_hint(), (usize::MAX, None));
     }
 }

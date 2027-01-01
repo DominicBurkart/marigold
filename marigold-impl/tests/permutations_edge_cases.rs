@@ -44,20 +44,50 @@ async fn permutations_single_element_k1() {
 
 #[tokio::test]
 async fn permutations_with_replacement_k_zero() {
-    // itertools::multi_cartesian_product called on zero iterators yields an
-    // empty iterator (observed behavior on itertools >=0.13). This diverges
-    // from the mathematical Cartesian-product identity, but we assert the
-    // observed library contract so the test is stable.
-    //
-    // Note: this differs from `permutations(0)` which yields vec![vec![]]
-    // via itertools::permutations(0); the two code paths use different
-    // itertools primitives and have different k=0 semantics.
-    let result = futures::stream::iter(vec![1, 2])
-        .permutations_with_replacement(0)
+    for input in [vec![], vec![5], vec![1, 2]] {
+        let result = futures::stream::iter(input.clone())
+            .permutations_with_replacement(0)
+            .await
+            .collect::<Vec<_>>()
+            .await;
+        assert_eq!(result, vec![Vec::<i32>::new()], "input={input:?}");
+    }
+}
+
+#[tokio::test]
+async fn permutations_with_replacement_count_is_n_to_the_k() {
+    for n in 0usize..=4 {
+        for k in 0u32..=4 {
+            let result = futures::stream::iter(0..n)
+                .permutations_with_replacement(k as usize)
+                .await
+                .collect::<Vec<_>>()
+                .await;
+            assert_eq!(result.len(), n.pow(k), "n={n} k={k}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn permutations_with_replacement_emits_in_lexicographic_index_order() {
+    let result = futures::stream::iter(vec![0, 1])
+        .permutations_with_replacement(3)
         .await
         .collect::<Vec<_>>()
         .await;
-    assert!(result.is_empty());
+    assert_eq!(
+        result,
+        vec![
+            vec![0, 0, 0],
+            vec![0, 0, 1],
+            vec![0, 1, 0],
+            vec![0, 1, 1],
+            vec![1, 0, 0],
+            vec![1, 0, 1],
+            vec![1, 1, 0],
+            vec![1, 1, 1],
+        ]
+    );
 }
 
 #[tokio::test]

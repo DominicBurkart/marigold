@@ -48,17 +48,14 @@
 //!
 //! Soundness: `exact` and `symbolic` assume the stream terminates and that `ok_or_panic` does not
 //! panic; `fold` emits exactly one item and is assumed to terminate. A resolution is correct for
-//! a program whose only unknown is the bound input's length. Known exception: the analyzer
-//! reports one item for `permutations_with_replacement(0)` while the runtime yields none (#457).
+//! a program whose only unknown is the bound input's length.
 //!
 //! Precision: every resolution is sound, but some are wider than the true count. A
 //! `keep_first_n(0)` over a bound input reports `min($n, 0)` rather than the number 0;
 //! `filter(..).combinations(0)` reports `[1, C($n, 0)]` although the count is always 1; and
 //! `permutations(0)` or `combinations(0)` over an unbound input stays `unbound` with `lo` 1,
 //! although the count is exactly 1; and `ok().keep_first_n(0)` over a bound input reports
-//! `bounded` `[0, min($n, 0)]` with `fallible_items`, although the count is always 0. Separately,
-//! `permutations_with_replacement(0)` is reported as one item where the runtime yields none
-//! (#457).
+//! `bounded` `[0, min($n, 0)]` with `fallible_items`, although the count is always 0.
 //!
 //! With a bound input, `program_cardinality` joins every stream with the rule on
 //! [`Cardinality::max`](crate::complexity::Cardinality::max) for values that mention a size: the
