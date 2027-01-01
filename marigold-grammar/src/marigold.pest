@@ -280,6 +280,7 @@ stream_variable_declaration = {
 input_function = {
     range_input |
     read_file_csv_input |
+    read_file_vortex_input |
     select_all_input
 }
 
@@ -313,6 +314,18 @@ inclusive_marker = { "=" }
 read_file_csv_input = {
     "read_file(" ~ quoted_string ~ "," ~ "csv" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~
     ("," ~ "infer_compression" ~ "=" ~ boolean_value)? ~ ")"
+}
+
+// read_file(path, vortex, struct=Type)
+// Arguments:
+//   path (string): Path of a Vortex file
+//   struct=Type: Rust type that implements serde::Deserialize
+// Returns: Stream<Item = Result<Type, Error>>
+// Needs the `vortex` cargo feature. Vortex compresses internally, so there is no
+// compression argument.
+// Example: read_file("data.vortex", vortex, struct=MyData)
+read_file_vortex_input = {
+    "read_file(" ~ quoted_string ~ "," ~ "vortex" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~ ")"
 }
 
 // select_all(stream1, stream2, ...) - Combine multiple streams

@@ -906,6 +906,20 @@ mod tests {
     }
 
     #[test]
+    fn test_parser_read_file_vortex() {
+        let input = r#"read_file("data.vortex", vortex, struct=Data).return"#;
+        let generated = parse_marigold(input).unwrap();
+        assert!(generated.contains("::marigold::marigold_impl::vortex_io::read::<Data>"));
+    }
+
+    #[test]
+    fn test_reject_read_file_vortex_compression_argument() {
+        let input =
+            r#"read_file("data.vortex", vortex, struct=Data, infer_compression=true).return"#;
+        assert!(parse_marigold(input).is_err());
+    }
+
+    #[test]
     fn test_parser_read_file_gzip() {
         let input = r#"read_file("data.csv.gz", csv, struct=Data).return"#;
         let pest_parser = PestParser::new();

@@ -445,14 +445,33 @@ fn main() -> Result<()> {
     run_cargo_command(args)
 }
 
+/// The marigold features the project `marigold run` writes needs to build `program`.
 #[cfg(all(feature = "cli", not(target_family = "wasm")))]
-fn marigold_dependency(workspace_path: Option<&str>, version: &str) -> String {
+fn marigold_features(program: &str) -> Vec<&'static str> {
+    let mut features = vec!["tokio", "io"];
+    // Optional formats are recognized by what the program compiles to. A program that does not
+    // compile gets no extra features: cargo then reports its errors.
+    if let Ok(generated) = marigold_grammar::marigold_generate(program) {
+        if generated.rust.contains("::marigold_impl::vortex_io::") {
+            features.push("vortex");
+        }
+    }
+    features
+}
+
+#[cfg(all(feature = "cli", not(target_family = "wasm")))]
+fn marigold_dependency(workspace_path: Option<&str>, version: &str, features: &[&str]) -> String {
+    let features = features
+        .iter()
+        .map(|feature| format!("\"{feature}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
     match workspace_path {
         Some(path) => format!(
-            r#"marigold = {{ path = {}, features = ["tokio", "io"]}}"#,
+            r#"marigold = {{ path = {}, features = [{features}]}}"#,
             serde_json::Value::from(path)
         ),
-        None => format!(r#"marigold = {{ version = "={version}", features = ["tokio", "io"]}}"#),
+        None => format!(r#"marigold = {{ version = "={version}", features = [{features}]}}"#),
     }
 }
 
@@ -579,6 +598,7 @@ fn run_cargo_command(args: Args) -> Result<()> {
     let marigold_dep = marigold_dependency(
         std::env::var("MARIGOLD_WORKSPACE_PATH").ok().as_deref(),
         MARIGOLD_VERSION,
+        &marigold_features(&program_contents),
     );
 
     std::fs::write(
@@ -1018,12 +1038,30 @@ mod tests {
 
 #[cfg(all(test, feature = "cli", not(target_family = "wasm")))]
 mod manifest_dependency {
-    use super::marigold_dependency;
+    use super::{marigold_dependency, marigold_features};
+
+    #[test]
+    fn only_a_program_that_uses_vortex_enables_it() {
+        let row = "struct Row { a: i32 }";
+        assert_eq!(
+            marigold_features(&format!(
+                "{row} read_file(\"vortex.csv\", csv, struct=Row).return"
+            )),
+            ["tokio", "io"]
+        );
+        assert_eq!(
+            marigold_features(&format!(
+                "{row} read_file(\"a\", vortex, struct=Row).return"
+            )),
+            ["tokio", "io", "vortex"]
+        );
+        assert_eq!(marigold_features("not a program"), ["tokio", "io"]);
+    }
 
     #[test]
     fn a_windows_workspace_path_is_escaped_for_toml() {
         assert_eq!(
-            marigold_dependency(Some(r"D:\a\marigold"), "1.2.3"),
+            marigold_dependency(Some(r"D:\a\marigold"), "1.2.3", &["tokio", "io"]),
             r#"marigold = { path = "D:\\a\\marigold", features = ["tokio", "io"]}"#
         );
     }
@@ -1031,7 +1069,7 @@ mod manifest_dependency {
     #[test]
     fn combining_characters_are_not_written_as_rust_escapes() {
         assert_eq!(
-            marigold_dependency(Some("/tmp/e\u{301}"), "1.2.3"),
+            marigold_dependency(Some("/tmp/e\u{301}"), "1.2.3", &["tokio", "io"]),
             "marigold = { path = \"/tmp/e\u{301}\", features = [\"tokio\", \"io\"]}"
         );
     }
@@ -1039,7 +1077,7 @@ mod manifest_dependency {
     #[test]
     fn without_a_workspace_the_exact_version_is_required() {
         assert_eq!(
-            marigold_dependency(None, "1.2.3"),
+            marigold_dependency(None, "1.2.3", &["tokio", "io"]),
             r#"marigold = { version = "=1.2.3", features = ["tokio", "io"]}"#
         );
     }
