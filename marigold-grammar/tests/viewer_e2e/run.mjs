@@ -1053,6 +1053,63 @@ async function main() {
     await phone.close();
   });
 
+  await t('print: the dark theme, from the button or the system, still prints dark text on white paper with the light highlight colors', async () => {
+    const doc = textDoc('// note\nfn f(x: i32) -> i32 { x + 1 }\nrange(0, 3).map(f).return\n', 'fn g<\'a>(x: &\'a str) -> u8 { /* c */ let s = "a"; println!("{}", 1u8) } #[attr] // r\n', [seg(8, 40, 0, 20)]);
+    const classes = ['keyword', 'function', 'type', 'number', 'string', 'comment', 'operator', 'variable', 'punctuation', 'lifetime', 'macro', 'attribute'];
+    for (const how of ['button', 'system', 'button and system']) {
+      const page = await open(synth('print_dark', doc), { scheme: how === 'button' ? 'light' : 'dark', hash: '#seg=0' });
+      if (how !== 'system') {
+        await page.eval(`document.getElementById('mv-theme').click()`);
+        assert.equal(await page.eval(`document.documentElement.getAttribute('data-theme')`), 'dark');
+      }
+      const screenBg = await page.eval(`getComputedStyle(document.body).backgroundColor`);
+      assert.equal(screenBg, rgbOf(themeVars.dark.bg), `${how}: the screen is dark`);
+      await page.call('Emulation.setEmulatedMedia', { media: 'print', features: [{ name: 'prefers-color-scheme', value: how === 'button' ? 'light' : 'dark' }] });
+      const paper = await page.eval(`(() => { const b = getComputedStyle(document.body); const h = getComputedStyle(document.documentElement); return [b.color, b.backgroundColor, h.backgroundColor]; })()`);
+      assert.deepEqual(paper, ['rgb(0, 0, 0)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)'], `${how}: black on white`);
+      for (const cls of classes) {
+        const got = await page.eval(`(() => { const e = document.querySelector('.t-${cls}'); return e ? getComputedStyle(e).color : null; })()`);
+        assert.equal(got, rgbOf(themeVars.light[`t-${cls}`]), `${how}: printed ${cls}`);
+      }
+      const marks = await page.eval(`(() => { const e = document.querySelector('.mv-pri'); const n = getComputedStyle(document.querySelector('#mv-source .mv-l'), '::before'); return [getComputedStyle(e).backgroundColor, n.color]; })()`);
+      assert.deepEqual(marks, [rgbOf(themeVars.light.pri), rgbOf(themeVars.light.muted)], `${how}: printed highlight and line number colors`);
+      await page.close();
+    }
+  });
+
+  await t('on a phone a link scrolls the page to the code as well as the panes; on a desktop the page stays put', async () => {
+    const inViewport = (page, id, q = '.mv-pri', atEnd = false) => page.eval(`(() => { const a = document.getElementById(${JSON.stringify(id)}).querySelector(${JSON.stringify(q)}).getBoundingClientRect(); const end = scrollY + innerHeight >= document.documentElement.scrollHeight - 1; const mid = a.top + a.height / 2; return [a.top >= 0 && a.bottom <= innerHeight && ((${atEnd} && end) || Math.abs(mid - innerHeight / 2) < 0.1 * innerHeight), Math.round(scrollY), Math.round(mid)]; })()`);
+    const page = await open('g25_corpus_multi_consumer', { width: 375, height: 667, mobile: true, reduced: false, hash: '#seg=10' });
+    await settle(page);
+    const first = await inViewport(page, 'mv-source');
+    assert.ok(first[1] > 0 && first[0], `a link on load brings the marked source code to the middle of the window: ${first}`);
+    await page.eval('window.scrollTo(0, 0)');
+    await hashTo(page, '#seg=4');
+    const next = await inViewport(page, 'mv-source');
+    assert.ok(next[1] > 0 && next[0], `a later link does the same: ${next}`);
+    const rust = await page.eval(`document.getElementById('mv-rust').textContent`);
+    const from = rust.lastIndexOf('fn ');
+    assert.ok(from > 0);
+    await page.eval('window.scrollTo(0, 0)');
+    await hashTo(page, `#gen=${from}-${from + 6}`);
+    const ranged = await inViewport(page, 'mv-rust', '.mv-link', true);
+    assert.ok(ranged[1] > 0 && ranged[0], `a generated-code range link scrolls the page to the Rust code: ${ranged}`);
+    await page.close();
+    const rows = Array.from({ length: 600 }, (_, i) => `row ${String(i).padStart(3, '0')} text`);
+    const text = rows.join('\n') + '\n';
+    const at = (row) => rows.slice(0, row).join('\n').length + (row ? 1 : 0);
+    const tall = await open(synth('tall_phone', textDoc(text, text, [seg(at(0), at(0) + 5, at(0), at(0) + 5), seg(at(400), at(400) + 9, at(400), at(400) + 9)])), { width: 375, height: 667, mobile: true, reduced: false, hash: '#seg=1' });
+    await settle(tall);
+    const deep = await inViewport(tall, 'mv-source');
+    assert.ok(deep[1] > 0 && deep[0], `the marked line is in the middle of the window, not at its edge: ${deep}`);
+    await tall.close();
+    const wide = await open('g25_corpus_multi_consumer', { width: 1400, height: 900, hash: '#seg=10' });
+    await settle(wide);
+    assert.equal(await wide.eval('Math.round(scrollY)'), 0, 'the page of a desktop window does not scroll');
+    assert.deepEqual(wide.errors, []);
+    await wide.close();
+  });
+
   await t('the readout invites the first action, says each state once and the header stays visible on a phone', async () => {
     const or = oracleFor('g21_all_stream_fns');
     const page = await open('g21_all_stream_fns');
@@ -1448,6 +1505,48 @@ async function main() {
     await page.close();
   });
 
+  await t('a layout change up to three frames after the scroll is still corrected, and later ones are left alone', async () => {
+    const rows = Array.from({ length: 600 }, (_, i) => `row ${String(i).padStart(3, '0')} text`);
+    const text = rows.join('\n') + '\n';
+    const at = (row) => rows.slice(0, row).join('\n').length + (row ? 1 : 0);
+    const segments = [seg(at(0), at(0) + 5, at(0), at(0) + 5), seg(at(400), at(400) + 9, at(400), at(400) + 9)];
+    for (const frames of [1, 2, 3]) {
+      const page = await open(synth('tall_late', textDoc(text, text, segments)), { reduced: false, width: 1280, height: 800 });
+      await page.eval(`for (const id of ['mv-source', 'mv-rust']) { document.getElementById(id).style.overflowAnchor = 'none'; } true`);
+      await page.eval(`new Promise((done) => requestAnimationFrame(() => {
+        const app = MarigoldViewer.app;
+        app.pin(app.focusFromSegment(app.ix, 1), true);
+        let left = ${frames};
+        const later = () => {
+          if (--left > 0) { requestAnimationFrame(later); return; }
+          for (const id of ['mv-source', 'mv-rust']) { document.getElementById(id).firstChild.style.paddingTop = '400px'; }
+          done();
+        };
+        requestAnimationFrame(later);
+      }))`);
+      for (const id of ['mv-source', 'mv-rust']) { await assertSeen(page, id, `a layout change ${frames} frames after the pin`, false, true, 0.1); }
+      await page.close();
+    }
+    const late = await open(synth('tall_later', textDoc(text, text, segments)), { reduced: false, width: 1280, height: 800 });
+    await late.eval(`for (const id of ['mv-source', 'mv-rust']) { document.getElementById(id).style.overflowAnchor = 'none'; } true`);
+    await late.eval(`new Promise((done) => requestAnimationFrame(() => {
+      const app = MarigoldViewer.app;
+      app.pin(app.focusFromSegment(app.ix, 1), true);
+      let left = 12;
+      const later = () => {
+        if (--left > 0) { requestAnimationFrame(later); return; }
+        for (const id of ['mv-source', 'mv-rust']) { document.getElementById(id).firstChild.style.paddingTop = '400px'; }
+        done();
+      };
+      requestAnimationFrame(later);
+    }))`);
+    await settle(late);
+    const off = await late.eval(`['mv-source', 'mv-rust'].map((id) => { const h = document.getElementById(id); const a = h.querySelector('.mv-pri').getBoundingClientRect(); const b = h.getBoundingClientRect(); return Math.abs((a.top + a.height / 2) - (b.top + b.height / 2)) > 0.1 * b.height; })`);
+    assert.deepEqual(off, [true, true], 'the re-aiming stops after a few frames; a much later layout change is not chased');
+    assert.deepEqual(late.errors, []);
+    await late.close();
+  });
+
   await t('the selected outline row stays inside the outline after a keyboard move, a link and a click', async () => {
     const page = await open('long_pipeline', { width: 1280, height: 500, reduced: true });
     const docJson = await docOf(page);
@@ -1515,6 +1614,15 @@ async function main() {
     assert.ok(withQuery.endsWith('?view=1'));
     assert.deepEqual(await copiedAfterClick(queried), [`${withQuery}#seg=0`], 'the query string stays in the copied address');
     await queried.close();
+    const ranged = await open(synth('clip_range', doc), { reduced: true, hash: '#src=6-10' });
+    await stubClipboard(ranged);
+    const rangedBase = (await ranged.eval('location.href')).split('#')[0];
+    assert.deepEqual(await copiedAfterClick(ranged), [`${rangedBase}#src=6-10`], 'a range link copies as the same range, not as the segment it covers');
+    await hashTo(ranged, `#gen=${b(head)}-${b(head) + 9}`);
+    assert.deepEqual((await copiedAfterClick(ranged)).slice(1), [`${rangedBase}#gen=${b(head)}-${b(head) + 9}`], 'a generated-code range link keeps its byte range');
+    await hashTo(ranged, '#seg=1');
+    assert.deepEqual((await copiedAfterClick(ranged)).slice(2), [`${rangedBase}#seg=1`], 'a segment link after a range link copies the segment');
+    await ranged.close();
   });
 
   await t('moving through browser history back to an address without a fragment takes the pin away; the skip link keeps the fragment', async () => {
