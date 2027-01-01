@@ -119,7 +119,10 @@ from a clone).
 program, and `marigold emit --format json <file>` prints a JSON document that
 also maps each top-level expression to the code generated for it. Offsets are
 byte offsets into the file; lines are 1-based and columns count Unicode scalar
-values. Errors go to stderr, stdout is a complete document or empty. The
+values. `marigold emit --format html <file>` prints the same information as one
+self-contained web page that shows the program next to the generated Rust and
+marks the matching code on the other side when you point at, select or click
+code. Errors go to stderr, stdout is a complete document or empty. The
 `cargo install marigold -F cli` build generates the code `marigold run`
 compiles; a build with `-F cli,tokio` generates different code. UNVERIFIED:
 no test runs `marigold run` or compiles the emitted code, so neither claim is
