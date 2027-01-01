@@ -107,7 +107,7 @@ fn printed_parenthesis_cost(parent: &Symbolic, child: &Symbolic) -> usize {
             Symbolic::Sum(_) | Symbolic::Product(_)
         ) | (
             Symbolic::Filtered(_) | Symbolic::PermutationsWithReplacement { .. },
-            Symbolic::Product(_)
+            Symbolic::Sum(_) | Symbolic::Product(_)
         )
     );
     if printed {
@@ -399,6 +399,35 @@ fn default_output_past_the_limit_is_unchanged_but_does_not_parse_back() {
     });
 }
 
+#[test]
+fn a_sum_under_a_filter_or_a_power_costs_its_parentheses() {
+    on_small_stack(|| {
+        let one = || Symbolic::Constant(BigUint::from(1u32));
+        let size = || Symbolic::Param(SizeName::new("n").unwrap());
+        let filtered: fn(Symbolic) -> Symbolic = |sum| Symbolic::Filtered(Box::new(sum));
+        let powered: fn(Symbolic) -> Symbolic = |sum| Symbolic::PermutationsWithReplacement {
+            n: Box::new(sum),
+            k: 2,
+        };
+        for (wrapper, deepest) in [(filtered, 15), (powered, 20)] {
+            for levels in [deepest, deepest + 1] {
+                let tree = (0..levels).fold(size(), |inner, _| {
+                    wrapper(Symbolic::Sum(vec![inner, one()]))
+                });
+                let (height, cost) = height_and_cost(&tree);
+                let text = tree.to_string();
+                let parsed = Symbolic::from_str(&text);
+                assert_eq!(
+                    parsed.is_ok(),
+                    height <= LIMIT && cost <= LIMIT,
+                    "{text} (height {height}, cost {cost})"
+                );
+                assert_eq!(parsed.is_ok(), levels == deepest, "{text}");
+            }
+        }
+    });
+}
+
 fn leaf() -> BoxedStrategy<Symbolic> {
     prop_oneof![
         (0u64..20).prop_map(|v| Symbolic::Constant(BigUint::from(v))),
@@ -409,11 +438,11 @@ fn leaf() -> BoxedStrategy<Symbolic> {
 }
 
 fn wrap(inner: Symbolic, step: u8, other: Symbolic) -> Symbolic {
-    let ambiguous_base = matches!(inner, Symbolic::Filtered(_) | Symbolic::Sum(_));
+    let ambiguous_base = matches!(inner, Symbolic::Filtered(_));
     match step % 8 {
         6 => Symbolic::Product(vec![inner, other]),
         7 => Symbolic::Product(vec![other, inner]),
-        0 if !matches!(inner, Symbolic::Sum(_)) => Symbolic::Filtered(Box::new(inner)),
+        0 => Symbolic::Filtered(Box::new(inner)),
         1 if !ambiguous_base => Symbolic::PermutationsWithReplacement {
             n: Box::new(inner),
             k: 2,

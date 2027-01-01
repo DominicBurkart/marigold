@@ -267,7 +267,7 @@ fn replacement_base(inner: BoxedStrategy<Symbolic>) -> BoxedStrategy<Symbolic> {
         (0u64..30).prop_map(constant),
         param_names().prop_map(Symbolic::Param),
         inner.prop_map(|base| match base {
-            Symbolic::Filtered(_) | Symbolic::Sum(_) => min(base, constant(7)),
+            Symbolic::Filtered(_) => min(base, constant(7)),
             other => other,
         }),
     ]
@@ -295,6 +295,8 @@ fn canonical_symbolic() -> BoxedStrategy<Symbolic> {
                 atoms.clone().prop_map(filtered),
                 prop::collection::vec(atoms.clone(), 2..4).prop_map(Symbolic::Sum),
                 prop::collection::vec(atoms.clone(), 2..4).prop_map(Symbolic::Product),
+                prop::collection::vec(atoms.clone(), 2..4)
+                    .prop_map(|parts| filtered(Symbolic::Sum(parts))),
                 prop::collection::vec(atoms.clone(), 2..4)
                     .prop_map(|parts| filtered(Symbolic::Product(parts))),
                 (prop::collection::vec(atoms, 2..4), 0u64..5)
