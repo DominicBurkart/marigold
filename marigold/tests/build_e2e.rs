@@ -173,6 +173,56 @@ fn a_clean_program_builds_without_a_word_from_marigold_and_run_prints_only_its_o
 }
 
 #[test]
+fn every_stage_kind_runs_whichever_variant_of_the_generated_code_the_cli_was_built_with() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-stages");
+    let functions = "fn even(x: i32) -> bool { x % 2 == 0 }\nfn half(x: i32) -> Option<i32> { if x % 2 == 0 { Some(x / 2) } else { None } }\nfn dbl(x: i32) -> i32 { x * 2 }\nfn add(a: i32, b: i32) -> i32 { a + b }\nfn cmp(a: &i32, b: &i32) -> std::cmp::Ordering { a.cmp(b) }\n";
+    let programs = [
+        (
+            "filter",
+            "range(0, 10).filter(even).return",
+            "0\n2\n4\n6\n8\n",
+        ),
+        (
+            "filter_after_map",
+            "range(0, 5).map(dbl).filter(even).return",
+            "0\n2\n4\n6\n8\n",
+        ),
+        (
+            "filter_map",
+            "range(0, 6).filter_map(half).return",
+            "0\n1\n2\n",
+        ),
+        ("fold", "range(0, 5).fold(0, add).return", "10\n"),
+        (
+            "keep_first_n",
+            "range(0, 5).keep_first_n(2, cmp).return",
+            "0\n1\n",
+        ),
+        (
+            "variable",
+            "evens = range(0, 10).filter(even)\nevens.map(dbl).return",
+            "0\n4\n8\n12\n16\n",
+        ),
+    ];
+    for (name, program, expected) in programs {
+        let file = format!("stage_{name}.marigold");
+        sb.write(&file, format!("{functions}{program}\n"));
+        let mut c = real::marigold_real(&sb);
+        c.arg("run").arg("--unoptimized").arg(&file);
+        let out = guarded(c, None);
+        assert_eq!(code(&out), 0, "{name}: {}", text(&out.stderr));
+        let mut printed: Vec<&str> = text(&out.stdout).lines().collect();
+        let mut wanted: Vec<&str> = expected.lines().collect();
+        printed.sort_unstable();
+        wanted.sort_unstable();
+        assert_eq!(printed, wanted, "{name}");
+    }
+}
+
+#[test]
 fn a_warning_in_the_users_code_is_shown_and_the_build_still_succeeds() {
     if real::skipped() {
         return;
