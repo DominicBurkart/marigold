@@ -490,19 +490,23 @@ fn compound_replacement_bases_round_trip() {
 }
 
 #[test]
+fn sums_under_a_filter_or_a_power_read_back_as_the_same_tree() {
+    let filtered_sum = filtered(Symbolic::Sum(vec![Symbolic::Unknown, constant(4)]));
+    assert_eq!(filtered_sum.to_string(), "\u{2264}(? + 4)");
+    assert_eq!(Symbolic::from_str("\u{2264}(? + 4)").unwrap(), filtered_sum);
+
+    let over_sum = with_replacement(Symbolic::Sum(vec![param("n"), constant(1)]), 2);
+    assert_eq!(over_sum.to_string(), "($n + 1)^2");
+    assert_eq!(Symbolic::from_str("($n + 1)^2").unwrap(), over_sum);
+}
+
+#[test]
 fn pinned_shapes_whose_text_reads_back_as_a_different_tree() {
     let over_filtered = with_replacement(filtered(param("n")), 2);
     assert_eq!(over_filtered.to_string(), "\u{2264}$n^2");
     assert_eq!(
         Symbolic::from_str("\u{2264}$n^2").unwrap(),
         filtered(with_replacement(param("n"), 2))
-    );
-
-    let filtered_sum = filtered(Symbolic::Sum(vec![Symbolic::Unknown, constant(4)]));
-    assert_eq!(filtered_sum.to_string(), "\u{2264}? + 4");
-    assert_eq!(
-        Symbolic::from_str("\u{2264}? + 4").unwrap(),
-        Symbolic::Sum(vec![filtered(Symbolic::Unknown), constant(4)])
     );
 
     let nested_sum = Symbolic::Sum(vec![
@@ -513,12 +517,5 @@ fn pinned_shapes_whose_text_reads_back_as_a_different_tree() {
     assert_eq!(
         Symbolic::from_str("$n + 1 + 2").unwrap(),
         Symbolic::Sum(vec![param("n"), constant(1), constant(2)])
-    );
-
-    let over_sum = with_replacement(Symbolic::Sum(vec![param("n"), constant(1)]), 2);
-    assert_eq!(over_sum.to_string(), "$n + 1^2");
-    assert_eq!(
-        Symbolic::from_str("$n + 1^2").unwrap(),
-        Symbolic::Sum(vec![param("n"), with_replacement(constant(1), 2)])
     );
 }

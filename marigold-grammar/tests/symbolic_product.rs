@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use marigold_grammar::complexity::{SizeBindings, SizeName, Symbolic};
+use marigold_grammar::complexity::{ComplexityClass, SizeBindings, SizeName, Symbolic};
 use num_bigint::BigUint;
 use proptest::prelude::*;
 
@@ -205,6 +205,41 @@ fn display_parenthesizes_a_product_under_a_filter() {
         &filtered(product(&[param("a"), param("b")])),
         "\u{2264}($a * $b)",
     );
+}
+
+#[test]
+fn display_parenthesizes_a_sum_that_is_the_base_of_a_power() {
+    let squared = power(sum(&[param("a"), param("b")]), 2);
+    prints_and_parses_back(&squared, "($a + $b)^2");
+    assert_eq!(
+        parse(&squared.to_string()).evaluate(&bind(&[("a", 2), ("b", 3)])),
+        big(25)
+    );
+    prints_and_parses_back(
+        &power(power(sum(&[param("a"), param("b")]), 2), 3),
+        "($a + $b)^2^3",
+    );
+}
+
+#[test]
+fn display_parenthesizes_a_sum_under_a_filter() {
+    prints_and_parses_back(
+        &filtered(sum(&[param("a"), param("b")])),
+        "\u{2264}($a + $b)",
+    );
+}
+
+#[test]
+fn a_capped_part_does_not_add_to_the_class_of_a_product() {
+    for (text, class) in [
+        ("min($n, 5) * $m", ComplexityClass::ON),
+        ("min(5, $n) * $m", ComplexityClass::ON),
+        ("\u{2264}min($n, 5) * $m", ComplexityClass::ON),
+        ("min($n, 5) * min($m, 3)", ComplexityClass::O1),
+        ("min($n, $m) * $k", ComplexityClass::OPolynomial(2)),
+    ] {
+        assert_eq!(parse(text).classify_as_time(), class, "{text}");
+    }
 }
 
 #[test]
@@ -463,13 +498,10 @@ fn printable_tree() -> BoxedStrategy<Symbolic> {
     leaf()
         .prop_recursive(4, 24, 3, |inner| {
             prop_oneof![
-                1 => inner.clone().prop_map(|n| match n {
-                    Symbolic::Sum(_) => filtered(guard(n)),
-                    other => filtered(other),
-                }),
+                1 => inner.clone().prop_map(filtered),
                 1 => (inner.clone(), 0u64..3).prop_map(|(n, k)| permutations(n, k)),
                 1 => (inner.clone(), 0u64..3).prop_map(|(n, k)| match n {
-                    Symbolic::Sum(_) | Symbolic::Filtered(_) => power(guard(n), k),
+                    Symbolic::Filtered(_) => power(guard(n), k),
                     other => power(other, k),
                 }),
                 1 => (inner.clone(), 0u64..3).prop_map(|(n, k)| combinations(n, k)),
@@ -486,6 +518,22 @@ fn printable_tree() -> BoxedStrategy<Symbolic> {
                     )
                 }),
                 4 => prop::collection::vec(inner, 2..4).prop_map(Symbolic::Product),
+            ]
+        })
+        .boxed()
+}
+
+fn unguarded_tree() -> BoxedStrategy<Symbolic> {
+    leaf()
+        .prop_recursive(4, 24, 3, |inner| {
+            prop_oneof![
+                2 => inner.clone().prop_map(filtered),
+                1 => (inner.clone(), 0u64..3).prop_map(|(n, k)| permutations(n, k)),
+                3 => (inner.clone(), 0u64..3).prop_map(|(n, k)| power(n, k)),
+                1 => (inner.clone(), 0u64..3).prop_map(|(n, k)| combinations(n, k)),
+                1 => (inner.clone(), inner.clone()).prop_map(|(a, b)| min(a, b)),
+                3 => prop::collection::vec(inner.clone(), 2..4).prop_map(Symbolic::Sum),
+                2 => prop::collection::vec(inner, 2..4).prop_map(Symbolic::Product),
             ]
         })
         .boxed()
@@ -562,6 +610,26 @@ proptest! {
         let parsed = Symbolic::from_str(&text);
         prop_assert_eq!(parsed.as_ref(), Ok(&tree), "{}", text);
         prop_assert_eq!(parsed.unwrap().to_string(), text);
+    }
+
+    #[test]
+    fn a_printed_tree_keeps_its_value(
+        tree in unguarded_tree(),
+        n in 0u64..6,
+        m in 0u64..6,
+    ) {
+        let bindings = bind(&[("n", n), ("m", m)]);
+        let text = tree.to_string();
+        let parsed = Symbolic::from_str(&text);
+        prop_assert!(parsed.is_ok(), "{}: {:?}", text, parsed);
+        let parsed = parsed.unwrap();
+        prop_assert_eq!(parsed.evaluate(&bindings), tree.evaluate(&bindings), "{}", text);
+        prop_assert_eq!(
+            parsed.upper_bound_with(&bindings),
+            tree.upper_bound_with(&bindings),
+            "{}",
+            text
+        );
     }
 
     #[test]

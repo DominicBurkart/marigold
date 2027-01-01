@@ -847,12 +847,12 @@ impl fmt::Display for Symbolic {
             Symbolic::Param(name) => write!(f, "${name}"),
             Symbolic::Unknown => write!(f, "?"),
             Symbolic::Filtered(inner) => match **inner {
-                Symbolic::Product(_) => write!(f, "\u{2264}({inner})"),
+                Symbolic::Sum(_) | Symbolic::Product(_) => write!(f, "\u{2264}({inner})"),
                 _ => write!(f, "\u{2264}{inner}"),
             },
             Symbolic::Permutations { n, k } => write!(f, "P({n}, {k})"),
             Symbolic::PermutationsWithReplacement { n, k } => match **n {
-                Symbolic::Product(_) => write!(f, "({n})^{k}"),
+                Symbolic::Sum(_) | Symbolic::Product(_) => write!(f, "({n})^{k}"),
                 _ => write!(f, "{n}^{k}"),
             },
             Symbolic::Combinations { n, k } => write!(f, "C({n}, {k})"),
@@ -1621,8 +1621,16 @@ fn count_degree(count: &Symbolic) -> Option<u64> {
             .iter()
             .try_fold(0u64, |largest, part| Some(largest.max(count_degree(part)?))),
         Symbolic::Product(parts) => parts.iter().try_fold(0u64, |total, part| {
-            Some(total.saturating_add(count_degree(part)?))
+            Some(total.saturating_add(factor_degree(part)?))
         }),
+    }
+}
+
+fn factor_degree(factor: &Symbolic) -> Option<u64> {
+    if is_capped(factor) {
+        Some(0)
+    } else {
+        count_degree(factor)
     }
 }
 
@@ -1630,7 +1638,7 @@ fn product_time_class(parts: &[Symbolic]) -> ComplexityClass {
     let mut total = 0u64;
     let mut growing = Vec::new();
     for part in parts {
-        match count_degree(part) {
+        match factor_degree(part) {
             None => return ComplexityClass::Unknown,
             Some(0) => {}
             Some(degree) => {
@@ -3846,7 +3854,7 @@ mod product {
             ("($n + P($n, 2)) * $m", ComplexityClass::OPolynomial(3)),
             ("\u{2264}$n * \u{2264}$m", ComplexityClass::OPolynomial(2)),
             ("\u{2264}5 * \u{2264}7", ComplexityClass::OPolynomial(2)),
-            ("min($n, 5) * $m", ComplexityClass::OPolynomial(2)),
+            ("min($n, 5) * $m", ComplexityClass::ON),
             ("C($n, 2) * C($m, 2)", ComplexityClass::OPolynomial(4)),
             ("($n * $m)^2 * $k", ComplexityClass::OPolynomial(5)),
             ("C(C($n, 3), 2) * $m", ComplexityClass::OPolynomial(7)),
@@ -3855,7 +3863,7 @@ mod product {
             ("(C(C($n, 3), 2) + $n) * 5", ComplexityClass::OPolynomial(6)),
             ("min(C($n, 2)^2, $m) * $k", ComplexityClass::OPolynomial(5)),
             ("min(5, ?) * $n", ComplexityClass::ON),
-            ("min(?, 5) * $n", ComplexityClass::Unknown),
+            ("min(?, 5) * $n", ComplexityClass::ON),
             ("($n + ?) * $m", ComplexityClass::Unknown),
             ("\u{2264}C($n, 2) * $m", ComplexityClass::OPolynomial(3)),
             ("$n * ?", ComplexityClass::Unknown),
@@ -3927,6 +3935,7 @@ mod product {
             ("\u{2264}C($n, 2)", Some(2)),
             ("C(C($n, 3), 2)", Some(6)),
             ("C(min($n, $m), 2)", Some(2)),
+            ("min(C($n, 3), 5)", Some(3)),
             ("C(min(C($n, 3), 5), 2)", Some(0)),
             ("C(\u{2264}min(C($n, 3), 5), 2)", Some(0)),
             ("P($n, 2)^3", Some(6)),
