@@ -266,6 +266,8 @@ pub enum SegmentKind {
     InputRange,
     /// `read_file("in.csv", csv, struct=Row)` as the input of a stream.
     InputReadFile,
+    /// `std.net.grpc.serve("...", struct=Row)` as the input of a stream.
+    InputGrpcServe,
     /// `select_all(a, b)` as the input of a stream. Its children are the
     /// [`SegmentKind::SelectAllBranch`]es.
     InputSelectAll,
@@ -299,6 +301,9 @@ pub enum SegmentKind {
     /// `write_file("out.csv", csv)`. The generated code wraps the whole stream, so the call
     /// has two segments with the same source: the code before the stream and the code after it.
     OutputWriteFile,
+    /// `std.net.grpc.serve("...")` at the end of a stream. Like `write_file`, it has two
+    /// segments with the same source.
+    OutputGrpcServe,
     /// The name, parameters and return type of a function: `double(x: i32) -> i32`.
     FunctionSignature,
     /// The braces and body of a function. Its generated code is byte for byte its source.

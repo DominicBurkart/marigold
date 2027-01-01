@@ -628,6 +628,7 @@ impl PestAstBuilder {
             Rule::range_input => Self::build_range_input(inner),
             Rule::read_file_csv_input => Self::build_read_file_csv_input(inner),
             Rule::select_all_input => Self::build_select_all_input(inner),
+            Rule::grpc_serve_input => crate::grpc_codegen::serve_input(inner),
             _ => Err(format!("Unknown input function: {:?}", inner.as_rule())),
         }
     }
@@ -1041,6 +1042,7 @@ impl PestAstBuilder {
                     Self::generate_write_file_no_compression(path)
                 }
             }
+            Rule::grpc_serve_output => crate::grpc_codegen::serve_output(inner),
             _ => Err(format!("Unknown output function: {:?}", inner.as_rule())),
         }
     }
