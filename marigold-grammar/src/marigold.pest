@@ -20,7 +20,7 @@ WHITESPACE = _{ " " | "\t" | "\r" | "\n" }
 // `build` accept exactly the same ones. Quoted strings and the atomic rules below are not
 // affected: `//` inside a path stays part of the path.
 COMMENT = _{ ("//" ~ (!"\n" ~ ANY)*) | block_comment }
-block_comment = _{ "/*" ~ (block_comment | !"*/" ~ ANY)* ~ "*/" }
+block_comment = _{ "/*" ~ (block_comment | !"*/" ~ !"/*" ~ ANY)* ~ "*/" }
 
 // === Program Structure ===
 //
@@ -205,8 +205,9 @@ fn_escape_sequence = @{ "\\" ~ ANY }
 // Line comment
 fn_line_comment = @{ "//" ~ (!NEWLINE ~ ANY)* }
 
-// Block comment (non-nested for simplicity)
-fn_block_comment = @{ "/*" ~ (fn_block_comment | !"*/" ~ ANY)* ~ "*/" }
+// Block comment. Nested like Rust's, and a "/*" that fails to close is never
+// reread as text, so "/*/*/" is unterminated exactly as rustc sees it.
+fn_block_comment = @{ "/*" ~ (fn_block_comment | !"*/" ~ !"/*" ~ ANY)* ~ "*/" }
 
 // Balanced braces for function body content
 fn_body_content = @{
