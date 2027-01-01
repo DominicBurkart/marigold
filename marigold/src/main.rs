@@ -1067,5 +1067,9 @@ mod manifest_dependency {
             marigold_features(r#"read_file("a.parquet", parquet, struct=A).return"#),
             ["tokio", "io", "parquet"]
         );
+        assert_eq!(
+            marigold_features(r#"range(0, 1).write_file("a.parquet", parquet)"#),
+            ["tokio", "io", "parquet"]
+        );
     }
 }

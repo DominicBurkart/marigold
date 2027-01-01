@@ -115,8 +115,8 @@ set `MARIGOLD_WORKSPACE_PATH` to the checkout's `marigold` crate directory.
 
 ### Parquet
 
-Read [Apache Parquet](https://parquet.apache.org/) files with the `parquet`
-format:
+Read and write [Apache Parquet](https://parquet.apache.org/) files with the
+`parquet` format:
 
 ```marigold
 struct Reading {
@@ -124,7 +124,9 @@ struct Reading {
     value: i32,
 }
 
-read_file("readings.parquet", parquet, struct=Reading).ok_or_panic().return
+read_file("readings.parquet", parquet, struct=Reading)
+    .ok_or_panic()
+    .write_file("copy.parquet", parquet)
 ```
 
 `marigold run` and `marigold install` enable the `parquet` feature when a program
@@ -136,6 +138,14 @@ needs it. With the `m!` macro, enable it on the `marigold` dependency.
   row. A file that is not Parquet is a single error.
 - Rows are decoded 1024 at a time. The compressed columns of one row group are
   held in memory while it is read.
+- A written struct has one column per field, and so does an array or tuple.
+  Any other item goes in a column named `value`.
+- A stream with no items still produces a file with its columns. The file is
+  complete only once the stream has ended.
+- Pages are compressed with Snappy; `compression=gz` and `compression=none` are
+  the alternatives. A path ending in `.gz` is rejected.
+- `char` is stored as its code point. `u128`, `i128` and bounded types that need
+  them cannot be written.
 - Not available on WebAssembly.
 
 ### Static Analysis
