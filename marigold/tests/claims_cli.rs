@@ -296,6 +296,14 @@ fn the_macro_never_sees_the_parallel_variant_because_proc_macros_do_not_share_fe
     );
 }
 
+/// Whether the manifest path cargo printed names `manifest`: cargo prints the path it was
+/// given or a canonical one (`/private/var` for `/var` on macOS, a `\\?\` path on Windows).
+fn is_manifest(printed: Option<&str>, manifest: &Path) -> bool {
+    printed
+        .and_then(|p| Path::new(p).canonicalize().ok())
+        .is_some_and(|p| Some(p) == manifest.canonicalize().ok())
+}
+
 fn broken_source() -> &'static str {
     "fn f(x: i32) -> i32 { x + undefined_var }\nrange(0, 3).map(f).return"
 }
@@ -317,11 +325,11 @@ fn rustc_errors_in_code_from_the_macro_have_one_call_site_span_and_cannot_be_map
     let out = guarded(c, None);
     assert_ne!(code(&out), 0);
     let parsed = parse_messages(text(&out.stdout));
-    let manifest = root.join("Cargo.toml").canonicalize().unwrap();
+    let manifest = root.join("Cargo.toml");
     let errors: Vec<_> = parsed
         .messages
         .iter()
-        .filter(|m| m.manifest_path.as_deref().map(Path::new) == Some(manifest.as_path()))
+        .filter(|m| is_manifest(m.manifest_path.as_deref(), &manifest))
         .filter(|m| {
             m.diagnostic
                 .code
@@ -385,12 +393,12 @@ fn rustc_errors_in_code_from_the_macro_have_one_call_site_span_and_cannot_be_map
         .arg(control.join("Cargo.toml"));
     let out = guarded(c, None);
     let parsed = parse_messages(text(&out.stdout));
-    let manifest = control.join("Cargo.toml").canonicalize().unwrap();
+    let manifest = control.join("Cargo.toml");
     let error = parsed
         .messages
         .iter()
         .find(|m| {
-            m.manifest_path.as_deref().map(Path::new) == Some(manifest.as_path())
+            is_manifest(m.manifest_path.as_deref(), &manifest)
                 && m.diagnostic
                     .code
                     .as_ref()
