@@ -49,25 +49,18 @@ where
 #[derive(Clone, Debug)]
 pub struct CartesianPower<T> {
     items: Vec<T>,
-    indices: Vec<usize>,
-    current: Vec<T>,
+    slots: Vec<(usize, T)>,
     done: bool,
 }
 
 impl<T: Clone> CartesianPower<T> {
     fn new(items: Vec<T>, k: usize) -> Self {
         let done = k > 0 && items.is_empty();
-        let current = match items.first() {
-            Some(first) => vec![first.clone(); k],
+        let slots = match items.first() {
+            Some(first) => vec![(0, first.clone()); k],
             None => Vec::new(),
         };
-        let indices = vec![0; current.len()];
-        Self {
-            items,
-            indices,
-            current,
-            done,
-        }
+        Self { items, slots, done }
     }
 }
 
@@ -78,8 +71,8 @@ impl<T: Clone> Iterator for CartesianPower<T> {
         if self.done {
             return None;
         }
-        let output = self.current.clone();
-        for (index, slot) in self.indices.iter_mut().zip(&mut self.current).rev() {
+        let output = self.slots.iter().map(|(_, item)| item.clone()).collect();
+        for (index, slot) in self.slots.iter_mut().rev() {
             *index += 1;
             if let Some(item) = self.items.get(*index) {
                 slot.clone_from(item);
@@ -97,9 +90,9 @@ impl<T: Clone> Iterator for CartesianPower<T> {
             return (0, Some(0));
         }
         let n = self.items.len();
-        self.indices
+        self.slots
             .iter()
-            .try_fold(0usize, |rest, &index| {
+            .try_fold(0usize, |rest, &(index, _)| {
                 rest.checked_mul(n)?.checked_add(n - 1 - index)
             })
             .and_then(|rest| rest.checked_add(1))
