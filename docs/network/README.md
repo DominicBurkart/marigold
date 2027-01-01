@@ -111,8 +111,8 @@ conformance suite on native targets, and the build for
 
 ### M5: transport library
 
-`std.net.tcp`, `std.net.tls`, `std.net.quic`. Gaps 8, 23, 24, 25, 31 and 33. Exit: a
-user-written line protocol runs over TCP with TLS and over QUIC.
+`std.net.tcp`, `std.net.tls`, `std.net.quic`. Gaps 8, 23, 24, 25, 31 and 33.
+Exit: a user-written line protocol runs over TCP with TLS and over QUIC.
 
 ### M6: native standard library
 

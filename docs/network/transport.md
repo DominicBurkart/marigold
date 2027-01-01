@@ -87,7 +87,7 @@ The whole set implemented in Rust, in `marigold-impl`:
 
 | Module | Intrinsics | Capabilities |
 | --- | --- | --- |
-| tcp | listen, accept, connect, read, write, shutdown, set_option | `net.tcp.*` |
+| tcp | listen, accept, connect, read, write, close, set_option | `net.tcp.*` |
 | udp | bind, send_to, recv_from | `net.udp` |
 | dns | resolve | `net.dns` |
 | tls | server_config, client_config, wrap_server, wrap_client | `net.tls` |
