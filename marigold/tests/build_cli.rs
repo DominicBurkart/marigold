@@ -2096,3 +2096,562 @@ fn the_generated_excerpt_of_a_human_report_is_numbered_like_the_file_on_disk() {
         text(&out.stderr)
     );
 }
+
+#[test]
+fn an_empty_cargo_variable_means_cargo_from_the_path() {
+    let case = Case::new("k01", GOOD);
+    case.succeeding_stream(&[], None);
+    let bin = case.sb.path("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::copy(&case.shim.script, bin.join("cargo")).unwrap();
+    let mut c = case.shim.command(&case.sb);
+    c.env("CARGO", "");
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    c.env("PATH", path).arg("build").arg(NAME);
+    let out = guarded(c, None);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    assert_eq!(case.shim.invocations().len(), 1);
+}
+
+#[test]
+fn every_shell_metacharacter_in_a_file_name_is_quoted_in_the_hint() {
+    let case = Case::new("k02", SRC);
+    case.failing_stream(&[case.undefined_var_error()]);
+    for c in [
+        '~', '*', '?', '#', ';', '&', '|', '(', ')', '<', '>', '[', ']', '{', '}', '!', '\\', '"',
+        '`', '$', ' ', '\t', '\n', '\'', '^',
+    ] {
+        let name = format!("a{c}b.marigold");
+        case.sb.write(&name, SRC);
+        let mut cmd = case.shim.command(&case.sb);
+        cmd.arg("build").arg(&name);
+        let out = guarded(cmd, None);
+        let hint_line = text(&out.stderr)
+            .lines()
+            .find(|l| l.contains("= more: marigold build"))
+            .unwrap_or_else(|| panic!("{c:?}: {}", text(&out.stderr)))
+            .to_string();
+        assert!(
+            hint_line.contains("marigold build '"),
+            "{c:?} must be quoted: {hint_line}"
+        );
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn tty(case: &Case, extra_env: &str, shell_tail: &str) -> String {
+    let script = format!("{extra_env} \"$MG\" build {NAME} {shell_tail}");
+    let mut c = std::process::Command::new("script");
+    c.current_dir(&case.sb.root)
+        .env("MG", env!("CARGO_BIN_EXE_marigold"))
+        .env("HOME", &case.sb.home)
+        .env("CARGO", &case.shim.script)
+        .env("MARIGOLD_WORKSPACE_PATH", env!("CARGO_MANIFEST_DIR"))
+        .env_remove("NO_COLOR")
+        .env("TERM", "xterm")
+        .args(["-qec", &format!("sh -c '{script}'"), "/dev/null"]);
+    let out = guarded(c, None);
+    text(&out.stdout).to_string()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn auto_colour_follows_stderr_being_a_terminal_and_no_color_and_term() {
+    if std::process::Command::new("script")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        return;
+    }
+    let case = Case::new("k03", SRC);
+    case.failing_stream(&[case.undefined_var_error()]);
+    let esc = '\u{1b}';
+    let on_tty = tty(&case, "", "");
+    assert!(on_tty.contains(esc), "stderr is a terminal: {on_tty:?}");
+    assert!(!tty(&case, "NO_COLOR=1", "").contains(esc), "NO_COLOR");
+    assert!(
+        tty(&case, "NO_COLOR=", "").contains(esc),
+        "empty NO_COLOR is unset"
+    );
+    assert!(!tty(&case, "TERM=dumb", "").contains(esc), "TERM=dumb");
+    assert!(
+        tty(&case, "", "1>/dev/null").contains(esc),
+        "stdout redirected, stderr still a terminal: coloured"
+    );
+    assert!(
+        !tty(&case, "", "2>/dev/null; cat /dev/null").contains(esc),
+        "stderr redirected away from the terminal"
+    );
+    let redirected = tty(&case, "", "2>err.txt");
+    assert!(!redirected.contains(esc));
+    let file = std::fs::read_to_string(case.sb.path("err.txt")).unwrap();
+    assert!(!file.contains(esc), "a file is not a terminal: {file:?}");
+}
+
+#[test]
+fn a_canonical_project_path_in_rustc_text_is_also_replaced_when_home_is_a_symlink() {
+    let case = Case::new("k04", SRC);
+    let real = case.sb.path("real-home");
+    std::fs::create_dir_all(&real).unwrap();
+    let link = case.sb.path("link-home");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let canonical = real.canonicalize().unwrap().join(".marigold/prog");
+    std::fs::create_dir_all(&canonical).unwrap();
+    let mut error = case.undefined_var_error();
+    error["spans"][0]["file_name"] =
+        serde_json::json!(format!("{}/src/gen.rs", canonical.display()));
+    error["rendered"] = serde_json::json!(format!(
+        "error: x\n --> {}/src/gen.rs:1:1\n",
+        canonical.display()
+    ));
+    case.failing_stream(&[error]);
+    let mut c = case.shim.command(&case.sb);
+    c.env("HOME", &link)
+        .args(["build", "--format", "json", "--detail", "raw", NAME]);
+    let out = guarded(c, None);
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        doc["diagnostics"][0]["location"]["precision"], "exact",
+        "{doc}"
+    );
+    assert!(
+        !text(&out.stdout).contains(&real.canonicalize().unwrap().display().to_string()),
+        "{doc}"
+    );
+}
+
+#[test]
+fn the_default_cargo_home_is_home_dot_cargo() {
+    let case = Case::new("k05", SRC);
+    let registry = case
+        .sb
+        .home
+        .join(".cargo/registry/src/index.crates.io-1949cf8c6b5b557f");
+    let mut error = case.undefined_var_error();
+    error["rendered"] = serde_json::json!(format!(
+        "error: see {}/tokio-1.0.0/src/lib.rs\n",
+        registry.display()
+    ));
+    case.failing_stream(&[error]);
+    let mut c = case.shim.command(&case.sb);
+    c.env_remove("CARGO_HOME")
+        .args(["build", "--format", "json", "--detail", "raw", NAME]);
+    let out = guarded(c, None);
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let rendered = doc["diagnostics"][0]["rendered"].as_str().unwrap();
+    assert!(
+        rendered.contains("see registry/tokio-1.0.0/src/lib.rs"),
+        "{rendered}"
+    );
+}
+
+#[test]
+fn warnings_of_other_packages_are_not_shown_even_when_cargo_fails() {
+    let case = Case::new("k06", SRC);
+    let dep_warning = serde_json::json!({
+        "reason": "compiler-message", "package_id": "other 0.1.0", "manifest_path": "/elsewhere/Cargo.toml",
+        "target": {"kind": ["lib"], "name": "other"},
+        "message": diagnostic("warning", Some("unused_imports"), "unused import: `dep_only_word`", vec![]),
+    });
+    let m = message_line("@MANIFEST@", &case.undefined_var_error());
+    case.shim
+        .stdout_template(&[dep_warning.to_string(), m, finished_line(false)]);
+    case.shim.exit_with(101);
+    let out = case.run("build", &[]);
+    assert_eq!(code(&out), 1);
+    assert!(
+        !text(&out.stderr).contains("dep_only_word"),
+        "{}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
+fn a_201_character_unreadable_line_is_cut_and_a_200_one_is_not() {
+    let case = Case::new("k07", GOOD);
+    for (len, cut) in [(200usize, false), (201, true)] {
+        let line = "y".repeat(len);
+        case.shim
+            .raw_stdout_template(&format!("{line}\n{}\n", finished_line(true)));
+        let out = case.run("build", &[]);
+        assert_eq!(code(&out), 2);
+        assert_eq!(
+            text(&out.stderr).contains(&format!("{line}")),
+            !cut,
+            "len {len}"
+        );
+    }
+}
+
+#[test]
+fn an_unwritable_cache_is_a_tool_failure_with_a_message() {
+    let case = Case::new("k08", GOOD);
+    case.succeeding_stream(&[], None);
+    std::fs::write(case.sb.home.join(".marigold"), "a file, not a directory").unwrap();
+    let out = case.run("build", &[]);
+    assert_eq!(code(&out), 2, "{}", text(&out.stderr));
+    assert_eq!(text(&out.stdout), "");
+    assert!(
+        text(&out.stderr).contains("could not write the generated project"),
+        "{}",
+        text(&out.stderr)
+    );
+    assert!(case.shim.invocations().is_empty());
+}
+
+#[test]
+fn the_raw_level_also_names_the_generated_file() {
+    let case = Case::new("k09", SRC);
+    case.failing_stream(&[case.undefined_var_error()]);
+    let out = case.run("build", &["--detail", "raw"]);
+    assert!(
+        text(&out.stderr).trim_end().ends_with(&format!(
+            "generated Rust: {}/src/gen.rs",
+            case.sb.project("prog").display()
+        )),
+        "{}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
+fn a_cargo_killed_by_a_signal_is_a_tool_failure_that_says_so() {
+    let case = Case::new("k10", GOOD);
+    let killer = case.sb.path("killer-cargo");
+    write_executable(&killer, "#!/bin/sh\nkill -KILL $$\n");
+    let mut c = case.shim.command(&case.sb);
+    c.env("CARGO", &killer).arg("build").arg(NAME);
+    let out = guarded(c, None);
+    assert_eq!(code(&out), 2);
+    assert!(
+        text(&out.stderr).contains("cargo failed (killed by a signal)"),
+        "{}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
+fn an_error_in_a_successful_cargo_stream_still_fails_the_build() {
+    let case = Case::new("k11", SRC);
+    case.succeeding_stream(&[case.undefined_var_error()], None);
+    let out = case.run("build", &[]);
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+}
+
+#[test]
+fn an_executable_that_cannot_be_started_is_a_tool_failure() {
+    let case = Case::new("k12", GOOD);
+    let missing: PathBuf = case.sb.path("no-such-program");
+    case.succeeding_stream(&[], Some(&missing));
+    let out = case.run("run", &[]);
+    assert_eq!(code(&out), 2, "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains("error: could not run "),
+        "{}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
+fn bare_marigold_is_run_with_an_optimized_build() {
+    let case = Case::new("k13", GOOD);
+    let exe = exe_script(&case, "printf 'hi\\n'");
+    case.succeeding_stream(&[], Some(&exe));
+    let out = guarded(case.shim.command(&case.sb), Some(GOOD.as_bytes()));
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    assert_eq!(text(&out.stdout), "hi\n");
+    let calls = case.shim.invocations();
+    assert_eq!(calls.len(), 1);
+    assert!(
+        calls[0].iter().any(|l| l == "arg=--release"),
+        "{:?}",
+        calls[0]
+    );
+}
+
+#[test]
+fn run_honours_the_report_flags() {
+    let case = Case::new("k14", SRC);
+    case.failing_stream(&[case.undefined_var_error()]);
+    let coloured = case.run("run", &["--color", "always"]);
+    assert!(
+        text(&coloured.stderr).contains('\u{1b}'),
+        "run --color always"
+    );
+    let summary = case.run("run", &["--detail", "summary"]);
+    let build_summary = case.run("build", &["--detail", "summary"]);
+    assert_eq!(text(&summary.stderr), text(&build_summary.stderr));
+    assert!(
+        !text(&summary.stderr).contains("  |"),
+        "{}",
+        text(&summary.stderr)
+    );
+    let unknown = case.run("run", &["--only", "d9"]);
+    assert!(
+        text(&unknown.stderr).contains("no diagnostic with id `d9`"),
+        "{}",
+        text(&unknown.stderr)
+    );
+}
+
+#[test]
+fn run_finds_the_executable_when_home_is_a_symlink() {
+    let case = Case::new("k15", GOOD);
+    let real = case.sb.path("real-home");
+    std::fs::create_dir_all(&real).unwrap();
+    let link = case.sb.path("link-home");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let exe = exe_script(&case, "printf 'ran\\n'");
+    case.succeeding_stream(&[], Some(&exe));
+    let mut c = case.shim.command(&case.sb);
+    c.env("HOME", &link).arg("run").arg(NAME);
+    let out = guarded(c, None);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    assert_eq!(text(&out.stdout), "ran\n");
+}
+
+#[test]
+fn a_program_from_stdin_has_hints_that_say_they_need_a_file() {
+    let case = Case::new("k16", SRC);
+    case.failing_stream(&[case.undefined_var_error()]);
+    let mut c = case.shim.command(&case.sb);
+    c.arg("build");
+    let out = guarded(c, Some(SRC.as_bytes()));
+    assert!(
+        text(&out.stderr).contains("= more: marigold build FILE --only d1 --detail context\n"),
+        "{}",
+        text(&out.stderr)
+    );
+    assert!(
+        text(&out.stderr).trim_end().ends_with(
+            "note: the program was read from stdin; to run a `more:` command, save the program to a file and use its name for FILE"
+        ),
+        "{}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
+fn c1_control_characters_in_cargo_lines_are_escaped() {
+    let case = Case::new("k17", GOOD);
+    case.shim
+        .raw_stdout_template(&format!("a\u{9b}31mred\u{85}x\n{}\n", finished_line(true)));
+    let out = case.run("build", &[]);
+    assert_eq!(code(&out), 2);
+    assert!(
+        !text(&out.stderr).contains('\u{9b}') && !text(&out.stderr).contains('\u{85}'),
+        "{:?}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
+fn cargo_runs_in_the_users_working_directory() {
+    let case = Case::new("k18", GOOD);
+    case.succeeding_stream(&[], None);
+    let out = case.run("build", &[]);
+    assert_eq!(code(&out), 0);
+    let calls = case.shim.invocations();
+    let cwd = calls[0]
+        .iter()
+        .find_map(|l| l.strip_prefix("cwd="))
+        .unwrap();
+    assert_eq!(
+        cwd,
+        case.sb.root.canonicalize().unwrap().display().to_string()
+    );
+}
+
+#[test]
+fn the_hint_of_an_unoptimized_run_keeps_unoptimized() {
+    let case = Case::new("k19", SRC);
+    case.failing_stream(&[case.undefined_var_error()]);
+    let out = case.run("run", &["-u"]);
+    assert!(
+        text(&out.stderr).contains(
+            "= more: marigold build --unoptimized prog.marigold --only d1 --detail context"
+        ),
+        "{}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
+fn a_program_that_fails_to_parse_under_run_prints_human_text() {
+    let case = Case::with_rust("k20", "range(0,", String::new());
+    let out = case.run("run", &[]);
+    assert_eq!(code(&out), 1);
+    assert!(
+        text(&out.stderr).starts_with("prog.marigold:1:"),
+        "{}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
+fn diagnostic_ids_are_d_and_digits_only() {
+    let case = Case::new("k21", GOOD);
+    for bad in ["d1a", "dx", "d1_", "d0x1", "d१"] {
+        let out = case.run("build", &["--only", bad]);
+        assert_eq!(code(&out), 2, "{bad}: {}", text(&out.stderr));
+        assert!(
+            text(&out.stderr).contains("is not a diagnostic id"),
+            "{bad}: {}",
+            text(&out.stderr)
+        );
+    }
+}
+
+#[test]
+fn limit_errors_say_what_is_wrong() {
+    let case = Case::new("k22", GOOD);
+    for bad in ["1e3", "many", ""] {
+        let out = case.run("build", &["--limit", bad]);
+        assert_eq!(code(&out), 2);
+        assert!(
+            text(&out.stderr).contains("is not a non-negative integer"),
+            "{bad:?}: {}",
+            text(&out.stderr)
+        );
+    }
+}
+
+#[test]
+fn single_character_and_underscore_stems_get_sane_project_names() {
+    let case = Case::new("k23", GOOD);
+    case.succeeding_stream(&[], None);
+    case.sb.write("a.marigold", GOOD);
+    case.sb.write("_prog.marigold", GOOD);
+    for file in ["a.marigold", "_prog.marigold"] {
+        let mut c = case.shim.command(&case.sb);
+        c.arg("build").arg(file);
+        assert_eq!(code(&guarded(c, None)), 0);
+    }
+    assert!(case
+        .sb
+        .project("marigold_program")
+        .join("src/gen.rs")
+        .exists());
+    assert!(case.sb.project("prog").join("src/gen.rs").exists());
+}
+
+#[test]
+fn columns_zero_is_clamped_not_replaced_by_the_default() {
+    let case = Case::new("k24", SRC);
+    case.failing_stream(&[case.undefined_var_error()]);
+    let mut c = case.shim.command(&case.sb);
+    c.env("COLUMNS", "0")
+        .args(["build", "--detail", "summary", NAME]);
+    let out = guarded(c, None);
+    for line in text(&out.stderr)
+        .lines()
+        .filter(|l| !l.starts_with("more:"))
+    {
+        assert!(line.chars().count() <= 60, "{line:?}");
+    }
+}
+
+#[test]
+fn an_absolute_generated_file_name_inside_an_expansion_is_normalised_too() {
+    let case = Case::new("k26", SRC);
+    let real = case.sb.path("real-home");
+    std::fs::create_dir_all(&real).unwrap();
+    let link = case.sb.path("link-home");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let canonical = real.canonicalize().unwrap().join(".marigold/prog");
+    std::fs::create_dir_all(&canonical).unwrap();
+    let mut error = case.undefined_var_error();
+    let inner = span_of(
+        &format!("{}/src/gen.rs", canonical.display()),
+        &case.rust,
+        "undefined_var",
+        true,
+        None,
+    );
+    let mut outer = span_of(
+        "/deps/dep-1.0.0/src/lib.rs",
+        "pub fn f() {}\n",
+        "f",
+        true,
+        Some("in this macro"),
+    );
+    outer["expansion"] =
+        serde_json::json!({"span": inner, "macro_decl_name": "dep::mac!", "def_site_span": null});
+    error["spans"] = serde_json::json!([outer]);
+    case.failing_stream(&[error]);
+    let mut c = case.shim.command(&case.sb);
+    c.env("HOME", &link)
+        .args(["build", "--format", "json", NAME]);
+    let out = guarded(c, None);
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let start = SRC.find("undefined_var").unwrap();
+    assert_eq!(
+        doc["diagnostics"][0]["location"]["range"]["start"], start,
+        "{doc}"
+    );
+}
+
+#[test]
+fn a_dependency_error_without_rendered_text_is_still_shown() {
+    let case = Case::new("k27", GOOD);
+    let mut d = diagnostic("error", Some("E0432"), "unresolved import `zzz`", vec![]);
+    d["rendered"] = Value::Null;
+    let dependency = serde_json::json!({
+        "reason": "compiler-message", "package_id": "other 0.1.0", "manifest_path": "/elsewhere/Cargo.toml",
+        "target": {"kind": ["lib"], "name": "other"}, "message": d,
+    });
+    case.shim
+        .stdout_template(&[dependency.to_string(), finished_line(false)]);
+    case.shim.exit_with(101);
+    let out = case.run("build", &[]);
+    assert_eq!(code(&out), 2);
+    assert!(
+        text(&out.stderr).contains("error: unresolved import `zzz`\n"),
+        "{}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
+fn a_file_named_like_a_flag_gets_a_hint_that_runs_as_printed() {
+    let case = Case::new("dash", SRC);
+    case.failing_stream(&[case.undefined_var_error()]);
+    case.sb.write("-dash.marigold", SRC);
+    let mut c = case.shim.command(&case.sb);
+    c.args(["build", "--unoptimized", "--", "-dash.marigold"]);
+    let out = guarded(c, None);
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains(
+            "= more: marigold build --unoptimized ./-dash.marigold --only d1 --detail context"
+        ),
+        "{}",
+        text(&out.stderr)
+    );
+    let ran = run_hint(
+        &case,
+        "marigold build --unoptimized ./-dash.marigold --only d1 --detail context",
+    );
+    assert_eq!(code(&ran), 1, "{}", text(&ran.stderr));
+    assert!(
+        text(&ran.stderr).contains("error[E0425]"),
+        "{}",
+        text(&ran.stderr)
+    );
+}
+
+#[test]
+fn the_json_hints_of_a_program_on_stdin_name_a_placeholder_file() {
+    let case = Case::new("stdin-json", SRC);
+    case.failing_stream(&[case.undefined_var_error()]);
+    let mut c = case.shim.command(&case.sb);
+    c.args(["build", "--format", "json"]);
+    let out = guarded(c, Some(SRC.as_bytes()));
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        doc["diagnostics"][0]["disclosure"]["next"][0]["command"],
+        "marigold build --format json FILE --only d1 --detail snippet"
+    );
+}

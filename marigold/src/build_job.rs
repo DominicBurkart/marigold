@@ -463,7 +463,9 @@ fn exit_code_of(status: &std::process::ExitStatus) -> i32 {
 }
 
 /// The hint command of the report: the command that shows the report again, without the flags
-/// that choose what to show (the report appends those).
+/// that choose what to show (the report appends those). A file name that starts with `-` gets a
+/// `./` in front, because the report appends flags after the file, where a `--` would make them
+/// file names.
 fn hint_command(job: &Job) -> String {
     let mut command = String::from("marigold build");
     if job.format == BuildFormat::Json {
@@ -472,12 +474,21 @@ fn hint_command(job: &Job) -> String {
     if job.unoptimized {
         command.push_str(" --unoptimized");
     }
-    if let Some(file) = job.file {
-        command.push(' ');
-        command.push_str(&shell_quote(file));
+    command.push(' ');
+    match job.file {
+        Some(file) if file.starts_with('-') => command.push_str(&shell_quote(&format!("./{file}"))),
+        Some(file) => command.push_str(&shell_quote(file)),
+        None => command.push_str(STDIN_PLACEHOLDER),
     }
     command
 }
+
+/// What the hints of a report about a program read from stdin name as the file: a hint needs a
+/// file to read the program from, and there is none.
+const STDIN_PLACEHOLDER: &str = "FILE";
+
+/// The line that follows the report of a program read from stdin, which explains [`STDIN_PLACEHOLDER`].
+const STDIN_NOTE: &str = "note: the program was read from stdin; to run a `more:` command, save the program to a file and use its name for FILE\n";
 
 /// Runs `build` or `run` and returns the exit status of the process.
 pub fn execute(job: &Job) -> i32 {
@@ -588,7 +599,11 @@ pub fn execute(job: &Job) -> i32 {
             total.saturating_sub(hidden)
         };
         if !cargo_succeeded || visible > 0 {
-            write_stderr(&report.render_human(&options));
+            let shown = report.render_human(&options);
+            write_stderr(&shown);
+            if job.file.is_none() && shown.contains("more: ") {
+                write_stderr(STDIN_NOTE);
+            }
             if !mapped.is_empty() && detail >= Detail::Context {
                 write_stderr(&format!(
                     "generated Rust: {}\n",
