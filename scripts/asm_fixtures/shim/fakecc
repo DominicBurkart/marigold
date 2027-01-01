@@ -1,0 +1,8 @@
+#!/bin/sh
+out=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "-o" ]; then shift; out="$1"; fi
+  shift
+done
+[ -n "$out" ] && : > "$out"
+exit 0
