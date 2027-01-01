@@ -385,6 +385,40 @@ case("prefixes_llvm_mc_rejects_alone_are_still_not_rows",
 case("a_file_directive_between_a_loc_and_a_section_change_does_not_consume_it",
      LOC + '1 5 1\n' + F + '2 "/w" "b.rs"\n' + SEC + '.y,"ax"\n\tnop\n\t.text\n\tnop\n', rows=[["nop", None, None]] * 2, files={"2": ["/w/b.rs", None]})
 
+
+SECY = '\t.section\t.y,"ax",@progbits\n'
+case("popsection_pops_at_depth_two",
+     '\t.text\n\t.pushsection .a,"ax"\n\t.pushsection .b,"ax"\n\t.popsection\n\t.popsection\n' + LOC + '1 5 1\n\tnop\n\t.section .a,"ax"\n\tnop\n',
+     rows=[["nop", None, L(1, 5, 1)], ["nop", None, None]],
+     why="two pops return to .text, so the .loc and the first nop are in .text and the second nop is in .a")
+case("pushsection_drops_a_waiting_loc",
+     LOC + '1 5 1\n\t.pushsection .y,"ax"\n\tnop\n\t.popsection\n\tnop\n', rows=[["nop", None, None]] * 2,
+     why="the push is a real section change: the waiting .loc is dropped, and the pop back does not bring it back")
+case("popsection_drops_a_loc_waiting_in_the_pushed_section",
+     '\t.pushsection .y,"ax"\n' + LOC + '1 5 1\n\t.popsection\n\tnop\n', rows=[["nop", None, None]])
+case("previous_drops_a_waiting_loc",
+     SECY + '\t.text\n' + LOC + '1 5 1\n\t.previous\n\tnop\n\t.text\n\tnop\n', rows=[["nop", None, None]] * 2)
+case("bss_drops_a_waiting_loc", LOC + '1 5 1\n\t.bss\n\t.text\n\tnop\n', rows=[["nop", None, None]])
+case("fill_with_a_count_of_one_consumes_a_waiting_loc",
+     LOC + '1 5 1\n\t.fill 1,1,0x90\n' + SECY + '\t.text\n\tnop\n', rows=[["nop", None, L(1, 5, 1)]],
+     why="the .fill put a byte in .text, so the .loc was used there and the later nop in .text still has it")
+case("ident_drops_a_waiting_loc", '\t.text\n' + LOC + '1 5 1\n\t.ident "x"\nmm1:\n\tnop\n', rows=[["nop", "mm1", None]], symbols=["mm1"],
+     why="llvm-mc writes .ident into its own section and returns: a real section change, so the waiting .loc is dropped")
+case("lcomm_drops_a_waiting_loc", '\t.text\n' + LOC + '1 5 1\n\t.lcomm lc, 4\nmm1:\n\tnop\n', rows=[["nop", "mm1", None]], symbols=["mm1"],
+     why=".lcomm goes through .bss and back")
+case("subsection_drops_a_waiting_loc", '\t.text\n' + LOC + '1 5 1\n\t.subsection 1\n\tnop\n', rows=[["nop", None, None]],
+     why="a subsection change counts as a section change; subsections are otherwise not interpreted (rows of all subsections of a section share its symbol and loc)")
+case("rodata_and_tdata_drop_a_waiting_loc",
+     LOC + '1 5 1\n\t.rodata\n\t.text\n\tnop\n' + LOC + '1 6 1\n\t.tdata\n\t.text\n\tnop\n', rows=[["nop", None, None]] * 2)
+case("end_is_not_interpreted", LOC + '1 5 1\n\t.end\n\tnop\n', rows=[["nop", None, L(1, 5, 1)]], llvm_differs=True,
+     why="llvm-mc stops at .end and drops the .loc; the parser reads on (known difference)")
+case("fill_with_an_expression_count_is_not_evaluated",
+     LOC + '1 5 1\n\t.fill 1-1,1\n' + SECY + '\t.text\n\tnop\n', rows=[["nop", None, L(1, 5, 1)]], llvm_differs=True,
+     why="llvm-mc evaluates 1-1 to 0 (padding, the .loc is dropped at the section change); the parser only reads plain numbers (known difference)")
+case("data_directive_without_an_operand_consumes_a_waiting_loc",
+     LOC + '1 5 1\n\t.long\n' + SECY + '\t.text\n\tnop\n', rows=[["nop", None, L(1, 5, 1)]], llvm_differs=True,
+     why="llvm-mc emits nothing for an empty operand list and the .loc stays waiting (then is dropped); the parser consumes it (known difference)")
+
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "marigold-grammar", "tests", "fixtures", "asm", "adversarial.json")
 json.dump(cases, open(OUT, "w"), indent=1, ensure_ascii=False)
 print(len(cases), "cases")

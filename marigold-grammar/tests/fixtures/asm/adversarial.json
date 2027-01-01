@@ -4967,5 +4967,265 @@
   "symbols": [],
   "stats": {},
   "dialect": "gas"
+ },
+ {
+  "name": "popsection_pops_at_depth_two",
+  "why": "two pops return to .text, so the .loc and the first nop are in .text and the second nop is in .a",
+  "input": "\t.text\n\t.pushsection .a,\"ax\"\n\t.pushsection .b,\"ax\"\n\t.popsection\n\t.popsection\n\t.loc\t1 5 1\n\tnop\n\t.section .a,\"ax\"\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    null
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "pushsection_drops_a_waiting_loc",
+  "why": "the push is a real section change: the waiting .loc is dropped, and the pop back does not bring it back",
+  "input": "\t.loc\t1 5 1\n\t.pushsection .y,\"ax\"\n\tnop\n\t.popsection\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    null,
+    null
+   ],
+   [
+    "nop",
+    null,
+    null
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "popsection_drops_a_loc_waiting_in_the_pushed_section",
+  "why": "",
+  "input": "\t.pushsection .y,\"ax\"\n\t.loc\t1 5 1\n\t.popsection\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    null,
+    null
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "previous_drops_a_waiting_loc",
+  "why": "",
+  "input": "\t.section\t.y,\"ax\",@progbits\n\t.text\n\t.loc\t1 5 1\n\t.previous\n\tnop\n\t.text\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    null,
+    null
+   ],
+   [
+    "nop",
+    null,
+    null
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "bss_drops_a_waiting_loc",
+  "why": "",
+  "input": "\t.loc\t1 5 1\n\t.bss\n\t.text\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    null,
+    null
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "fill_with_a_count_of_one_consumes_a_waiting_loc",
+  "why": "the .fill put a byte in .text, so the .loc was used there and the later nop in .text still has it",
+  "input": "\t.loc\t1 5 1\n\t.fill 1,1,0x90\n\t.section\t.y,\"ax\",@progbits\n\t.text\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "ident_drops_a_waiting_loc",
+  "why": "llvm-mc writes .ident into its own section and returns: a real section change, so the waiting .loc is dropped",
+  "input": "\t.text\n\t.loc\t1 5 1\n\t.ident \"x\"\nmm1:\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    "mm1",
+    null
+   ]
+  ],
+  "files": {},
+  "symbols": [
+   "mm1"
+  ],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "lcomm_drops_a_waiting_loc",
+  "why": ".lcomm goes through .bss and back",
+  "input": "\t.text\n\t.loc\t1 5 1\n\t.lcomm lc, 4\nmm1:\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    "mm1",
+    null
+   ]
+  ],
+  "files": {},
+  "symbols": [
+   "mm1"
+  ],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "subsection_drops_a_waiting_loc",
+  "why": "a subsection change counts as a section change; subsections are otherwise not interpreted (rows of all subsections of a section share its symbol and loc)",
+  "input": "\t.text\n\t.loc\t1 5 1\n\t.subsection 1\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    null,
+    null
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "rodata_and_tdata_drop_a_waiting_loc",
+  "why": "",
+  "input": "\t.loc\t1 5 1\n\t.rodata\n\t.text\n\tnop\n\t.loc\t1 6 1\n\t.tdata\n\t.text\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    null,
+    null
+   ],
+   [
+    "nop",
+    null,
+    null
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "end_is_not_interpreted",
+  "why": "llvm-mc stops at .end and drops the .loc; the parser reads on (known difference)",
+  "input": "\t.loc\t1 5 1\n\t.end\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas",
+  "llvm_differs": true
+ },
+ {
+  "name": "fill_with_an_expression_count_is_not_evaluated",
+  "why": "llvm-mc evaluates 1-1 to 0 (padding, the .loc is dropped at the section change); the parser only reads plain numbers (known difference)",
+  "input": "\t.loc\t1 5 1\n\t.fill 1-1,1\n\t.section\t.y,\"ax\",@progbits\n\t.text\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas",
+  "llvm_differs": true
+ },
+ {
+  "name": "data_directive_without_an_operand_consumes_a_waiting_loc",
+  "why": "llvm-mc emits nothing for an empty operand list and the .loc stays waiting (then is dropped); the parser consumes it (known difference)",
+  "input": "\t.loc\t1 5 1\n\t.long\n\t.section\t.y,\"ax\",@progbits\n\t.text\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas",
+  "llvm_differs": true
  }
 ]
