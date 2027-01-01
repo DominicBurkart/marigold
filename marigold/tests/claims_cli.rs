@@ -406,7 +406,10 @@ fn rustc_errors_in_code_from_the_macro_have_one_call_site_span_and_cannot_be_map
         })
         .expect("the same error through a real file");
     assert_eq!(error.diagnostic.spans.len(), 1);
-    assert_eq!(error.diagnostic.spans[0].file_name, "src/gen.rs");
+    assert_eq!(
+        error.diagnostic.spans[0].file_name.replace('\\', "/"),
+        "src/gen.rs"
+    );
     let remapper = Remapper::new(&program, src, &gens);
     let mapped = remapper.remap(&error.diagnostic);
     let primary = mapped.primary.as_ref().unwrap();
