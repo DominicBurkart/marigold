@@ -419,6 +419,8 @@ mod hardening {
             "permutations_with_replacement",
             "combinations",
             "keep_first_n",
+            "skip",
+            "take",
             "fold",
             "ok",
             "ok_or_panic",

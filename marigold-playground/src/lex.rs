@@ -39,6 +39,8 @@ const FUNCTIONS: &[&str] = &[
     "range",
     "read_file",
     "select_all",
+    "skip",
+    "take",
     "write_file",
 ];
 

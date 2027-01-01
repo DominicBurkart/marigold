@@ -107,6 +107,8 @@ pub enum ReasonCode {
     OpaquePredicate,
     /// An `ok()` drops the items that fail to parse, an unknown share.
     FallibleItems,
+    /// A `skip` drops items from a count that is not a number, so only its upper bound is kept.
+    UncountedSkip,
 }
 
 /// How much is known about the length of a stream at one stage; see the module documentation.
@@ -565,7 +567,8 @@ impl Resolution {
             }
             StreamFunctionKind::Ok => self.filtered(ReasonCode::FallibleItems),
             StreamFunctionKind::Fold => Resolution::new(one(), Some(one()), Vec::new()),
-            StreamFunctionKind::KeepFirstN(k) => Resolution::new(
+            StreamFunctionKind::Skip(k) => self.skipped(*k),
+            StreamFunctionKind::KeepFirstN(k) | StreamFunctionKind::Take(k) => Resolution::new(
                 cap(self.lo.clone(), *k),
                 Some(match &self.hi {
                     Some(hi) => cap(hi.clone(), *k),
@@ -581,6 +584,26 @@ impl Resolution {
                 self.reasons.clone(),
             ),
         }
+    }
+
+    fn skipped(&self, k: u64) -> Resolution {
+        if k == 0 {
+            return self.clone();
+        }
+        let minus = |bound: &Symbolic| {
+            let k = BigUint::from(k);
+            bound
+                .try_evaluate()
+                .map(|n| Symbolic::Constant(if n > k { n - k } else { BigUint::zero() }))
+        };
+        let mut reasons = self.reasons.clone();
+        let hi = self.hi.as_ref().map(|hi| {
+            minus(hi).unwrap_or_else(|| {
+                reasons.push(ReasonCode::UncountedSkip);
+                hi.clone()
+            })
+        });
+        Resolution::new(minus(&self.lo).unwrap_or_else(zero), hi, reasons)
     }
 
     fn filtered(&self, reason: ReasonCode) -> Resolution {

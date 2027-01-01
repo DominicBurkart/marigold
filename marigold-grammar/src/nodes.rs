@@ -281,6 +281,8 @@ pub enum StreamFunctionKind {
     PermutationsWithReplacement(u64),
     Combinations(u64),
     KeepFirstN(u64),
+    Skip(u64),
+    Take(u64),
     Fold,
     Ok,
     OkOrPanic,
@@ -296,6 +298,8 @@ impl StreamFunctionKind {
             StreamFunctionKind::Map
             | StreamFunctionKind::Filter
             | StreamFunctionKind::FilterMap
+            | StreamFunctionKind::Skip(_)
+            | StreamFunctionKind::Take(_)
             | StreamFunctionKind::Fold
             | StreamFunctionKind::Ok
             | StreamFunctionKind::OkOrPanic => false,

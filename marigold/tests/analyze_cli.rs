@@ -59,3 +59,24 @@ fn a_missing_file_exits_nonzero() {
     let out = analyze(&["/nonexistent/marigold-program"], "");
     assert!(!out.status.success(), "{out:?}");
 }
+
+#[test]
+fn reports_the_cardinality_of_skip_and_take() {
+    for (stream, expected) in [
+        ("range(0, 10).skip(4)", "6"),
+        ("range(0, 3).skip(10)", "0"),
+        ("range(0, 3).skip(3)", "0"),
+        ("range(0, 3).skip(0)", "3"),
+        ("range(0, 6).skip(3)", "3"),
+        ("range(-5, 0).skip(2)", "3"),
+        ("range(0, 10).skip(3).take(2)", "2"),
+        ("range(0, 10).skip(3).skip(3)", "4"),
+        ("range(0, 5).take(10)", "5"),
+    ] {
+        let out = analyze(&[], &format!("{stream}.write_file(\"/proc/stdout\", csv)"));
+        assert!(out.status.success(), "{stream}: {out:?}");
+        let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(json["program_cardinality"], expected, "{stream}");
+        assert_eq!(json["streams"][0]["cardinality"], expected, "{stream}");
+    }
+}
