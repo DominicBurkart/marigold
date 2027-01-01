@@ -2308,11 +2308,7 @@ fn a_201_character_unreadable_line_is_cut_and_a_200_one_is_not() {
             .raw_stdout_template(&format!("{line}\n{}\n", finished_line(true)));
         let out = case.run("build", &[]);
         assert_eq!(code(&out), 2);
-        assert_eq!(
-            text(&out.stderr).contains(&format!("{line}")),
-            !cut,
-            "len {len}"
-        );
+        assert_eq!(text(&out.stderr).contains(&line), !cut, "len {len}");
     }
 }
 
