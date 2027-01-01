@@ -54,8 +54,8 @@ pub use tokio_util::compat::TokioAsyncWriteCompatExt;
 #[cfg(feature = "io")]
 pub mod writer;
 
-#[cfg(all(feature = "http-server", not(target_family = "wasm")))]
-pub mod http;
+#[cfg(feature = "net")]
+pub mod net;
 
 #[cfg(all(feature = "io", any(test, target_family = "wasm")))]
 pub mod blocking_fs;
