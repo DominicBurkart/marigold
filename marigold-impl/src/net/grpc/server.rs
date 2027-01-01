@@ -31,11 +31,12 @@
 //!
 //! An `Err` item means the server itself failed; the stream ends after it.
 //!
-//! The server speaks plaintext and has no authentication, so choose the address to listen
-//! on accordingly.
+//! The server speaks plaintext unless [`InputOptions::tls`] is given. It does not
+//! authenticate callers, so choose the address to listen on accordingly.
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
@@ -46,14 +47,15 @@ use futures::stream::{Stream, StreamExt};
 use serde::de::DeserializeOwned;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
+use tokio_rustls::TlsAcceptor;
 use tonic::body::Body;
 use tonic::codegen::{http, Bytes, Service};
 use tonic::server::Grpc;
-use tonic::transport::server::TcpIncoming;
 use tonic::transport::Server;
 use tonic::{Code, Response, Status, Streaming};
 
 use super::codec::RawCodec;
+use super::incoming::incoming;
 use super::request::Pending;
 use super::{split_target, Error, ReplyHandle, Request};
 
@@ -85,6 +87,7 @@ pub struct InputOptions {
     max_message_bytes: Option<usize>,
     max_in_flight: Option<usize>,
     deadline: Option<Duration>,
+    tls: Option<(PathBuf, PathBuf)>,
 }
 
 impl InputOptions {
@@ -129,6 +132,12 @@ impl InputOptions {
     /// How long a call may take, from its start to its answer (default 30 seconds).
     pub fn deadline(mut self, deadline: Duration) -> Self {
         self.deadline = Some(deadline);
+        self
+    }
+
+    /// Serve TLS with this PEM certificate chain and private key.
+    pub fn tls(mut self, certificate: impl Into<PathBuf>, key: impl Into<PathBuf>) -> Self {
+        self.tls = Some((certificate.into(), key.into()));
         self
     }
 }
@@ -206,7 +215,7 @@ where
     };
     let watched = state.clone();
     let idle_timeout = options.idle_timeout;
-    let running = Running::start(&address, service, move |server| async move {
+    let running = Running::start(&address, options.tls, service, move |server| async move {
         let watcher = async {
             match idle_timeout {
                 Some(idle) => close_when_idle(&watched, idle).await,
@@ -258,7 +267,12 @@ struct Running {
 impl Running {
     /// Bind `address` and serve `service` on it. `supervise` is given the server future
     /// and runs in its own task.
-    async fn start<S, F, Fut>(address: &str, service: S, supervise: F) -> Result<Running, Error>
+    async fn start<S, F, Fut>(
+        address: &str,
+        tls: Option<(PathBuf, PathBuf)>,
+        service: S,
+        supervise: F,
+    ) -> Result<Running, Error>
     where
         S: Service<http::Request<Body>, Response = http::Response<Body>, Error = Infallible>
             + Clone
@@ -269,13 +283,21 @@ impl Running {
         Fut: std::future::Future<Output = ()> + Send + 'static,
     {
         let builder = Server::builder().max_concurrent_streams(STREAMS_PER_CONNECTION);
+        let tls = match tls {
+            Some((certificate, key)) => {
+                let config = crate::net::tls::server_config(&certificate, &key, &[b"h2"])
+                    .map_err(Error::Tls)?;
+                Some(TlsAcceptor::from(Arc::new(config)))
+            }
+            None => None,
+        };
         let listener = tokio::net::TcpListener::bind(address)
             .await
             .map_err(|e| Error::Bind(format!("{address}: {e}")))?;
         let local_addr = listener
             .local_addr()
             .map_err(|e| Error::Bind(format!("{address}: {e}")))?;
-        let incoming = TcpIncoming::from(listener).with_nodelay(Some(true));
+        let incoming = incoming(listener, tls);
         let (shutdown, signal) = oneshot::channel::<()>();
         let server: BoxFuture<'static, Result<(), Error>> = Box::pin(async move {
             builder

@@ -8,8 +8,6 @@ pub mod combinations;
 pub mod keep_first_n;
 pub mod marifold;
 pub mod multi_consumer_stream;
-#[cfg(all(feature = "net", not(target_family = "wasm")))]
-pub mod net;
 pub mod permutations;
 #[cfg(feature = "protobuf")]
 pub mod protobuf;
@@ -57,6 +55,9 @@ pub use tokio_util::compat::TokioAsyncReadCompatExt;
 pub use tokio_util::compat::TokioAsyncWriteCompatExt;
 #[cfg(feature = "io")]
 pub mod writer;
+
+#[cfg(feature = "net")]
+pub mod net;
 
 #[cfg(all(feature = "io", any(test, target_family = "wasm")))]
 pub mod blocking_fs;
