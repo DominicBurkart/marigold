@@ -292,7 +292,7 @@ for a in "$@"; do
   prev="$a"
 done
 real=$(cd "$(dirname "$manifest")" && pwd -P)
-sed -e "s|@MANIFEST@|$real/Cargo.toml|g" -e "s|@DIR@|$real|g" '{stdout}'
+LC_ALL=C sed -e "s|@MANIFEST@|$real/Cargo.toml|g" -e "s|@DIR@|$real|g" '{stdout}'
 if [ -s '{stderr}' ]; then cat '{stderr}' >&2; fi
 exit "$(cat '{exit}')"
 "#,
