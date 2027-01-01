@@ -26,14 +26,6 @@ const DEFAULT_FEATURES: bool = cfg!(not(any(
 )));
 
 type JsonEdit = Box<dyn Fn(&mut Value)>;
-type Case = (
-    &'static str,
-    &'static str,
-    &'static str,
-    (usize, usize, usize, usize),
-    &'static str,
-    &'static str,
-);
 
 fn expect<'a>(src: &'a str, o: &'a RenderOptions) -> Expect<'a> {
     Expect {
@@ -2540,6 +2532,15 @@ fn t56_colour_pins_the_documented_sgr_codes_and_merges_neighbouring_runs() {
 #[cfg(not(any(feature = "io", feature = "tokio", feature = "async-std")))]
 mod edits {
     use super::*;
+
+    type Case = (
+        &'static str,
+        &'static str,
+        &'static str,
+        (usize, usize, usize, usize),
+        &'static str,
+        &'static str,
+    );
 
     fn edit_lines(h: &str) -> Vec<String> {
         h.lines()
@@ -6184,4 +6185,166 @@ fn r4_x_an_echo_names_its_own_original_not_the_first_diagnostic() {
     let d6 = render_with(&fx, &mapped, &opts(Detail::Snippet).with_only(["d6"]));
     assert!(d6.human.contains("= note: repeat of d2 ("), "{}", d6.human);
     assert!(!d6.human.contains("repeat of d1"), "{}", d6.human);
+}
+
+fn echo_pairs(j: &Value) -> Vec<(String, String)> {
+    j["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|d| {
+            d["echo_of"]
+                .as_str()
+                .map(|o| (d["id"].as_str().unwrap().to_string(), o.to_string()))
+        })
+        .collect()
+}
+
+fn pair(a: &str, b: &str) -> (String, String) {
+    (a.to_string(), b.to_string())
+}
+
+#[test]
+fn r5_a_only_with_show_noise_shows_the_echoes_of_the_selected_originals_and_no_other_echo() {
+    let fx = load("report", "n05_two_stage_echoes");
+    let mapped = remap_all(&fx);
+    let all = render_with(
+        &fx,
+        &mapped,
+        &opts(Detail::Snippet).with_show_noise(true).with_limit(20),
+    );
+    assert_eq!(
+        echo_pairs(&all.json),
+        [pair("d5", "d1"), pair("d6", "d2")],
+        "{}",
+        all.human
+    );
+    for (only, echo, other) in [("d1", "d5", "d6"), ("d2", "d6", "d5")] {
+        let r = render_with(
+            &fx,
+            &mapped,
+            &opts(Detail::Snippet)
+                .with_only([only])
+                .with_show_noise(true),
+        );
+        assert_eq!(expanded_ids(&r.human), [only, echo], "{}", r.human);
+        let ids: Vec<&str> = r.json["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, [only, echo], "{}", r.human);
+        assert!(!r.human.contains(other), "{}", r.human);
+    }
+}
+
+#[test]
+fn r5_b_an_echo_names_its_original_whatever_the_order_of_rustcs_stream() {
+    let fx = load("report", "n05_two_stage_echoes");
+    let base = remap_all(&fx);
+    let n = base.len();
+    let mut orders: Vec<Vec<usize>> = vec![(0..n).rev().collect()];
+    for k in 1..n {
+        orders.push((0..n).map(|i| (i + k) % n).collect());
+    }
+    for order in orders {
+        let mapped: Vec<MappedDiagnostic> = order.iter().map(|&i| base[i].clone()).collect();
+        let r = render_with(
+            &fx,
+            &mapped,
+            &opts(Detail::Snippet).with_show_noise(true).with_limit(20),
+        );
+        assert_eq!(
+            echo_pairs(&r.json),
+            [pair("d5", "d1"), pair("d6", "d2")],
+            "{order:?}\n{}",
+            r.human
+        );
+        let d6 = render_with(&fx, &mapped, &opts(Detail::Snippet).with_only(["d6"]));
+        assert!(d6.human.contains("= note: repeat of d2 ("), "{order:?}");
+        let d5 = render_with(&fx, &mapped, &opts(Detail::Snippet).with_only(["d5"]));
+        assert!(d5.human.contains("= note: repeat of d1 ("), "{order:?}");
+    }
+}
+
+#[test]
+fn r5_c_an_echo_with_secondary_spans_of_its_own_is_not_claimed_by_a_lone_original() {
+    let (per, hidden) = echoes_per_original(&[&["s1"]], &["s3"], 0);
+    assert_eq!((per, hidden), (vec![0], 1), "the spans contradict");
+    let (per, hidden) = echoes_per_original(&[&[]], &["s3"], 0);
+    assert_eq!(
+        (per, hidden),
+        (vec![0], 1),
+        "the echo has spans, the original none"
+    );
+    let (per, hidden) = echoes_per_original(&[&["s1"]], &["s1"], 0);
+    assert_eq!((per, hidden), (vec![1], 1), "a shared span");
+    let (per, hidden) = echoes_per_original(&[&["s1"]], &[], 0);
+    assert_eq!((per, hidden), (vec![1], 1), "an echo without spans");
+}
+
+#[test]
+fn r5_d_with_show_noise_no_id_is_called_hidden() {
+    let fx = load("report", "n05_two_stage_echoes");
+    let mapped = remap_all(&fx);
+    let flat = |h: &str| h.split_whitespace().collect::<Vec<_>>().join(" ");
+    let on = render_with(
+        &fx,
+        &mapped,
+        &opts(Detail::Snippet)
+            .with_only(["d9"])
+            .with_show_noise(true),
+    );
+    let text = flat(&on.human);
+    assert!(text.contains("(ids run from d1 to d6)"), "{}", on.human);
+    assert!(!text.contains("hidden"), "{}", on.human);
+    let off = render_with(&fx, &mapped, &opts(Detail::Snippet).with_only(["d9"]));
+    assert!(
+        flat(&off.human).contains("(ids run from d1 to d4; 2 more are hidden, see --show-noise)"),
+        "{}",
+        off.human
+    );
+}
+
+#[test]
+fn r5_e_a_hint_for_one_diagnostic_keeps_show_noise_when_the_run_had_it() {
+    let fx = load("report", "n05_two_stage_echoes");
+    let mapped = remap_all(&fx);
+    for detail in [Detail::Summary, Detail::Snippet, Detail::Context] {
+        let on = render_with(
+            &fx,
+            &mapped,
+            &opts(detail).with_show_noise(true).with_command("cmd"),
+        );
+        let off = render_with(&fx, &mapped, &opts(detail).with_command("cmd"));
+        let deeper = detail.deeper().unwrap();
+        let want = format!(
+            "more: cmd --only d1 --detail {} --show-noise",
+            deeper.name()
+        );
+        assert!(on.human.contains(&want), "{detail:?}\n{}", on.human);
+        let plain = format!("more: cmd --only d1 --detail {}   (", deeper.name());
+        assert!(off.human.contains(&plain), "{detail:?}\n{}", off.human);
+        assert!(!off
+            .human
+            .contains("--only d1 --detail snippet --show-noise"));
+        for (r, noise) in [(&on, true), (&off, false)] {
+            for d in r.json["diagnostics"].as_array().unwrap() {
+                for h in d["disclosure"]["next"].as_array().unwrap() {
+                    let args: Vec<&str> = h["args"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|a| a.as_str().unwrap())
+                        .collect();
+                    assert_eq!(args.last() == Some(&"--show-noise"), noise, "{args:?}");
+                    assert!(
+                        h["command"].as_str().unwrap().ends_with(&args.join(" ")),
+                        "{h}"
+                    );
+                }
+            }
+        }
+    }
 }
