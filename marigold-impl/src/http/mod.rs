@@ -1,0 +1,45 @@
+//! HTTP input and output. [`server`] is the runtime behind `read_http_server` and
+//! `write_http_server`.
+
+use std::fmt;
+use std::pin::Pin;
+
+use futures::stream::Stream;
+
+mod codec;
+pub mod server;
+
+/// A boxed stream of items or errors, as returned by the inputs.
+pub type ItemStream<T> = Pin<Box<dyn Stream<Item = Result<T, Error>> + Send>>;
+
+/// The HTTP versions to speak.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Version {
+    /// Every version available over TCP.
+    #[default]
+    Auto,
+    /// HTTP/1.1 only.
+    Http1,
+}
+
+/// Why an HTTP input or output failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Error {
+    /// The configuration is unusable: a bad path, limit or certificate file.
+    Config(String),
+    /// Binding or serving a socket failed.
+    Transport(String),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Config(message) => write!(f, "invalid HTTP configuration: {message}"),
+            Error::Transport(message) => write!(f, "HTTP transport error: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}

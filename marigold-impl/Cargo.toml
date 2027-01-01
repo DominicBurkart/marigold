@@ -12,6 +12,10 @@ default = []
 tokio = ["tokio/rt", "tokio/macros", "tokio/sync", "tokio/io-util", "tokio/time", "tokio/tracing", "dep:num_cpus"]
 async-std = ["dep:async-std", "dep:num_cpus"]
 io = ["dep:tokio", "tokio/io-util", "dep:csv-async", "dep:async-compression", "dep:tokio-util", "dep:flate2", "dep:serde", "arrayvec/serde"]
+# HTTP/1.1 server input and output (`read_http_server` / `write_http_server`). Not available on
+# wasm targets.
+# tokio's `full` features come from the non-wasm dependency below.
+http-server = ["io", "dep:bytes", "dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:serde_json", "dep:tokio-rustls"]
 bench-instrumentation = []
 otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:pin-project-lite"]
 otel-otlp = ["otel", "dep:opentelemetry-otlp"]
@@ -49,10 +53,23 @@ opentelemetry_sdk = { version = "=0.33.0", default-features = false, features = 
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tokio = { version = "1", default-features = false, optional = true, features = ["full"] }
+bytes = { version = "1", optional = true }
+http-body-util = { version = "0.1", optional = true }
+hyper = { version = "1", default-features = false, features = ["http1", "server"], optional = true }
+hyper-util = { version = "0.1.12", default-features = false, features = ["http1", "server", "server-auto", "server-graceful", "tokio"], optional = true }
+serde_json = { version = "1", optional = true }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws-lc-rs", "tls12"], optional = true }
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 proptest = "1"
 tokio = { version = "1", features = ["full"] }
+# Clients and self-signed certificates for the server tests.
+hyper = { version = "1", features = ["client", "http1"] }
+serde_json = "1"
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws-lc-rs", "tls12"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+rcgen = "0.14"
 criterion = { version = "0.5", features = ["html_reports"] }
 cpu-time = "1.0"
 

@@ -1,0 +1,335 @@
+#![cfg(all(feature = "http-server", not(target_family = "wasm")))]
+
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use futures::{Stream, StreamExt};
+use http_body_util::{BodyExt, Full};
+use hyper::body::{Bytes, Incoming};
+use hyper_util::rt::TokioIo;
+use marigold_impl::http::server::{self, Config, Server};
+use marigold_impl::http::Error;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use tokio::task::JoinHandle;
+
+#[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+struct Row {
+    a: u32,
+    b: String,
+}
+
+fn row(a: u32, b: &str) -> Row {
+    Row { a, b: b.into() }
+}
+
+fn config() -> Config {
+    Config::new("127.0.0.1:0")
+}
+
+async fn bind(config: Config) -> (Server, SocketAddr) {
+    let server = Server::bind(config).await.unwrap();
+    let address = server.local_addr().unwrap();
+    (server, address)
+}
+
+/// Send one request on a new connection.
+async fn request(
+    address: SocketAddr,
+    method: &str,
+    path: &str,
+    body: impl Into<Bytes>,
+) -> hyper::Response<Incoming> {
+    let socket = TcpStream::connect(address).await.unwrap();
+    let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
+        .await
+        .unwrap();
+    tokio::spawn(connection);
+    let request = hyper::Request::builder()
+        .method(method)
+        .uri(path)
+        .header("host", address.to_string())
+        .body(Full::new(body.into()))
+        .unwrap();
+    sender.send_request(request).await.unwrap()
+}
+
+async fn status(address: SocketAddr, method: &str, path: &str, body: &str) -> u16 {
+    request(address, method, path, body.to_string())
+        .await
+        .status()
+        .as_u16()
+}
+
+async fn text(response: hyper::Response<Incoming>) -> String {
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+fn collect<T: Send + 'static>(
+    items: impl Stream<Item = Result<T, Error>> + Send + Unpin + 'static,
+) -> JoinHandle<Vec<T>> {
+    tokio::spawn(items.map(Result::unwrap).collect())
+}
+
+async fn finished<T>(handle: JoinHandle<T>) -> T {
+    tokio::time::timeout(Duration::from_secs(20), handle)
+        .await
+        .expect("timed out")
+        .unwrap()
+}
+
+#[tokio::test]
+async fn raw_bodies_are_items_and_the_request_limit_ends_the_stream() {
+    let (server, address) = bind(config().max_requests(3)).await;
+    let items = collect(server.receive_raw());
+    let binary = [0_u8, 159, 146, 150, b'\n'];
+    for body in [&binary[..], b"{not json", b""] {
+        let response = request(address, "POST", "/", body.to_vec()).await;
+        assert_eq!(response.status(), 200);
+    }
+    assert_eq!(
+        finished(items).await,
+        vec![binary.to_vec(), b"{not json".to_vec(), Vec::new()]
+    );
+    assert!(TcpStream::connect(address).await.is_err());
+}
+
+#[tokio::test]
+async fn bad_requests_get_a_status_and_add_nothing() {
+    let (server, address) = bind(config().path("/rows").max_body_bytes(64).max_requests(2)).await;
+    let items = collect(server.receive_json::<Row>());
+    assert_eq!(status(address, "POST", "/", "[]").await, 404);
+    assert_eq!(status(address, "GET", "/rows", "").await, 405);
+    assert_eq!(status(address, "POST", "/rows", "nope").await, 400);
+    assert_eq!(
+        status(address, "POST", "/rows", r#"[{"a":1,"b":"x"},{"a":"2"}]"#).await,
+        400
+    );
+    assert_eq!(status(address, "POST", "/rows", &" ".repeat(65)).await, 413);
+    assert_eq!(
+        status(
+            address,
+            "POST",
+            "/rows",
+            r#"[{"a":1,"b":"x"},{"a":2,"b":"y"}]"#
+        )
+        .await,
+        200
+    );
+    assert_eq!(
+        status(address, "PUT", "/rows?q=1", r#"{"a":3,"b":"z"}"#).await,
+        200
+    );
+    assert_eq!(
+        finished(items).await,
+        vec![row(1, "x"), row(2, "y"), row(3, "z")]
+    );
+}
+
+/// A chunked body has no declared length, so the limit is applied while reading.
+#[tokio::test]
+async fn a_chunked_body_over_the_limit_is_refused() {
+    let (server, address) = bind(config().max_body_bytes(8)).await;
+    let _items = server.receive_raw();
+    let mut socket = TcpStream::connect(address).await.unwrap();
+    socket
+        .write_all(b"POST / HTTP/1.1\r\nhost: x\r\ntransfer-encoding: chunked\r\n\r\n10\r\n0123456789abcdef\r\n0\r\n\r\n")
+        .await
+        .unwrap();
+    let mut response = [0; 12];
+    socket.read_exact(&mut response).await.unwrap();
+    assert_eq!(&response, b"HTTP/1.1 413");
+}
+
+#[tokio::test]
+async fn csv_bodies_have_their_own_headers() {
+    let (server, address) = bind(config().max_requests(2)).await;
+    let items = collect(server.receive_csv::<Row>());
+    assert_eq!(status(address, "POST", "/", "a,b\nno,x\n").await, 400);
+    assert_eq!(status(address, "POST", "/", "a,b\n1,x\n2,y\n").await, 200);
+    assert_eq!(status(address, "POST", "/", "b,a\nz,3\n").await, 200);
+    assert_eq!(
+        finished(items).await,
+        vec![row(1, "x"), row(2, "y"), row(3, "z")]
+    );
+}
+
+#[tokio::test]
+async fn concurrent_callers_are_all_accepted() {
+    let (server, address) = bind(config().max_requests(100)).await;
+    let items = collect(server.receive_json::<u32>());
+    let callers: Vec<_> = (0..100)
+        .map(|i| tokio::spawn(async move { status(address, "POST", "/", &i.to_string()).await }))
+        .collect();
+    for caller in callers {
+        assert_eq!(finished(caller).await, 200);
+    }
+    let mut items = finished(items).await;
+    items.sort_unstable();
+    assert_eq!(items, (0..100).collect::<Vec<_>>());
+}
+
+#[tokio::test]
+async fn a_slow_pipeline_delays_responses() {
+    let (server, address) = bind(config()).await;
+    let mut items = server.receive_json::<u32>();
+    let mut accepted = 0;
+    let blocked = loop {
+        let mut caller = tokio::spawn(async move { status(address, "POST", "/", "1").await });
+        match tokio::time::timeout(Duration::from_millis(500), &mut caller).await {
+            Ok(status) => assert_eq!(status.unwrap(), 200),
+            Err(_) => break caller,
+        }
+        accepted += 1;
+        assert!(accepted < 100, "the queue is not bounded");
+    };
+    items.next().await.unwrap().unwrap();
+    assert_eq!(finished(blocked).await, 200);
+}
+
+#[tokio::test]
+async fn dropping_the_input_stops_the_server() {
+    let (server, address) = bind(config()).await;
+    drop(server.receive_raw());
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while TcpStream::connect(address).await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("still listening");
+}
+
+#[tokio::test]
+async fn the_output_serves_the_stream_once() {
+    let (server, address) = bind(config().path("/out")).await;
+    let output = tokio::spawn(server.serve_json(futures::stream::iter(0..1000_u32)));
+    assert_eq!(status(address, "GET", "/", "").await, 404);
+    assert_eq!(status(address, "POST", "/out", "").await, 405);
+    let response = request(address, "GET", "/out", "").await;
+    assert_eq!(response.status(), 200);
+    assert_eq!(response.headers()["content-type"], "application/json");
+    let items: Vec<u32> = serde_json::from_str(&text(response).await).unwrap();
+    assert_eq!(items, (0..1000).collect::<Vec<_>>());
+    finished(output).await;
+}
+
+#[tokio::test]
+async fn the_output_waits_for_its_callers_and_sends_each_everything() {
+    let (server, address) = bind(config().callers(3)).await;
+    let rows = vec![row(1, "x"), row(2, "y")];
+    let output = tokio::spawn(server.serve_csv(futures::stream::iter(rows)));
+    let callers: Vec<_> = (0..3)
+        .map(|_| tokio::spawn(async move { text(request(address, "GET", "/", "").await).await }))
+        .collect();
+    for caller in callers {
+        assert_eq!(finished(caller).await, "a,b\n1,x\n2,y\n");
+    }
+    finished(output).await;
+}
+
+#[tokio::test]
+async fn late_callers_are_refused_and_live_items_are_not_held_back() {
+    let (server, address) = bind(config()).await;
+    let (sender, receiver) = futures::channel::mpsc::unbounded::<&str>();
+    let output = tokio::spawn(server.serve_raw(receiver));
+    let mut first = request(address, "GET", "/", "").await.into_body();
+    sender.unbounded_send("one").unwrap();
+    let frame = tokio::time::timeout(Duration::from_secs(20), first.frame())
+        .await
+        .expect("timed out")
+        .unwrap()
+        .unwrap();
+    assert_eq!(frame.into_data().unwrap(), "one");
+    assert_eq!(status(address, "GET", "/", "").await, 409);
+    drop(sender);
+    assert!(first.frame().await.is_none());
+    finished(output).await;
+}
+
+#[tokio::test]
+async fn an_abandoned_output_does_not_look_complete() {
+    let (server, address) = bind(config()).await;
+    let items = futures::stream::iter(["one"]).chain(futures::stream::pending());
+    let output = tokio::spawn(server.serve_raw(items));
+    let mut body = request(address, "GET", "/", "").await.into_body();
+    assert!(body.frame().await.unwrap().is_ok());
+    output.abort();
+    assert!(body.collect().await.is_err());
+}
+
+#[tokio::test]
+async fn an_output_whose_callers_leave_finishes() {
+    let (server, address) = bind(config()).await;
+    let items = futures::stream::repeat_with(|| vec![0_u8; 1 << 16]);
+    let output = tokio::spawn(server.serve_raw(items));
+    let response = request(address, "GET", "/", "").await;
+    drop(response);
+    finished(output).await;
+}
+
+#[tokio::test]
+async fn configuration_errors() {
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = taken.local_addr().unwrap().to_string();
+    assert!(matches!(
+        Server::bind(Config::new(&address)).await,
+        Err(Error::Transport(_))
+    ));
+    for bad in [
+        config().path("rows"),
+        config().max_requests(0),
+        config().callers(0),
+        config().tls("/does/not/exist.pem", "/does/not/exist.pem"),
+    ] {
+        assert!(matches!(Server::bind(bad).await, Err(Error::Config(_))));
+    }
+}
+
+#[tokio::test]
+#[should_panic(expected = "could not start an HTTP server")]
+async fn an_unbindable_address_panics() {
+    let _ = server::read_raw(Config::new("not an address")).await;
+}
+
+#[tokio::test]
+async fn tls() {
+    use tokio_rustls::rustls;
+    use tokio_rustls::rustls::pki_types::ServerName;
+
+    let certified = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+    let directory = std::env::temp_dir().join(format!("marigold-tls-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let certificate = directory.join("cert.pem");
+    let key = directory.join("key.pem");
+    std::fs::write(&certificate, certified.cert.pem()).unwrap();
+    std::fs::write(&key, certified.signing_key.serialize_pem()).unwrap();
+
+    let (server, address) = bind(config().tls(&certificate, &key).max_requests(1)).await;
+    let items = collect(server.receive_raw());
+
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(certified.cert.der().clone()).unwrap();
+    let client = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_root_certificates(roots)
+    .with_no_client_auth();
+    let socket = TcpStream::connect(address).await.unwrap();
+    let mut socket = tokio_rustls::TlsConnector::from(std::sync::Arc::new(client))
+        .connect(ServerName::try_from("localhost").unwrap(), socket)
+        .await
+        .unwrap();
+    socket
+        .write_all(b"POST / HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\ncontent-length: 6\r\n\r\nsecret")
+        .await
+        .unwrap();
+    let mut response = Vec::new();
+    let _ = socket.read_to_end(&mut response).await;
+    assert!(response.starts_with(b"HTTP/1.1 200"), "{response:?}");
+    assert_eq!(finished(items).await, vec![b"secret".to_vec()]);
+    std::fs::remove_dir_all(directory).unwrap();
+}
