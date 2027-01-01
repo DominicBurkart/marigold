@@ -19,6 +19,7 @@ use marigold_grammar::complexity::{Cardinality, NodeComplexity};
 use marigold_grammar::diagnostics::ByteRange;
 use marigold_grammar::symbols::SymbolKind;
 use marigold_grammar::{marigold_stream_complexities, marigold_symbols};
+use std::collections::HashSet;
 
 const MAX_SOURCE_CHARS: usize = 500;
 
@@ -53,11 +54,37 @@ pub fn format_cardinality(cardinality: &Cardinality) -> String {
 
 const MAX_TRUSTED_CARDINALITY: u64 = 1_000_000;
 
+/// Byte ranges in `text` that make a stream call a user function: each function name, and each
+/// use of a stream variable whose declaration calls one, directly or through other variables.
+///
+/// ```
+/// let src = "x = range(0, 5).map(f)\nx.return";
+/// let uses = marigold_lsp::hover::function_use_ranges(src);
+/// let shown: Vec<_> = uses.iter().map(|r| &src[r.start..r.end]).collect();
+/// assert_eq!(shown, ["f", "x"]);
+/// ```
 pub fn function_use_ranges(text: &str) -> Vec<ByteRange> {
-    marigold_symbols(text)
+    let symbols = marigold_symbols(text);
+    let mut calling: HashSet<&str> = HashSet::new();
+    for declaration in &symbols.declarations {
+        if declaration.kind == SymbolKind::StreamVariable
+            && symbols.references.iter().any(|r| {
+                r.expr_index == declaration.expr_index
+                    && (r.kind == SymbolKind::Function
+                        || r.kind == SymbolKind::StreamVariable
+                            && calling.contains(r.name.as_str()))
+            })
+        {
+            calling.insert(&declaration.name);
+        }
+    }
+    symbols
         .references
         .iter()
-        .filter(|r| r.kind == SymbolKind::Function)
+        .filter(|r| {
+            r.kind == SymbolKind::Function
+                || r.kind == SymbolKind::StreamVariable && calling.contains(r.name.as_str())
+        })
         .map(|r| r.range)
         .collect()
 }
