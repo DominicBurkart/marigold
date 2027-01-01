@@ -234,3 +234,38 @@ async fn other_methods_are_unimplemented() {
         .unwrap_err();
     assert_eq!(status.code(), tonic::Code::Unimplemented);
 }
+
+#[tokio::test]
+async fn serves_its_items_over_tls() {
+    let generated = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+    let directory = std::env::temp_dir().join(format!("marigold-grpc-out-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let certificate = directory.join("cert.pem");
+    let key = directory.join("key.pem");
+    std::fs::write(&certificate, generated.cert.pem()).unwrap();
+    std::fs::write(&key, generated.signing_key.serialize_pem()).unwrap();
+
+    let (output, address) = serve(OutputOptions::default().tls(&certificate, &key)).await;
+    let items = futures::stream::iter([reading(1), reading(2)]);
+    let running = tokio::spawn(output.forward(items));
+    let tls = tonic::transport::ClientTlsConfig::new()
+        .ca_certificate(tonic::transport::Certificate::from_pem(
+            generated.cert.pem(),
+        ))
+        .domain_name("localhost");
+    let channel = tonic::transport::Endpoint::from_shared(format!("https://{address}"))
+        .unwrap()
+        .tls_config(tls)
+        .unwrap()
+        .connect()
+        .await
+        .unwrap();
+    let call = CollectorClient::new(channel)
+        .watch(pb::Empty {})
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(within(drain(call)).await, (vec![1, 2], None));
+    within(running).await.unwrap().unwrap();
+    std::fs::remove_dir_all(directory).unwrap();
+}

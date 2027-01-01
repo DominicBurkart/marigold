@@ -15,6 +15,7 @@ net-grpc = [
   "marigold/net-grpc",
   "marigold/tokio",
   "dep:prost",
+  "dep:rcgen",
   "dep:protox",
   "dep:tonic",
   "dep:tonic-prost",
@@ -32,8 +33,9 @@ path = "../marigold-grammar"
 
 # Optional rather than dev-dependencies so that they are only built for `net-grpc`.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto", "pem"], optional = true }
 prost = { version = "0.14", optional = true }
-tonic = { version = "0.14", optional = true }
+tonic = { version = "0.14", features = ["tls-aws-lc"], optional = true }
 tonic-prost = { version = "0.14", optional = true }
 
 [build-dependencies]
