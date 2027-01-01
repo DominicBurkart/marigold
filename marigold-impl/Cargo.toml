@@ -19,7 +19,7 @@ otel-otlp = ["otel", "dep:opentelemetry-otlp"]
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-itertools = "0.15"
+itertools = "0.10.2"
 futures = "0.3"
 async-trait = "0.1.53"
 binary-heap-plus = "0.4.1"
