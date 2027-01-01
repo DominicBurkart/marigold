@@ -1,0 +1,22 @@
+async {
+    use ::marigold::marigold_impl::*;
+    let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::telemetry::instrument(::marigold::marigold_impl::telemetry::instrument_in(::marigold::marigold_impl::telemetry::instrument(::marigold::marigold_impl::telemetry::instrument_in_results(::marigold::marigold_impl::telemetry::instrument_results(
+           ::marigold::marigold_impl::csv_async::AsyncDeserializer::from_reader(
+              ::marigold::marigold_impl::tokio::fs::File::open("x.csv")
+               .await
+               .expect("Marigold could not open file")
+               .compat()
+           ).into_deserialize::<S>()
+           , ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-b0c0a3069a7d55fe", "demo", file!(), 0, 37)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-0061f2b735c04c70", "demo", file!(), 38, 42)).filter(|r| futures::future::ready(r.is_ok())).map(|r| r.unwrap()), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-0061f2b735c04c70", "demo", file!(), 38, 42)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-14bc33f8139c8f62", "demo", file!(), 43, 49)), ::marigold::marigold_impl::telemetry::NodeMeta::new("mg1-14bc33f8139c8f62", "demo", file!(), 43, 49))});
+
+        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that
+        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.
+        #[inline(always)]
+        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {
+         v
+        }
+        let streams_array = typed_stream_vec(vec![
+returning_stream_0,
+]
+);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams
+}
