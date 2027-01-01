@@ -1,5 +1,12 @@
-//! Everything behind `std.net`. The `net` feature turns it on; without it nothing in
-//! Marigold reaches the network. It is not available on wasm targets.
+//! The runtime behind Marigold's `std.net`.
 
-#[cfg(feature = "net-grpc")]
+#[cfg(target_family = "wasm")]
+compile_error!(
+    "Marigold's std.net needs sockets, which WebAssembly targets do not have: build for a \
+     native target, or remove std.net and the `net` features from the program"
+);
+
+#[cfg(all(feature = "net-grpc", not(target_family = "wasm")))]
 pub mod grpc;
+#[cfg(not(target_family = "wasm"))]
+pub mod tls;

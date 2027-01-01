@@ -7,6 +7,7 @@
 use std::fmt;
 
 mod codec;
+mod incoming;
 mod request;
 pub mod server;
 
@@ -21,6 +22,8 @@ pub enum Error {
     Address(String),
     /// The address could not be listened on.
     Bind(String),
+    /// The certificate or key could not be loaded or used.
+    Tls(crate::net::tls::TlsError),
     /// The server stopped with an error.
     Serve(String),
     /// An item could not be sent as a message.
@@ -34,6 +37,7 @@ impl fmt::Display for Error {
         match self {
             Error::Address(m) => write!(f, "invalid gRPC target: {m}"),
             Error::Bind(m) => write!(f, "could not listen: {m}"),
+            Error::Tls(e) => write!(f, "TLS error: {e}"),
             Error::Serve(m) => write!(f, "gRPC server failed: {m}"),
             Error::Encode(m) => write!(f, "could not send an item: {m}"),
             Error::NoCaller(wait) => write!(f, "no caller connected within {wait:?}"),

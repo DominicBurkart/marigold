@@ -6,7 +6,7 @@ use marigold::marigold_impl::net::grpc::server::{listen, source, Input, InputOpt
 use marigold::marigold_impl::net::grpc::{Code, Error, ReplyError, Request};
 use std::net::SocketAddr;
 use std::time::Duration;
-use tonic::transport::Channel;
+use tonic::transport::{Certificate, Channel, ClientTlsConfig, Endpoint};
 
 mod pb {
     tonic::include_proto!("interop");
@@ -292,4 +292,43 @@ async fn oversized_messages_and_excess_calls_are_refused() {
         .unwrap_err();
     assert_eq!(status.code(), tonic::Code::ResourceExhausted);
     assert_eq!(items.await.unwrap(), vec![reading(1)]);
+}
+
+#[tokio::test]
+async fn serves_tls_and_refuses_plaintext_callers() {
+    let generated = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+    let directory = std::env::temp_dir().join(format!("marigold-grpc-tls-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let certificate = directory.join("cert.pem");
+    let key = directory.join("key.pem");
+    std::fs::write(&certificate, generated.cert.pem()).unwrap();
+    std::fs::write(&key, generated.signing_key.serialize_pem()).unwrap();
+
+    let options = InputOptions::default().max_calls(1).tls(&certificate, &key);
+    let (input, address) = serve("Push", options).await;
+    let items = tokio::spawn(finish(input));
+    let plaintext = async { client(address).await.push(message(0)).await };
+    assert!(plaintext.await.is_err());
+    // A connection that never starts its handshake does not hold up the others.
+    let _silent = tokio::net::TcpStream::connect(address).await.unwrap();
+    let tls = ClientTlsConfig::new()
+        .ca_certificate(Certificate::from_pem(generated.cert.pem()))
+        .domain_name("localhost");
+    let channel = Endpoint::from_shared(format!("https://{address}"))
+        .unwrap()
+        .tls_config(tls)
+        .unwrap()
+        .connect()
+        .await
+        .unwrap();
+    CollectorClient::new(channel)
+        .push(message(1))
+        .await
+        .unwrap();
+    assert_eq!(items.await.unwrap(), vec![reading(1)]);
+
+    let missing = InputOptions::default().tls("/nonexistent.pem", "/nonexistent.key");
+    let result = listen::<Reading>("127.0.0.1:0/interop.Collector/Push", missing).await;
+    assert!(matches!(result, Err(Error::Tls(_))));
+    std::fs::remove_dir_all(directory).unwrap();
 }
