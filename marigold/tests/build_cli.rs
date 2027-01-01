@@ -849,8 +849,10 @@ fn colour_is_chosen_by_the_flag_and_never_leaks_into_json_or_pipes() {
 fn the_terminal_width_comes_from_columns_and_bounds_every_line() {
     let case = Case::new("width", SRC);
     case.failing_stream(&[case.undefined_var_error()]);
+    let mut longest = std::collections::BTreeMap::new();
     for (columns, bound) in [
         ("60", 60),
+        ("80", 80),
         ("120", 120),
         ("nonsense", 80),
         ("5", 60),
@@ -859,13 +861,30 @@ fn the_terminal_width_comes_from_columns_and_bounds_every_line() {
         let mut c = case.command("build", &["--detail", "summary"]);
         c.env("COLUMNS", columns);
         let out = guarded(c, None);
+        let mut widest = 0;
         for line in text(&out.stderr)
             .lines()
             .filter(|l| !l.starts_with("more:"))
         {
             assert!(line.chars().count() <= bound, "COLUMNS={columns}: {line:?}");
+            widest = widest.max(line.chars().count());
         }
+        longest.insert(columns, widest);
     }
+    assert!(longest["80"] > longest["60"], "{longest:?}");
+    assert!(
+        longest["120"] > longest["80"],
+        "a wider terminal shows more: {longest:?}"
+    );
+    assert_eq!(longest["nonsense"], longest["80"], "{longest:?}");
+    assert_eq!(
+        longest["5"], longest["60"],
+        "narrower than 60 is 60: {longest:?}"
+    );
+    assert_eq!(
+        longest["100000"], longest["120"],
+        "the natural width of the line, far below the 400 bound: {longest:?}"
+    );
 }
 
 #[test]
@@ -1532,6 +1551,18 @@ fn the_hint_flags_are_accepted_exactly_as_the_report_prints_them() {
             );
         }
     }
+    let only = case.run("run", &["--only", "d1", "--detail", "context"]);
+    let only_build = case.run("build", &["--only", "d1", "--detail", "context"]);
+    assert_eq!(
+        text(&only.stderr),
+        text(&only_build.stderr),
+        "run takes the same flags to the same effect as build"
+    );
+    assert!(
+        text(&only.stderr).contains("generated Rust: "),
+        "{}",
+        text(&only.stderr)
+    );
     let after_the_file = case
         .shim
         .command(&case.sb)

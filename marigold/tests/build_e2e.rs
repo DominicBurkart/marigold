@@ -100,9 +100,9 @@ fn the_json_report_of_a_real_build_is_one_document_with_exact_ranges() {
     let start = src.find("undefined_var").unwrap();
     assert_eq!(d["location"]["range"]["start"], start);
     assert_eq!(d["location"]["range"]["end"], start + 13);
-    assert!(
-        doc["counts"]["hidden_noise"].as_u64().unwrap() >= 1,
-        "every program has glue warnings: {doc}"
+    assert_eq!(
+        doc["counts"]["hidden_noise"], 0,
+        "the glue's own lints are allowed, so no program has glue warnings: {doc}"
     );
     assert!(
         !text(&out.stderr).contains("\"version\""),
@@ -276,6 +276,28 @@ fn every_golden_program_builds_or_fails_for_the_reason_the_program_has() {
             "{name}: {err}"
         );
         assert!(!err.contains("src/main.rs"), "{name}: {err}");
+        let json = build(&sb, &["--format", "json"], &file);
+        let doc: Value = serde_json::from_slice(&json.stdout).unwrap();
+        let source = std::fs::read_to_string(sb.path(&file)).unwrap();
+        let mut named = 0;
+        for d in doc["diagnostics"].as_array().unwrap() {
+            let message = d["rustc_message"].as_str().unwrap();
+            let Some(undefined) = message.split('`').nth(1).filter(|_| d["code"] == "E0425") else {
+                continue;
+            };
+            let range = &d["location"]["range"];
+            let (start, end) = (
+                range["start"].as_u64().unwrap() as usize,
+                range["end"].as_u64().unwrap() as usize,
+            );
+            assert!(
+                source[start..end].contains(undefined),
+                "{name}: `{undefined}` is not in {:?} ({start}..{end})",
+                &source[start..end]
+            );
+            named += 1;
+        }
+        assert!(named >= 1, "{name}: {doc}");
     }
     let file = copy_golden(&sb, "g10_out_of_order");
     let out = build(&sb, &[], &file);
