@@ -1074,3 +1074,32 @@ fn no_grammar_rule_name_reaches_a_syntax_error_message() {
         }
     }
 }
+
+#[test]
+fn qa_three_or_more_expectations_are_joined_with_commas_and_a_final_or() {
+    let diags = marigold_check("struct Pair {\n    a: u32");
+    let error = diags.iter().find(|d| d.code == "syntax-error").unwrap();
+    assert_eq!(
+        error.message,
+        "expected an `int[min, max]` type, a `uint[min, max]` type, or a field type"
+    );
+    let diags = marigold_check("range(0, 3).permutations(2).return");
+    assert!(diags.iter().all(|d| d.code != "syntax-error"), "{diags:?}");
+}
+
+#[test]
+fn qa_trailing_garbage_names_the_end_of_the_program() {
+    for src in [
+        "range(0, 3).return 7",
+        "range(0, 3).return)",
+        "range(0, 3).return }",
+    ] {
+        let diags = marigold_check(src);
+        let error = diags.iter().find(|d| d.code == "syntax-error").unwrap();
+        assert_eq!(
+            error.message,
+            "expected the end of the program or a stream, a stream variable, a struct, an enum or a fn",
+            "{src}"
+        );
+    }
+}

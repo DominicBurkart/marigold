@@ -266,37 +266,95 @@ mod tests {
 
 /// What the grammar expected at a syntax error, in words: `expected stream_function or
 /// output_function` becomes `expected a stream function such as `.map(f)`, or an output function
-/// (`.return` or `.write_file(...)`)`. Rules without a phrase here are named by their own name
-/// with spaces for underscores, so a rule added to the grammar later is still readable.
+/// (`.return` or `.write_file(...)`)`. Every rule of the grammar that pest can report has a phrase
+/// (`every_reportable_rule_has_a_phrase` in this module's tests keeps it so); a rule without one
+/// is named by its own name with spaces for underscores, so that a rule added to the grammar
+/// later is still readable until it gets its phrase.
 pub(crate) fn rule_words(rule: &str) -> String {
-    let words = match rule {
+    rule_phrase(rule).map_or_else(|| rule.replace('_', " "), str::to_string)
+}
+
+/// The phrase for one rule of the grammar, or `None` for a rule that pest never reports (a
+/// silent one) or that is new.
+fn rule_phrase(rule: &str) -> Option<&'static str> {
+    Some(match rule {
         "program" | "expr" => "a stream, a stream variable, a struct, an enum or a fn",
         "EOI" => "the end of the program",
         "stream" | "input_and_maybe_stream_functions" => "a stream such as `range(0, 10).return`",
         "stream_variable_declaration" => "a stream variable such as `x = range(0, 10)`",
-        "input_function" | "range_input" => {
+        "input_function" | "range_input" | "read_file_csv_input" | "select_all_input" => {
             "an input such as `range(0, 10)`, `read_file(...)` or `select_all(...)`"
         }
-        "stream_function" => "a stream function such as `.map(f)`",
-        "output_function" => "an output function (`.return` or `.write_file(...)`)",
+        "stream_function"
+        | "map_fn"
+        | "filter_fn"
+        | "filter_map_fn"
+        | "permutations_fn"
+        | "permutations_with_replacement_fn"
+        | "combinations_fn"
+        | "keep_first_n_fn"
+        | "fold_fn"
+        | "ok_fn"
+        | "ok_or_panic_fn" => "a stream function such as `.map(f)`",
+        "output_function" | "return_fn" | "write_file_fn" => {
+            "an output function (`.return` or `.write_file(...)`)"
+        }
         "identifier" | "free_text_identifier" => "a name",
-        "type_identifier" | "type_expr" | "type_annotation" => "a type",
+        "type_identifier"
+        | "type_expr"
+        | "type_annotation"
+        | "fn_param_type"
+        | "fn_param_type_segment"
+        | "fn_param_type_inner_segment"
+        | "fn_return_type" => "a type",
+        "bound_type_name" => "a type name",
+        "generic_params" => "generic parameters in `<...>`",
         "free_text_literal" => "a number or a name",
         "inclusive_marker" => "`=`",
         "quoted_string" => "a string in double quotes",
         "number" => "a number",
+        "bounded_int_type" => "an `int[min, max]` type",
+        "bounded_uint_type" => "a `uint[min, max]` type",
+        "bound_expr"
+        | "bound_additive_expr"
+        | "bound_multiplicative_expr"
+        | "bound_unary_expr"
+        | "bound_primary_expr"
+        | "bound_literal"
+        | "bound_type_ref" => "a bound such as `0` or `Color.len()`",
+        "bound_method" => "`len`, `min`, `max` or `cardinality`",
+        "bound_add_op" => "`+` or `-`",
+        "bound_mul_op" => "`*` or `/`",
         "struct_decl" => "a struct declaration",
+        "struct_body" => "a struct body in braces",
+        "struct_field" | "struct_field_list" => "a field such as `name: i32`",
         "enum_decl" => "an enum declaration",
+        "enum_body" => "an enum body in braces",
+        "enum_variant" | "enum_variant_list" => "an enum variant",
+        "enum_value" => "an enum value such as `= \"text\"`",
         "fn_decl" => "a fn declaration",
+        "fn_param_list" | "fn_param" => "a fn parameter such as `x: i32`",
+        "fn_param_ref" => "`&`",
         "fn_body" => "a function body in braces",
-        "field_type" | "optional_type" | "primitive_type" => "a field type",
+        "fn_body_braced"
+        | "fn_body_content"
+        | "fn_string_literal"
+        | "fn_raw_string_literal"
+        | "fn_raw_string_hashes"
+        | "fn_raw_string_body"
+        | "fn_char_literal"
+        | "fn_escape_sequence"
+        | "fn_line_comment"
+        | "fn_block_comment" => "Rust code in the function body",
+        "field_type" | "optional_type" | "primitive_type" | "string_type" => "a field type",
         "default_variant" => "a `default` variant",
+        "default_variant_type" => "a type in parentheses for the default variant",
         "write_file_format" => "a file format such as `csv`",
+        "write_file_compression" => "a `compression=` setting",
         "compression_type" => "`none` or `gz`",
         "boolean_value" => "`true` or `false`",
-        other => return other.replace('_', " "),
-    };
-    words.to_string()
+        _ => return None,
+    })
 }
 
 fn join_words(rules: &[String]) -> String {
@@ -334,5 +392,164 @@ fn syntax_error_message<R: pest::RuleType>(variant: &pest::error::ErrorVariant<R
             }
         }
         pest::error::ErrorVariant::CustomError { message } => message.clone(),
+    }
+}
+
+#[cfg(test)]
+mod phrase_tests {
+    use super::rule_phrase;
+
+    const GRAMMAR: &str = include_str!("marigold.pest");
+
+    fn reportable_rules() -> Vec<&'static str> {
+        GRAMMAR
+            .lines()
+            .filter_map(|line| {
+                let (name, rest) = line.split_once('=')?;
+                let (name, rest) = (name.trim(), rest.trim_start());
+                let plain =
+                    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+                let silent = rest.starts_with("_{");
+                (plain && rest.contains('{') && !silent && name != "WHITESPACE").then_some(name)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_reportable_rule_has_a_phrase() {
+        let rules = reportable_rules();
+        assert!(rules.len() > 70, "{} rules found", rules.len());
+        let missing: Vec<_> = rules
+            .iter()
+            .filter(|rule| rule_phrase(rule).is_none() && **rule != "SOI")
+            .collect();
+        assert!(missing.is_empty(), "rules without a phrase: {missing:?}");
+    }
+
+    #[test]
+    fn the_phrases_are_a_closed_list_of_plain_words() {
+        let mut phrases: Vec<&str> = reportable_rules()
+            .iter()
+            .filter_map(|rule| rule_phrase(rule))
+            .collect();
+        phrases.sort_unstable();
+        phrases.dedup();
+        let allowed = [
+            "Rust code in the function body",
+            "`&`",
+            "`*` or `/`",
+            "`+` or `-`",
+            "`=`",
+            "`len`, `min`, `max` or `cardinality`",
+            "`none` or `gz`",
+            "`true` or `false`",
+            "a `compression=` setting",
+            "a `default` variant",
+            "a `uint[min, max]` type",
+            "a bound such as `0` or `Color.len()`",
+            "a field such as `name: i32`",
+            "a field type",
+            "a file format such as `csv`",
+            "a fn declaration",
+            "a fn parameter such as `x: i32`",
+            "a function body in braces",
+            "a name",
+            "a number",
+            "a number or a name",
+            "a stream function such as `.map(f)`",
+            "a stream such as `range(0, 10).return`",
+            "a stream variable such as `x = range(0, 10)`",
+            "a stream, a stream variable, a struct, an enum or a fn",
+            "a string in double quotes",
+            "a struct body in braces",
+            "a struct declaration",
+            "a type",
+            "a type in parentheses for the default variant",
+            "a type name",
+            "an `int[min, max]` type",
+            "an enum body in braces",
+            "an enum declaration",
+            "an enum value such as `= \"text\"`",
+            "an enum variant",
+            "an input such as `range(0, 10)`, `read_file(...)` or `select_all(...)`",
+            "an output function (`.return` or `.write_file(...)`)",
+            "generic parameters in `<...>`",
+        ];
+        assert_eq!(phrases, allowed);
+        for phrase in phrases {
+            let outside_code: String = phrase.split('`').step_by(2).collect();
+            assert!(!outside_code.contains('_'), "{phrase}");
+        }
+    }
+
+    #[test]
+    fn a_syntax_error_message_is_made_of_phrases_from_the_list_and_nothing_else() {
+        let mut phrases: Vec<&str> = reportable_rules()
+            .iter()
+            .filter_map(|rule| rule_phrase(rule))
+            .collect();
+        phrases.push(rule_phrase("EOI").unwrap());
+        phrases.sort_unstable_by_key(|p| std::cmp::Reverse(p.len()));
+        phrases.dedup();
+        let programs = [
+            "range(0, 3).map(double",
+            "range(0 3).return",
+            "x = ",
+            "struct { a: i32 }",
+            "range(0,3).map(.return",
+            "enum E {",
+            "fn f( -> i32 { 1 }",
+            "fn f(x) -> i32 { 1 }",
+            "struct S { a: int[1, ] }",
+            "struct S { a: uint[Color.len( }",
+            "range(0, 3).write_file(\"o.csv\", csv, compression=zip)",
+            "read_file(\"a.csv\", csv, struct=).return",
+            "read_file(\"a.csv\", csv, struct=S, infer_compression=maybe).return",
+            "select_all(range(0, 3)",
+            "x = range(0, 3)\nx.",
+            "enum E { A = }",
+            "enum E { default D( }",
+            "range(0, =).return",
+            "range(0, 3).return 7",
+            "range(0, 3).return)",
+            "range(",
+            "range(0,",
+            "range(0, 3).permutations(",
+            "range(0, 3).keep_first_n(2,",
+            "range(0, 3).fold(0,",
+            "fn f(x: i32) -> i32 {",
+            "fn f(x: i32) -> { 1 }",
+            "struct Pair {\n    a: u32",
+            "struct S { a: Vec<",
+            "struct S { a: Option<i32 }",
+            "fn f(x: &) -> i32 { 1 }",
+            "read_file(\"a.csv\", csv, struct=S).ok()  x",
+        ];
+        let mut seen = 0;
+        for src in programs {
+            for d in crate::marigold_check(src)
+                .iter()
+                .filter(|d| d.code == "syntax-error")
+            {
+                seen += 1;
+                let mut rest = d
+                    .message
+                    .replace("unexpected ", " ")
+                    .replace("expected ", " ");
+                for phrase in &phrases {
+                    rest = rest.replace(phrase, " ");
+                }
+                let leftover: Vec<&str> = rest
+                    .split(|c: char| c.is_whitespace() || c == ',' || c == ';')
+                    .filter(|w| !w.is_empty() && *w != "or")
+                    .collect();
+                assert!(
+                    leftover.is_empty(),
+                    "{src:?}: {leftover:?} in {:?}",
+                    d.message
+                );
+            }
+        }
+        assert_eq!(seen, programs.len());
     }
 }
