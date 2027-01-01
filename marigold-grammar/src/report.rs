@@ -5356,9 +5356,9 @@ mod tests {
 
     #[test]
     fn a_hanging_line_wraps_at_the_width_less_the_indent_and_never_exceeds_the_width() {
-        let lines = hanging("aaaa bbbbb cc", 12);
+        let lines = hanging("aaaa bbbbbb cc", 13);
         let texts: Vec<String> = lines.iter().map(|l| l.text.clone()).collect();
-        assert_eq!(texts, ["aaaa bbbbb", "  cc"]);
+        assert_eq!(texts, ["aaaa bbbbbb", "  cc"]);
         assert_eq!(hanging("aaaa bbbbb", 10)[0].text, "aaaa bbbbb");
         for width in [3usize, 5, 8, 11] {
             for l in hanging(&"x".repeat(40), width) {
