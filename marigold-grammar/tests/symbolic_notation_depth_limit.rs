@@ -258,9 +258,9 @@ fn the_limit_keeps_at_least_half_of_the_measured_stack_headroom() {
 }
 
 #[test]
-fn a_hundred_thousand_levels_are_rejected_quickly_without_overflowing() {
+fn two_million_levels_are_rejected_without_overflowing() {
     on_small_stack(|| {
-        let levels = 100_000;
+        let levels = 2_000_000;
         for text in [
             format!("{}1{}", "min(".repeat(levels), ", 1)".repeat(levels)),
             format!("{}$n", "\u{2264}".repeat(levels)),
@@ -478,6 +478,7 @@ fn counts_too_large_to_compute_evaluate_to_none_quickly() {
         }
         for text in [
             "2^5000000000",
+            "2^18446744073709551615",
             "3^524289",
             "P(1000000000000, 4000000000)",
             "P(1000000, 52429)",
@@ -519,6 +520,9 @@ fn trivial_bases_and_impossible_choices_skip_the_size_estimate() {
             ("1^2000000", 1u32),
             ("0^5000000000", 0),
             ("1^5000000000", 1),
+            ("0^18446744073709551615", 0),
+            ("1^18446744073709551615", 1),
+            ("C(5, 18446744073709551615)", 0),
             ("C(3, 2000000)", 0),
             ("P(3, 2000000)", 0),
             ("C(1000000000000, 0)", 1),
