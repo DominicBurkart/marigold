@@ -2744,3 +2744,74 @@ fn a_relative_home_still_maps_and_finds_the_project() {
         .join("relhome/.marigold/prog/src/gen.rs")
         .exists());
 }
+
+const COULD_NOT_COMPILE: &str =
+    "error: could not compile `prog` (bin \"prog\") due to 1 previous error\n";
+
+#[test]
+fn cargos_progress_lines_stay_but_its_could_not_compile_line_is_dropped_when_the_report_explains_it(
+) {
+    let case = Case::new("trailer", SRC);
+    case.failing_stream(&[case.undefined_var_error()]);
+    case.shim
+        .stderr_text(&format!("   Compiling prog v0.0.1\n{COULD_NOT_COMPILE}"));
+    let out = case.run("build", &[]);
+    assert_eq!(code(&out), 1);
+    let err = text(&out.stderr);
+    assert!(
+        err.starts_with("   Compiling prog v0.0.1\nerror[E0425]"),
+        "{err}"
+    );
+    assert!(!err.contains("could not compile"), "{err}");
+}
+
+#[test]
+fn cargos_could_not_compile_line_is_kept_when_no_diagnostic_is_about_the_program() {
+    let case = Case::new("trailer-kept", GOOD);
+    case.shim.stdout_template(&[finished_line(false)]);
+    case.shim.exit_with(101);
+    case.shim
+        .stderr_text(&format!("   Compiling prog v0.0.1\n{COULD_NOT_COMPILE}"));
+    let out = case.run("build", &[]);
+    assert_eq!(code(&out), 2);
+    let err = text(&out.stderr);
+    assert!(err.contains(COULD_NOT_COMPILE), "{err}");
+    assert!(
+        err.find("could not compile").unwrap() < err.find("without a diagnostic").unwrap(),
+        "{err}"
+    );
+}
+
+#[test]
+fn cargo_is_told_whether_to_colour_its_own_output_by_the_color_flag() {
+    let case = Case::new("cargo-color", GOOD);
+    let recorder = case.sb.path("record-cargo");
+    let record = case.sb.path("term-color.txt");
+    write_executable(
+        &recorder,
+        &format!(
+            "#!/bin/sh\necho \"${{CARGO_TERM_COLOR:-unset}}\" >> {}\nexit 0\n",
+            record.display()
+        ),
+    );
+    for (flags, term_color, want) in [
+        (vec!["--color", "always"], None, "always"),
+        (vec!["--color", "never"], None, "never"),
+        (vec![], None, "never"),
+        (vec![], Some("always"), "always"),
+        (vec!["--color", "never"], Some("always"), "never"),
+    ] {
+        let mut c = case.command("build", &flags);
+        c.env("CARGO", &recorder).env_remove("CARGO_TERM_COLOR");
+        if let Some(value) = term_color {
+            c.env("CARGO_TERM_COLOR", value);
+        }
+        let _ = guarded(c, None);
+        let recorded = std::fs::read_to_string(&record).unwrap();
+        assert_eq!(
+            recorded.lines().last(),
+            Some(want),
+            "{flags:?} {term_color:?}"
+        );
+    }
+}

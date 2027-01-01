@@ -479,6 +479,46 @@ fn read_cargo_output(stdout: &str, manifest: &Path) -> CargoOutput {
     output
 }
 
+/// Copies cargo's stderr (its progress lines) to ours as it arrives, except cargo's closing
+/// `error: could not compile ...` line, which is returned: it names the generated package, not the
+/// program, and counts errors the report already lists, so it is only shown when the report does not
+/// explain the failure.
+fn forward_cargo_stderr(stderr: std::process::ChildStderr) -> Vec<String> {
+    use std::io::BufRead;
+
+    let mut reader = std::io::BufReader::new(stderr);
+    let mut held_back = Vec::new();
+    let mut line = Vec::new();
+    while matches!(reader.read_until(b'\n', &mut line), Ok(n) if n > 0) {
+        let text = String::from_utf8_lossy(&line).into_owned();
+        line.clear();
+        if is_cargo_compile_failure(&text) {
+            held_back.push(text);
+        } else {
+            write_stderr(&text);
+        }
+    }
+    held_back
+}
+
+/// Whether `line` is cargo's `error: could not compile `package` ...` line, with or without colour.
+fn is_cargo_compile_failure(line: &str) -> bool {
+    let mut plain = String::new();
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            for d in chars.by_ref() {
+                if d.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        } else {
+            plain.push(c);
+        }
+    }
+    plain.starts_with("error: could not compile `")
+}
+
 /// The exit status of a finished program: its code, or `128 + N` for death by signal `N`.
 fn exit_code_of(status: &std::process::ExitStatus) -> i32 {
     if let Some(code) = status.code() {
@@ -564,17 +604,46 @@ pub fn execute(job: &Job) -> i32 {
         cargo.arg("--release");
     }
     cargo.arg("--manifest-path").arg(&project.manifest);
+    let stderr_color = decide_color(
+        job.flags.color,
+        {
+            use std::io::IsTerminal;
+            std::io::stderr().is_terminal()
+        },
+        std::env::var_os("NO_COLOR").as_deref(),
+        std::env::var("TERM").ok().as_deref(),
+    );
+    if job.flags.color != ColorChoice::Auto || std::env::var_os("CARGO_TERM_COLOR").is_none() {
+        cargo.env(
+            "CARGO_TERM_COLOR",
+            if stderr_color { "always" } else { "never" },
+        );
+    }
     cargo
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::inherit());
-    let output = match cargo.output() {
+        .stderr(Stdio::piped());
+    let mut child = match cargo.spawn() {
+        Ok(child) => child,
+        Err(e) => {
+            write_stderr(&could_not_run_cargo(&e));
+            return EXIT_TOOL_FAILURE;
+        }
+    };
+    let forwarder = child
+        .stderr
+        .take()
+        .map(|stderr| std::thread::spawn(move || forward_cargo_stderr(stderr)));
+    let output = match child.wait_with_output() {
         Ok(output) => output,
         Err(e) => {
             write_stderr(&could_not_run_cargo(&e));
             return EXIT_TOOL_FAILURE;
         }
     };
+    let held_back = forwarder
+        .and_then(|thread| thread.join().ok())
+        .unwrap_or_default();
     let cargo_succeeded = output.status.success();
     let stdout = String::from_utf8_lossy(&output.stdout);
     let mut cargo_output = read_cargo_output(&stdout, &project.manifest);
@@ -597,16 +666,7 @@ pub fn execute(job: &Job) -> i32 {
     } else {
         Detail::Snippet
     });
-    let color = !json
-        && decide_color(
-            job.flags.color,
-            {
-                use std::io::IsTerminal;
-                std::io::stderr().is_terminal()
-            },
-            std::env::var_os("NO_COLOR").as_deref(),
-            std::env::var("TERM").ok().as_deref(),
-        );
+    let color = !json && stderr_color;
     let mut options = RenderOptions::default()
         .with_detail(detail)
         .with_color(color)
@@ -666,6 +726,11 @@ pub fn execute(job: &Job) -> i32 {
     }
 
     if !cargo_succeeded {
+        if !own_errors {
+            for line in &held_back {
+                write_stderr(line);
+            }
+        }
         for rendered in &cargo_output.dependency_errors {
             write_stderr(rendered);
         }
