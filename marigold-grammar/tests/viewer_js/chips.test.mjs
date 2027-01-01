@@ -111,3 +111,14 @@ test('the work to find the marked atoms is linear in the text', () => {
   };
   assert.ok(work(16000) <= work(4000) * 4.6 + 100, `${work(4000)} ${work(16000)}`);
 });
+
+test('a keycap sequence keeps its selector, a selector next to a bare digit or after a pictograph is text only in the right places', () => {
+  for (const base of ['1', '0', '9', '#', '*']) {
+    assert.deepEqual(chips(`${base}\uFE0F\u20E3`), [], base);
+  }
+  assert.deepEqual(chips('1\uFE0F').map((c) => c[2]), ['\u2039FE0F\u203A']);
+  assert.deepEqual(chips('a\uFE0F\u20E3').map((c) => c[2]), ['\u2039FE0F\u203A']);
+  assert.deepEqual(chips('\u2764\uFE0E'), []);
+  assert.deepEqual(chips('a\uFE0E').map((c) => c[2]), ['\u2039FE0E\u203A']);
+  assert.deepEqual(chips('x\uFE0F\u20E3 1\uFE0F\u20E3').map((c) => c[2]), ['\u2039FE0F\u203A']);
+});

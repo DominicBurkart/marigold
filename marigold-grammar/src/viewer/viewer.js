@@ -29,10 +29,12 @@ var MAX_ATOMS = 250000;
 var OUTLINE_EXPAND_ALL_LIMIT = 400;
 var MAX_CHIPS = 20000;
 var HINT = 'Point at code or a segment in the outline to see what it came from. Click to pin it.';
+var HINT_PINNED = 'Pinned. Point at other code to compare; press Escape or Clear selection to let go.';
 var NAMES = { 0: 'NUL', 8: 'BS', 11: 'VT', 12: 'FF', 13: 'CR', 27: 'ESC', 127: 'DEL', 0x200B: 'ZWSP', 0x200C: 'ZWNJ', 0x200D: 'ZWJ', 0x200E: 'LRM', 0x200F: 'RLM', 0x2028: 'LS', 0x2029: 'PS', 0x202A: 'LRE', 0x202B: 'RLE', 0x202C: 'PDF', 0x202D: 'LRO', 0x202E: 'RLO', 0x2066: 'LRI', 0x2067: 'RLI', 0x2068: 'FSI', 0x2069: 'PDI', 0xFEFF: 'BOM' };
 var SPECIAL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\u2800\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFC\u{1D173}-\u{1D17A}\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]|[\uD800-\uDFFF]/gu;
 var PICTOGRAPH = /^\p{Extended_Pictographic}$/u;
 var ARABIC = /^\p{Script=Arabic}$/u;
+var KEYCAP_BASE = /^[0-9#*]$/;
 
 // ---- Offsets: UTF-8 bytes <-> UTF-16 units ---------------------------------
 
@@ -788,6 +790,7 @@ function endsPictograph(t, i) {
 function belongsToText(t, at, ch) {
   var code = ch.charCodeAt(0);
   if (code === 0x200D) { return endsPictograph(t, at) && PICTOGRAPH.test(codePointAfter(t, at + 1)); }
+  if (code === 0xFE0F && KEYCAP_BASE.test(codePointBefore(t, at)) && t.charCodeAt(at + 1) === 0x20E3) { return true; }
   if (code === 0xFE0F || code === 0xFE0E) { return PICTOGRAPH.test(codePointBefore(t, at)); }
   if (code === 0x200C) { return ARABIC.test(codePointBefore(t, at)) && ARABIC.test(codePointAfter(t, at + 1)); }
   return false;
@@ -1099,7 +1102,7 @@ function createApp(doc, env) {
     if (f.userRange && f.userRange.b > f.userRange.a) { paint(panes[f.userRange.pane], [[f.userRange.a, f.userRange.b]], 'mv-link'); }
     if (panes.asm) { paintAsm(gen.primary.concat(gen.twin)); }
     var said = state.hover || state.selection ? describe(f) : '';
-    readout.textContent = said && said !== byId('mv-status').textContent ? said : HINT;
+    readout.textContent = said && said !== byId('mv-status').textContent ? said : state.pinned ? HINT_PINNED : HINT;
   }
 
   function describe(focus) {
@@ -1136,18 +1139,35 @@ function createApp(doc, env) {
     return false;
   }
 
+  var SCROLL_SETTLE_FRAMES = 4;
+
   function scrollTo(pane, ranges) {
     if (!ranges.length) { return; }
     var i = firstAtomEndingAfter(pane, ranges[0][0]);
     if (i >= pane.atoms.count) { return; }
     var host = pane.host;
-    var box = host.getBoundingClientRect();
-    var at = pane.atomEls[i].getBoundingClientRect();
-    var top = host.scrollTop + (at.top - box.top) - (host.clientHeight - at.height) / 2;
-    var left = host.scrollLeft + (at.left - box.left) - (host.clientWidth - at.width) / 2;
-    var reduced = env.matchMedia && env.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (host.scrollTo) { host.scrollTo({ top: top, left: left, behavior: reduced ? 'auto' : 'smooth' }); }
-    else { host.scrollTop = top; host.scrollLeft = left; }
+    var token = (pane.scrollToken || 0) + 1;
+    pane.scrollToken = token;
+    function aim() {
+      var box = host.getBoundingClientRect();
+      var at = pane.atomEls[i].getBoundingClientRect();
+      var top = host.scrollTop + (at.top - box.top) - (host.clientHeight - at.height) / 2;
+      var left = host.scrollLeft + (at.left - box.left) - (host.clientWidth - at.width) / 2;
+      top = Math.max(0, Math.min(top, host.scrollHeight - host.clientHeight));
+      left = Math.max(0, Math.min(left, host.scrollWidth - host.clientWidth));
+      if (Math.abs(top - host.scrollTop) < 1 && Math.abs(left - host.scrollLeft) < 1) { return false; }
+      if (host.scrollTo) { host.scrollTo({ top: top, left: left, behavior: 'auto' }); }
+      else { host.scrollTop = top; host.scrollLeft = left; }
+      return true;
+    }
+    aim();
+    var frames = 0;
+    function again() {
+      if (pane.scrollToken !== token || frames++ >= SCROLL_SETTLE_FRAMES) { return; }
+      aim();
+      env.requestAnimationFrame(again);
+    }
+    if (env.requestAnimationFrame) { env.requestAnimationFrame(again); }
   }
 
   function pin(focus, announceIt) {
@@ -1161,6 +1181,13 @@ function createApp(doc, env) {
     if (focus.origin !== 'source') { scrollTo(panes.source, src.primary); }
     if (focus.origin !== 'rust') { scrollTo(panes.rust, gen.primary); }
     setHash(focus.primary.length === 1 ? '#seg=' + focus.primary[0] : '');
+  }
+
+  function release() {
+    state.pinned = null;
+    state.link = null;
+    render();
+    byId('mv-status').textContent = '';
   }
 
   function clear() {
@@ -1347,8 +1374,10 @@ function createApp(doc, env) {
       var r = row.getBoundingClientRect();
       var b = box.getBoundingClientRect();
       if (r.height === 0) { return; }
-      if (r.top < b.top) { box.scrollTop += r.top - b.top; }
-      else if (r.bottom > b.bottom) { box.scrollTop += r.bottom - b.bottom; }
+      var top = b.top + box.clientTop;
+      var bottom = top + box.clientHeight;
+      if (r.top < top) { box.scrollTop += r.top - top; }
+      else if (r.bottom > bottom) { box.scrollTop += r.bottom - bottom; }
     }
 
     function visible(i2) {
@@ -1532,7 +1561,12 @@ function createApp(doc, env) {
     state.selTimer = true;
     (env.requestAnimationFrame || function (f) { f(); })(function () { state.selTimer = false; onSelection(); });
   });
-  env.addEventListener('hashchange', function () { applyLink(parseHash(env.location.hash)); });
+  env.addEventListener('hashchange', function () {
+    var h = env.location.hash;
+    if (h === '' || h === '#') { release(); } else { applyLink(parseHash(h)); }
+  });
+  var skipLink = d.querySelector('.mv-skip');
+  if (skipLink) { skipLink.addEventListener('click', function (ev) { ev.preventDefault(); sourceHost.focus(); }); }
 
   byId('mv-meta').textContent = 'schema v' + doc.version + ' - ' + ix.n + ' segments - grammar features: ' + (Array.isArray(doc.features) && doc.features.length ? doc.features.join(', ') : 'none');
   if (ix.anomalies.length) {

@@ -639,14 +639,14 @@ async function main() {
     await page.close();
   });
 
-  await t('reduced motion: no smooth scrolling is requested', async () => {
-    for (const [reduced, want] of [[true, 'auto'], [false, 'smooth']]) {
-      const page = await open('g21_all_stream_fns', { reduced });
+  await t('scrolling to a target is never animated, with or without reduced motion', async () => {
+    for (const reduced of [true, false]) {
+      const page = await open('g25_corpus_multi_consumer', { reduced, width: 1400, height: 400 });
       await page.eval(`window.__behaviors = []; for (const name of ['scrollIntoView', 'scrollTo']) { const orig = Element.prototype[name]; Element.prototype[name] = function (o) { window.__behaviors.push(o && o.behavior); return orig.apply(this, arguments); }; }`);
-      await page.eval(`location.hash = '#seg=2'`);
+      await page.eval(`location.hash = '#seg=' + (MarigoldViewer.app.ix.n - 1)`);
       await page.eval('__t.frame()');
       const seen = await page.eval('window.__behaviors');
-      assert.ok(seen.length >= 2 && seen.every((b) => b === want), `${reduced}: ${seen}`);
+      assert.ok(seen.length >= 1 && seen.every((b) => b === 'auto' || b === 'instant' || b === undefined), `${reduced}: ${seen}`);
       assert.equal(await page.eval(`getComputedStyle(document.documentElement).scrollBehavior`), 'auto');
       await page.close();
     }
@@ -766,14 +766,24 @@ async function main() {
 
   const docOf = (page) => page.eval(`JSON.parse(document.getElementById('marigold-document').textContent)`);
   const frame = (page) => page.eval('__t.frame()');
-  const hashTo = async (page, h) => { await page.eval(`location.hash = ${JSON.stringify(h)}`); await frame(page); };
+  const settle = (page) => page.eval(`new Promise((resolve) => {
+    let last = '', same = 0, n = 0;
+    const step = () => {
+      const now = ['mv-source', 'mv-rust'].map((id) => document.getElementById(id).scrollTop).join();
+      same = now === last ? same + 1 : 0;
+      last = now;
+      if (same >= 10 || ++n > 1500) { resolve(n); } else { requestAnimationFrame(step); }
+    };
+    requestAnimationFrame(step);
+  })`);
+  const hashTo = async (page, h) => { await page.eval(`location.hash = ${JSON.stringify(h)}`); await frame(page); await settle(page); };
   const rgbOf = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
   const themeVars = {
     light: Object.fromEntries([...css.match(/:root\{color-scheme:light dark;([^}]*)\}/)[1].matchAll(/--([a-z-]+):(#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]])),
     dark: Object.fromEntries([...css.match(/:root\[data-theme="dark"\]\{color-scheme:dark;([^}]*)\}/)[1].matchAll(/--([a-z-]+):(#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]))
   };
 
-  async function assertSeen(page, id, what, horizontal, centered = true) {
+  async function assertSeen(page, id, what, horizontal, centered = true, tol = 0.1) {
     const info = await page.eval(`(() => {
       const pane = document.getElementById(${JSON.stringify(id)});
       const atoms = [...pane.querySelectorAll('.mv-pri')];
@@ -786,7 +796,7 @@ async function main() {
     const [pl, pt, pr, pb] = info.pane;
     const [al, at, ar, ab] = info.first;
     assert.ok(al >= pl - 0.5 && ar <= pr + 0.5 && at >= pt - 0.5 && ab <= pb + 0.5, `${what}: the highlighted range is clipped in ${id}: ${JSON.stringify(info)}`);
-    const centerOk = (lo, hi, from, to, pos, max) => (pos <= 1 || pos >= max - 1) || Math.abs((from + to) / 2 - (lo + hi) / 2) <= (hi - lo) * 0.3;
+    const centerOk = (lo, hi, from, to, pos, max) => (pos <= 1 || pos >= max - 1) || Math.abs((from + to) / 2 - (lo + hi) / 2) <= (hi - lo) * tol;
     if (!centered) { return; }
     assert.ok(centerOk(pt, pb, at, ab, info.top, info.maxTop), `${what}: not centered vertically in ${id}: ${JSON.stringify(info)}`);
     if (horizontal) { assert.ok(centerOk(pl, pr, al, ar, info.left, info.maxLeft), `${what}: not centered horizontally in ${id}: ${JSON.stringify(info)}`); }
@@ -815,6 +825,7 @@ async function main() {
       const second = maps[Math.floor(maps.length / 4)];
       const [ox, oy] = await page.eval(`(() => { const e = document.querySelector('[role=treeitem][data-i="${second}"] .mv-o'); e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return [r.left + 10, r.top + r.height / 2]; })()`);
       await page.click(ox, oy);
+      await settle(page);
       assert.equal(await page.eval('location.hash'), `#seg=${second}`);
       for (const id of ['mv-source', 'mv-rust']) { await assertSeen(page, id, `outline click wrapped=${wrapped}`, !wrapped); }
       const third = maps[Math.floor((maps.length * 3) / 4)];
@@ -822,6 +833,7 @@ async function main() {
       assert.ok(atomIndex >= 0);
       const [sx, sy] = await page.eval(`__t.center('mv-source', ${atomIndex})`);
       await page.click(sx, sy);
+      await settle(page);
       assert.equal(await page.eval('location.hash'), `#seg=${third}`);
       await assertSeen(page, 'mv-rust', `source click wrapped=${wrapped}`, !wrapped);
       await assertSeen(page, 'mv-source', `source click, own pane wrapped=${wrapped}`, false, false);
@@ -933,9 +945,9 @@ async function main() {
   });
 
   await t('emoji joiners and Arabic-script joiners are not marked, other joiners are', async () => {
-    const page = await open(synth('joiners', textDoc('// \u{1F468}\u200d\u{1F469} \u2764\ufe0f \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 a\u200db\n', 'x')));
+    const page = await open(synth('joiners', textDoc('// \u{1F468}\u200d\u{1F469} \u2764\ufe0f \u2764\ufe0e 1\ufe0f\u20e3 #\ufe0f\u20e3 *\ufe0f\u20e3 \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 a\u200db \u0915\u094d\u200d\u0937 q\ufe0f 1\ufe0f\n', 'x')));
     const chips = await page.eval(`[...document.querySelectorAll('[data-ctl]')].map((e) => e.textContent)`);
-    assert.deepEqual(chips, ['\u2039ZWJ\u203A']);
+    assert.deepEqual(chips, ['\u2039ZWJ\u203A', '\u2039ZWJ\u203A', '\u2039FE0F\u203A', '\u2039FE0F\u203A'], 'emoji, variation selectors after pictographs and keycaps are text; a lone selector and a joiner between letters are marked');
     await page.close();
   });
 
@@ -1005,14 +1017,25 @@ async function main() {
     await page.close();
   });
 
-  await t('print: no pane clips its text and the document paginates', async () => {
-    const lines = (prefix) => Array.from({ length: 400 }, (_, i) => `${prefix} line ${i}`).join('\n') + '\n';
+  await t('print: the page is one column of wrapped, unclipped panes without the controls, and it paginates', async () => {
+    const lines = (prefix) => Array.from({ length: 400 }, (_, i) => (i === 5 ? 'w'.repeat(3000) : `${prefix} line ${i}`)).join('\n') + '\n';
     const page = await open(synth('tall', textDoc(lines('source'), lines('rust'), [seg(0, 10, 0, 10)])), { width: 1000, height: 700 });
     const screen = await page.eval(`['mv-source', 'mv-rust'].map((id) => { const e = document.getElementById(id); return e.scrollHeight > e.clientHeight; })`);
     assert.deepEqual(screen, [true, true], 'on the screen the panes scroll');
+    const shown = await page.eval(`['.mv-toolbar', '.mv-outline', '.mv-readout', '.mv-skip'].map((q) => getComputedStyle(document.querySelector(q)).display)`);
+    assert.ok(shown.every((d) => d !== 'none'), `on the screen the controls are shown: ${shown}`);
+    const sideBySide = await page.eval(`(() => { const a = document.getElementById('mv-source').getBoundingClientRect(); const b = document.getElementById('mv-rust').getBoundingClientRect(); return a.left !== b.left; })()`);
+    assert.equal(sideBySide, true, 'on the screen the panes are in two columns');
+    await page.eval(`document.getElementById('mv-wrap').click()`);
     await page.call('Emulation.setEmulatedMedia', { media: 'print', features: [{ name: 'prefers-color-scheme', value: 'light' }] });
     const laid = await page.eval(`['mv-source', 'mv-rust'].map((id) => { const e = document.getElementById(id); const s = getComputedStyle(e); const rows = [...e.querySelectorAll('.mv-l')]; const box = e.getBoundingClientRect(); const last = rows[rows.length - 1].getBoundingClientRect(); return [s.overflowY, s.maxHeight, rows.length, last.bottom <= box.bottom + 1, e.scrollHeight <= e.clientHeight + 1]; })`);
     assert.deepEqual(laid, [['visible', 'none', 401, true, true], ['visible', 'none', 401, true, true]]);
+    const hidden = await page.eval(`['.mv-toolbar', '.mv-outline', '.mv-readout', '.mv-skip'].map((q) => getComputedStyle(document.querySelector(q)).display)`);
+    assert.deepEqual(hidden, ['none', 'none', 'none', 'none'], 'the controls are not printed');
+    const stacked = await page.eval(`(() => { const a = document.getElementById('mv-source').getBoundingClientRect(); const b = document.getElementById('mv-rust').getBoundingClientRect(); return [Math.abs(a.left - b.left) < 1, b.top >= a.bottom - 1]; })()`);
+    assert.deepEqual(stacked, [true, true], 'the panes are printed one below the other');
+    const wide = await page.eval(`[document.documentElement.scrollWidth, document.documentElement.clientWidth, document.getElementById('mv-source').scrollWidth <= document.getElementById('mv-source').clientWidth + 1]`);
+    assert.ok(wide[0] <= wide[1] + 1 && wide[2], `a 3000 character line wraps: ${wide}`);
     const pdf = await page.call('Page.printToPDF', { printBackground: false });
     const text = Buffer.from(pdf.data, 'base64').toString('latin1');
     const pages = (text.match(/\/Type\s*\/Page[^s]/g) || []).length;
@@ -1035,6 +1058,8 @@ async function main() {
     assert.ok(status.startsWith(expectedName(or.o.doc, 7)), status);
     assert.notEqual(readout, status, 'the same sentence is not shown twice');
     await page.mouseMove(2, 2);
+    assert.match(await page.eval(`document.getElementById('mv-readout').textContent`), /pinned/i);
+    await page.eval(`document.getElementById('mv-clear').click()`);
     assert.equal(await page.eval(`document.getElementById('mv-readout').textContent`), hint);
     await page.close();
     const phone = await open('g21_all_stream_fns', { width: 390, height: 844, mobile: true });
@@ -1161,7 +1186,6 @@ async function main() {
     await page.eval(`document.getElementById('mv-copy').click()`);
     assert.equal(await page.eval('location.hash'), '#seg=1', 'pinning clears the selection');
     assert.match(await page.eval(`document.getElementById('mv-status').textContent`), /^Link (copied|is in the address bar): #seg=1$/);
-    void or;
     await page.close();
   });
 
@@ -1274,6 +1298,330 @@ async function main() {
     for (const i of touching) { assert.ok(!marked.includes(i), `line ${i} only touches the segment`); }
     assert.ok(marked.length >= 1);
     await page.close();
+  });
+
+  const clickOutline = async (page, i) => {
+    const [ox, oy] = await page.eval(`(() => { const e = document.querySelector('[role=treeitem][data-i="${i}"] .mv-o'); e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`);
+    await page.click(ox, oy);
+  };
+  const sourceAtomAt = (page, segment) => page.eval(`(() => { const ix = MarigoldViewer.app.ix; const a = MarigoldViewer.app.panes.source.atoms; for (let k = 0; k < a.count; k++) { if (a.s[k] <= ix.sS[${segment}] + 1 && a.e[k] > ix.sS[${segment}] + 1) { return k; } } return -1; })()`);
+
+  await t('with the default motion a target is in the middle of both panes: link at load, later link, outline click, code click', async () => {
+    const dims = { width: 1280, height: 800 };
+    const sized = [['g15_two_of_each', 18], ['g15_two_of_each', 23], ['g15_two_of_each', 5], ['long_pipeline', 40], ['big', 5999], ['big', 3000]];
+    for (const [name, n] of sized) {
+      const fresh = await open(name, { ...dims, hash: `#seg=${n}` });
+      await settle(fresh);
+      for (const id of ['mv-source', 'mv-rust']) { await assertSeen(fresh, id, `load ${name}#seg=${n}`, false, true, 0.1); }
+      await fresh.close();
+      const later = await open(name, dims);
+      await hashTo(later, `#seg=${n}`);
+      await settle(later);
+      for (const id of ['mv-source', 'mv-rust']) { await assertSeen(later, id, `hashchange ${name}#seg=${n}`, false, true, 0.1); }
+      assert.deepEqual(later.errors, []);
+      await later.close();
+    }
+    const doc = oracleFor('g15_two_of_each');
+    for (const n of [18, 23]) {
+      const page = await open('g15_two_of_each', dims);
+      await clickOutline(page, n);
+      await settle(page);
+      assert.equal(await page.eval('location.hash'), `#seg=${n}`);
+      for (const id of ['mv-source', 'mv-rust']) { await assertSeen(page, id, `outline click g15#${n}`, false, true, 0.1); }
+      await page.close();
+    }
+    assert.ok(doc.segs.length > 23);
+    const page = await open('long_pipeline', dims);
+    const docJson = await docOf(page);
+    const maps = docJson.segments.map((s, i) => (s.kind === 'stream_map' ? i : -1)).filter((i) => i >= 0);
+    assert.ok(maps.length >= 50, `${maps.length} maps`);
+    const target = maps[44];
+    await clickOutline(page, target);
+    await settle(page);
+    for (const id of ['mv-source', 'mv-rust']) { await assertSeen(page, id, 'outline click on the 45th map', false, true, 0.1); }
+    await hashTo(page, '#seg=0');
+    await settle(page);
+    const k = await sourceAtomAt(page, target);
+    assert.ok(k >= 0);
+    const [sx, sy] = await page.eval(`__t.center('mv-source', ${k})`);
+    await page.click(sx, sy);
+    await settle(page);
+    assert.equal(await page.eval('location.hash'), `#seg=${target}`);
+    await assertSeen(page, 'mv-rust', 'click on the 45th map in the source', false, true, 0.1);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  await t('#src and #gen links scroll both panes to the target', async () => {
+    const rows = Array.from({ length: 600 }, (_, i) => `row ${String(i).padStart(3, '0')} text`);
+    const text = rows.join('\n') + '\n';
+    const at = (row) => rows.slice(0, row).join('\n').length + (row ? 1 : 0);
+    const segments = [seg(at(0), at(0) + 5, at(0), at(0) + 5), seg(at(400), at(400) + 9, at(450), at(450) + 9)];
+    const name = synth('tall_link', textDoc(text, text, segments));
+    for (const [hash, label] of [[`#src=${at(400)}-${at(400) + 9}`, 'source link'], [`#gen=${at(450)}-${at(450) + 9}`, 'rust link']]) {
+      for (const reduced of [true, false]) {
+        const page = await open(name, { reduced, width: 1280, height: 800, hash });
+        await settle(page);
+        for (const id of ['mv-source', 'mv-rust']) {
+          await assertSeen(page, id, `${label} reduced=${reduced}`, false, true, 0.1);
+          assert.ok(await page.eval(`document.getElementById('${id}').scrollTop`) > 5000, `${label}: ${id} moved`);
+        }
+        await page.close();
+      }
+    }
+  });
+
+  await t('a click does not move the pane that was clicked; the other pane is centered on the first range', async () => {
+    const rows = Array.from({ length: 600 }, (_, i) => `row ${String(i).padStart(3, '0')} text`);
+    const text = rows.join('\n') + '\n';
+    const at = (row) => rows.slice(0, row).join('\n').length + (row ? 1 : 0);
+    const segments = [seg(at(10), at(10) + 9, at(300), at(300) + 9), seg(at(500), at(500) + 9, at(300), at(300) + 9), seg(at(120), at(120) + 9, at(320), at(320) + 9)];
+    const name = synth('tall_two', textDoc(text, text, segments));
+    const pressOnEdge = async (page, id, offset) => {
+      const k = await page.eval(`(() => { const a = MarigoldViewer.app.panes.${id === 'mv-source' ? 'source' : 'rust'}.atoms; for (let q = 0; q < a.count; q++) { if (a.s[q] <= ${offset} + 1 && a.e[q] > ${offset} + 1) { return q; } } return -1; })()`);
+      assert.ok(k >= 0);
+      const [x, y] = await page.eval(`(() => { const e = document.getElementById(${JSON.stringify(id)}).querySelectorAll('[data-a]')[${k}]; e.scrollIntoView({ block: 'end', behavior: 'instant' }); const r = e.getBoundingClientRect(); return [r.left + 2, r.top + r.height / 2]; })()`);
+      const before = await page.eval(`document.getElementById(${JSON.stringify(id)}).scrollTop`);
+      await page.click(x, y);
+      await settle(page);
+      return before;
+    };
+    for (const reduced of [true, false]) {
+      const page = await open(name, { reduced, width: 1280, height: 800 });
+      const before = await pressOnEdge(page, 'mv-source', at(120));
+      assert.equal(await page.eval('location.hash'), '#seg=2');
+      assert.equal(await page.eval(`document.getElementById('mv-source').scrollTop`), before, 'the clicked source pane stays where it is');
+      await assertSeen(page, 'mv-rust', `click in the source reduced=${reduced}`, false, true, 0.1);
+      await page.close();
+      const other = await open(name, { reduced, width: 1280, height: 800 });
+      const beforeRust = await pressOnEdge(other, 'mv-rust', at(320));
+      assert.equal(await other.eval('location.hash'), '#seg=2');
+      assert.equal(await other.eval(`document.getElementById('mv-rust').scrollTop`), beforeRust, 'the clicked Rust pane stays where it is');
+      await assertSeen(other, 'mv-source', `click in the Rust reduced=${reduced}`, false, true, 0.1);
+      await other.close();
+    }
+    const page = await open(name, { reduced: true, width: 1280, height: 800 });
+    const k = await page.eval(`(() => { const a = MarigoldViewer.app.panes.rust.atoms; for (let q = 0; q < a.count; q++) { if (a.s[q] <= ${at(300)} + 1 && a.e[q] > ${at(300)} + 1) { return q; } } return -1; })()`);
+    const [x, y] = await page.eval(`__t.center('mv-rust', ${k})`);
+    await page.click(x, y);
+    await settle(page);
+    assert.equal(await page.eval('location.hash'), '', 'two segments share this range: no single segment to link');
+    assert.equal(await page.eval(`MarigoldViewer.app.state.pinned.primary.length`), 2);
+    await assertSeen(page, 'mv-source', 'the first of two primary ranges', false, true, 0.1);
+    assert.equal(await page.eval(`document.querySelector('#mv-source .mv-pri').textContent.length > 0 && document.querySelector('#mv-source .mv-pri').closest('.mv-l').getAttribute('data-n')`), '11');
+    await page.close();
+  });
+
+  await t('the selected outline row stays inside the outline after a keyboard move, a link and a click', async () => {
+    const page = await open('long_pipeline', { width: 1280, height: 500, reduced: true });
+    const docJson = await docOf(page);
+    const n = docJson.segments.length;
+    const inside = async (what) => {
+      const r = await page.eval(`(() => { const row = document.querySelector('[role=treeitem][aria-selected=true] > .mv-o'); const box = document.querySelector('.mv-outline'); if (!row) { return null; } const a = row.getBoundingClientRect(); const b = box.getBoundingClientRect(); return [a.top, a.bottom, b.top, b.bottom, box.scrollTop]; })()`);
+      assert.ok(r, `${what}: a row is selected`);
+      assert.ok(r[0] >= r[2] - 0.5 && r[1] <= r[3] - 0.5, `${what}: the selected row is clipped: ${r}`);
+    };
+    await hashTo(page, `#seg=${n - 1}`);
+    await inside('link to the last segment');
+    await hashTo(page, '#seg=3');
+    await inside('link back up');
+    await page.eval(`document.querySelector('[role=treeitem][tabindex="0"]').focus()`);
+    await page.key('End');
+    await inside('End');
+    await page.key('Home');
+    await inside('Home');
+    assert.ok(await page.eval(`document.querySelector('.mv-outline').scrollHeight > document.querySelector('.mv-outline').clientHeight`), 'the outline is taller than its box');
+    await page.close();
+  });
+
+  const stubClipboard = (page) => page.eval(`window.__copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (t) => { window.__copied.push(t); return Promise.resolve(); } } }); true`);
+  const copiedAfterClick = async (page) => {
+    await page.eval(`document.getElementById('mv-copy').click()`);
+    await frame(page);
+    return page.eval('window.__copied.slice()');
+  };
+
+  await t('Copy link puts the full address with the right fragment on the clipboard', async () => {
+    const source = 'alpha beta\n';
+    const rust = '\u00e9\u{1F642}x rust_text gamma\n';
+    const b = (s) => Buffer.byteLength(s);
+    const head = '\u00e9\u{1F642}x ';
+    const doc = textDoc(source, rust, [seg(0, 5, b(head), b(head) + 9), seg(6, 10, b(head + 'rust_text '), b(head + 'rust_text gamma'))]);
+    const page = await open(synth('clip', doc), { reduced: true });
+    await stubClipboard(page);
+    const base = (await page.eval('location.href')).split('#')[0];
+    assert.deepEqual(await copiedAfterClick(page), [], 'nothing to link, nothing copied');
+    await page.eval(`(() => { const e = document.querySelectorAll('#mv-source [data-a]'); getSelection().setBaseAndExtent(e[0].firstChild, e[0].textContent.length, e[1].firstChild, 0); })(); __t.frame()`);
+    assert.equal(await page.eval(`getSelection().isCollapsed`), false);
+    assert.deepEqual(await copiedAfterClick(page), [], 'a selection between two atoms has no width and is not a link');
+    await hashTo(page, '#seg=1');
+    await page.eval(`history.replaceState(null, '', location.href.split('#')[0])`);
+    assert.deepEqual(await copiedAfterClick(page), [`${base}#seg=1`], 'a pin is copied as the whole address with the segment');
+    assert.match(await page.eval(`document.getElementById('mv-status').textContent`), /^Link copied: #seg=1$/);
+    await page.eval(`__t.select('mv-source', 6, 10); __t.frame()`);
+    assert.deepEqual((await copiedAfterClick(page)).slice(1), [`${base}#src=6-10`]);
+    const from = b(head);
+    await page.eval(`__t.select('mv-rust', ${head.length}, ${head.length + 9}); __t.frame()`);
+    assert.deepEqual((await copiedAfterClick(page)).slice(2), [`${base}#gen=${from}-${from + 9}`], 'a Rust selection is a generated-code link in bytes of the Rust text');
+    await page.close();
+    const twoSegments = textDoc('x y\n', 'zz\n', [seg(0, 1, 0, 2), seg(2, 3, 0, 2)]);
+    const multi = await open(synth('clip_multi', twoSegments), { reduced: true });
+    await stubClipboard(multi);
+    const [x, y] = await multi.eval(`__t.center('mv-rust', 0)`);
+    await multi.click(x, y);
+    assert.equal(await multi.eval(`MarigoldViewer.app.state.pinned.primary.length`), 2, 'one click on generated code that two segments share pins both');
+    assert.deepEqual(await copiedAfterClick(multi), [], 'two segments are not one segment link');
+    assert.equal(await multi.eval(`document.getElementById('mv-status').textContent.startsWith('Nothing to link')`), true);
+    await multi.close();
+  });
+
+  await t('moving through browser history back to an address without a fragment takes the pin away; the skip link keeps the fragment', async () => {
+    const page = await open('g15_two_of_each', { reduced: true });
+    await page.eval(`location.hash = '#seg=1'`);
+    await frame(page);
+    await page.eval(`location.hash = '#seg=2'`);
+    await frame(page);
+    assert.equal(await page.eval('document.querySelectorAll(".mv-pri").length > 0'), true);
+    await page.eval(`history.back()`);
+    await page.waitFor(`location.hash === '#seg=1'`, 'back to seg 1', 100);
+    await frame(page);
+    assert.equal(await page.eval(`MarigoldViewer.app.state.pinned.primary[0]`), 1);
+    await page.eval(`history.back()`);
+    await page.waitFor(`location.hash === ''`, 'back to no fragment', 100);
+    await frame(page);
+    assert.equal(await page.eval(`MarigoldViewer.app.state.pinned`), null, 'the pin follows the address');
+    assert.equal(await page.eval('document.querySelectorAll(".mv-pri, .mv-twin, .mv-ctx").length'), 0);
+    assert.equal(await page.eval(`document.querySelector('[role=treeitem][aria-selected=true]')`), null);
+    await page.eval(`history.forward()`);
+    await page.waitFor(`location.hash === '#seg=1'`, 'forward to seg 1', 100);
+    await frame(page);
+    assert.equal(await page.eval(`MarigoldViewer.app.state.pinned.primary[0]`), 1);
+    await hashTo(page, '#seg=3');
+    await page.eval(`document.querySelector('.mv-skip').focus()`);
+    const [kx, ky] = await page.eval(`(() => { const r = document.querySelector('.mv-skip').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    await page.click(kx, ky);
+    await frame(page);
+    assert.equal(await page.eval('location.hash'), '#seg=3', 'the skip link does not overwrite the fragment of the pin');
+    assert.equal(await page.eval(`document.activeElement.id`), 'mv-source', 'the skip link moves the focus to the code panes');
+    assert.equal(await page.eval(`MarigoldViewer.app.state.pinned.primary[0]`), 3);
+    await page.close();
+  });
+
+  await t('painting order: a selection beats a pin, a hover beats a selection; a #src link replaces a selection', async () => {
+    const or = oracleFor('g21_all_stream_fns');
+    const page = await open('g21_all_stream_fns', { reduced: true });
+    const n = or.segs.length;
+    const leaves = [...Array(n).keys()].filter((i) => !or.segs.some((s) => s.parent === i));
+    const disjoint = (i, j) => or.sRange(i)[1] <= or.sRange(j)[0] || or.sRange(j)[1] <= or.sRange(i)[0];
+    const [A, B, C] = (() => {
+      for (const a of leaves) { for (const b of leaves) { for (const c of leaves) { if (a !== b && b !== c && a !== c && disjoint(a, b) && disjoint(b, c) && disjoint(a, c) && or.o.twins[a].length === 0 && or.o.twins[b].length === 0 && or.o.twins[c].length === 0) { return [a, b, c]; } } } }
+      return null;
+    })();
+    await hashTo(page, `#seg=${A}`);
+    await assertState(page, or, [A], 'pinned');
+    const [sb, eb] = or.sRange(B);
+    await page.eval(`__t.select('mv-source', ${sb}, ${eb}); __t.frame()`);
+    await assertState(page, or, [B], 'a selection made while a segment is pinned');
+    const sa = await snap(page, 'mv-source');
+    const k = sa.findIndex((a) => !a.ctl && a.s >= or.sRange(C)[0] && a.e <= or.sRange(C)[1] && /\w/.test(a.text));
+    const [x, y] = await page.eval(`__t.center('mv-source', ${k})`);
+    await page.mouseMove(x, y);
+    const byte = Buffer.byteLength(or.o.doc.source.slice(0, sa[k].s));
+    await assertState(page, or, or.o.srcPoints[String(byte)], 'a hover while a selection exists');
+    await page.mouseMove(2, 2);
+    await assertState(page, or, [B], 'the selection comes back');
+    const link = `#src=${or.segs[A].source.start}-${or.segs[A].source.end}`;
+    await hashTo(page, link);
+    await assertState(page, or, [A], 'a #src link replaces the selection');
+    await page.close();
+  });
+
+  await t('Alt+arrows with nothing pinned: Left and Right do nothing, Down goes to the first segment, Up to the last', async () => {
+    const or = oracleFor('g21_all_stream_fns');
+    const n = or.segs.length;
+    const order = [...Array(n).keys()].sort((a, b) => or.segs[a].source.start - or.segs[b].source.start || or.segs[b].source.end - or.segs[a].source.end || a - b);
+    for (const [key, want] of [['ArrowLeft', ''], ['ArrowRight', ''], ['ArrowDown', `#seg=${order[0]}`], ['ArrowUp', `#seg=${order[n - 1]}`]]) {
+      const page = await open('g21_all_stream_fns', { reduced: true });
+      await page.eval(`document.getElementById('mv-source').focus()`);
+      await page.key(key, 1);
+      assert.equal(await page.eval('location.hash'), want, key);
+      assert.equal(await page.eval(`MarigoldViewer.app.state.pinned === null`), want === '', `${key}: pinned state`);
+      await page.close();
+    }
+  });
+
+  await t('the readout does not invite a click once something is pinned', async () => {
+    const page = await open('g21_all_stream_fns', { reduced: true });
+    assert.match(await page.eval(`document.getElementById('mv-readout').textContent`), /Click to pin it/);
+    await hashTo(page, '#seg=3');
+    await page.mouseMove(2, 2);
+    const pinned = await page.eval(`document.getElementById('mv-readout').textContent`);
+    assert.doesNotMatch(pinned, /Click to pin it/);
+    assert.match(pinned, /pinned/i);
+    assert.notEqual(pinned, await page.eval(`document.getElementById('mv-status').textContent`));
+    await page.eval(`document.getElementById('mv-clear').click()`);
+    assert.match(await page.eval(`document.getElementById('mv-readout').textContent`), /Click to pin it/);
+    await page.close();
+  });
+
+  await t('a marked character is legible: its color differs from its background, it has a background, it isolates bidi, and it says what it is', async () => {
+    const page = await open(synth('legible', textDoc('a\u200bb x\u202ey \u0001\n', 'r\u00adr\n')));
+    const chips = await page.eval(`[...document.querySelectorAll('.mv-ctl')].map((e) => { const s = getComputedStyle(e); return [e.textContent, e.getAttribute('title'), s.color, s.backgroundColor, s.unicodeBidi, s.direction, s.boxShadow]; })`);
+    assert.equal(chips.length, 4);
+    const want = [['\u2039ZWSP\u203A', 'U+200B'], ['\u2039RLO\u203A', 'U+202E'], ['\u20390001\u203A', 'U+0001'], ['\u203900AD\u203A', 'U+00AD']];
+    chips.forEach(([text, title, color, bg, bidi, dir, shadow], i) => {
+      assert.equal(text, want[i][0]);
+      assert.equal(title, want[i][1], `${text}: title`);
+      assert.notEqual(color, bg, `${text}: the text has a different color than its background`);
+      assert.notEqual(bg, 'rgba(0, 0, 0, 0)', `${text}: a background is painted`);
+      assert.equal(bidi, 'isolate', `${text}: bidi isolation`);
+      assert.equal(dir, 'ltr');
+      assert.notEqual(shadow, 'none', `${text}: outline`);
+    });
+    await page.close();
+  });
+
+  await t('the remaining rules have computed styles: context rail, line numbers, skip link, sizes, wrap indent, pressed button, focus ring, chip accent', async () => {
+    const v = themeVars.light;
+    const page = await open('g04_var_named_nonreturning', { width: 1400, height: 900, reduced: true });
+    const style = (selector, props, pseudo = null) => page.eval(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) { return null; } const s = getComputedStyle(e${pseudo ? ', ' + JSON.stringify(pseudo) : ''}); return ${JSON.stringify(props)}.map((p) => s[p]); })()`);
+    assert.ok((await style('#mv-source .mv-l', ['content'], '::before'))[0].startsWith('"1"'), 'the first line shows its number');
+    const skip = await page.eval(`(() => { const r = document.querySelector('.mv-skip').getBoundingClientRect(); return r.right <= 0; })()`);
+    assert.equal(skip, true, 'the skip link is off screen until focused');
+    await page.eval(`document.querySelector('.mv-skip').focus()`);
+    assert.equal(await page.eval(`document.querySelector('.mv-skip').getBoundingClientRect().left >= 0`), true, 'and on screen when focused');
+    assert.equal((await style('.mv-scroll', ['minHeight']))[0], '0px');
+    assert.equal((await style('#mv-wrap', ['borderTopWidth', 'borderTopColor']))[0], '2px');
+    assert.deepEqual(await style('#mv-wrap', ['borderTopColor']), [rgbOf(v.accent)], 'a pressed button has an accent border');
+    assert.deepEqual(await style('#mv-copy', ['borderTopWidth', 'borderTopColor']), ['1px', rgbOf(v.border)]);
+    assert.deepEqual(await style('#mv-source .mv-l', ['textIndent']), ['0px'], 'wrapped lines have no hanging indent');
+    await page.eval(`document.getElementById('mv-wrap').click()`);
+    assert.deepEqual(await style('#mv-wrap', ['borderTopWidth']), ['1px']);
+    assert.deepEqual(await style('#mv-source .mv-l', ['textIndent']), ['-54.4px'], 'unwrapped lines hang under their number');
+    await page.eval(`document.getElementById('mv-wrap').click()`);
+    await hashTo(page, '#seg=4');
+    const rail = (await style('#mv-source .mv-l.mv-ctx, #mv-rust .mv-l.mv-ctx', ['boxShadow']))[0];
+    assert.ok(rail.includes(rgbOf(v.accent)) && rail.includes('4px'), `the context rail has an accent edge: ${rail}`);
+    const selected = (await style('[role=treeitem][aria-selected=true] > .mv-o', ['boxShadow']))[0];
+    assert.ok(selected.includes(rgbOf(v.accent)), `the selected outline row has an accent outline: ${selected}`);
+    for (const id of ['mv-source', 'mv-copy']) {
+      await page.key('Tab');
+      await page.eval(`document.getElementById(${JSON.stringify(id)}).focus()`);
+      assert.equal(await page.eval(`getComputedStyle(document.getElementById(${JSON.stringify(id)})).outlineOffset`), '-3px', `${id}: the focus ring is drawn inside the box`);
+    }
+    await page.eval(`document.querySelector('[role=treeitem][tabindex="0"]').focus()`);
+    await page.key('ArrowDown');
+    assert.equal((await style('[role=treeitem][aria-selected=true] > .mv-o', ['outlineOffset']))[0], '-3px');
+    await page.close();
+    const chipPage = await open(synth('chip_accent', textDoc('ab\u200bcd\n', 'xy\n', [seg(0, 7, 0, 2)])), { reduced: true });
+    await hashTo(chipPage, '#seg=0');
+    const chipShadow = (await chipPage.eval(`(() => { const e = document.querySelector('#mv-source .mv-pri.mv-ctl'); return e ? getComputedStyle(e).boxShadow : null; })()`));
+    assert.ok(chipShadow && chipShadow.includes(rgbOf(v.accent)) && !chipShadow.includes(rgbOf(v.border)), `a marked character inside the pinned range has an accent outline: ${chipShadow}`);
+    await chipPage.close();
+    const phone = await open('g21_all_stream_fns', { width: 390, height: 844, mobile: true });
+    const sizes = await phone.eval(`(() => ['mv-source', 'mv-rust'].map((id) => getComputedStyle(document.getElementById(id)).maxHeight).concat([getComputedStyle(document.querySelector('.mv-live')).zIndex, getComputedStyle(document.querySelector('.mv-live')).position, getComputedStyle(document.querySelector('.mv-outline')).maxHeight]))()`);
+    assert.deepEqual(sizes, ['379.8px', '379.8px', '5', 'sticky', '253.2px']);
+    await phone.close();
   });
 
   await browser.close();

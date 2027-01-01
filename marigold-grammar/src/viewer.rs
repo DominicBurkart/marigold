@@ -54,11 +54,13 @@ const SCRIPT: &str = include_str!("viewer/viewer.js");
 
 const MARKER_CSP: &str = "@@CSP@@";
 const MARKER_TITLE: &str = "@@TITLE@@";
+const MARKER_HEADING: &str = "@@HEADING@@";
 const MARKER_STYLE: &str = "@@STYLE@@";
 const MARKER_DATA: &str = "@@DATA@@";
 const MARKER_SCRIPT: &str = "@@SCRIPT@@";
 
 const DEFAULT_TITLE: &str = "Marigold source map";
+const DEFAULT_HEADING: &str = "Marigold source and generated Rust";
 
 /// One line of assembly for the optional third column, and the generated code it came from.
 ///
@@ -127,7 +129,7 @@ impl AsmLine {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ViewerOptions {
-    /// The `<title>` of the page. Escaped; defaults to a fixed text.
+    /// The `<title>` of the page and its heading. Escaped; defaults to a fixed text.
     pub title: Option<String>,
     /// Assembly for a third column. `None` shows two columns.
     pub asm: Option<Vec<AsmLine>>,
@@ -200,6 +202,7 @@ fn render_with_assets(
     let json = serde_json::to_string(&payload).unwrap_or_else(|_| String::from("null"));
     let data = escape_json_for_script(&json);
     let title = escape_html(options.title.as_deref().unwrap_or(DEFAULT_TITLE));
+    let heading = escape_html(options.title.as_deref().unwrap_or(DEFAULT_HEADING));
     let page = lf(assets.page);
     let style = lf(assets.style);
     let script = lf(assets.script);
@@ -209,6 +212,7 @@ fn render_with_assets(
         &[
             (MARKER_CSP, &csp),
             (MARKER_TITLE, &title),
+            (MARKER_HEADING, &heading),
             (MARKER_STYLE, &style),
             (MARKER_DATA, &data),
             (MARKER_SCRIPT, &script),
@@ -487,6 +491,7 @@ mod tests {
         for marker in [
             MARKER_CSP,
             MARKER_TITLE,
+            MARKER_HEADING,
             MARKER_STYLE,
             MARKER_DATA,
             MARKER_SCRIPT,
@@ -538,6 +543,15 @@ mod tests {
         );
         assert!(!converted.contains('\r'), "the page must not contain a CR");
         assert_eq!(converted, lf);
+    }
+
+    #[test]
+    fn the_public_policy_is_the_same_for_crlf_assets() {
+        assert_eq!(
+            policy_for(&crlf(SCRIPT), &crlf(STYLE)),
+            content_security_policy()
+        );
+        assert_ne!(policy_for(SCRIPT, STYLE), policy_for(STYLE, SCRIPT));
     }
 
     #[test]

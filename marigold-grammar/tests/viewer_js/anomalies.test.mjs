@@ -98,3 +98,23 @@ test('the status line texts are exactly these', () => {
   assert.equal(V.describeFocus(ix, d, V.focusFromGen(ix, 30, 31)), 'Generated code with no Marigold source (glue).');
   assert.equal(V.describeFocus(ix, d, V.focusFromSource(ix, 30, 31)), 'No generated code for this part of the Marigold source.');
 });
+
+test('the status line counts the segments past the fourth only when there are some', () => {
+  for (const [n, more] of [[4, null], [5, '(+1 more)'], [6, '(+2 more)']]) {
+    const segments = [];
+    for (let i = 0; i < n; i++) { segments.push(seg(0, 10, i * 5, i * 5 + 5, null, 7, 'twin_kind')); }
+    const d = doc(segments);
+    const ix = V.buildIndex(d);
+    const text = V.describeFocus(ix, d, V.focusFromSource(ix, 2, 3));
+    assert.equal((text.match(/twin_kind /g) || []).length, Math.min(n, 4), `${n}: ${text}`);
+    if (more) { assert.ok(text.includes(more), `${n}: ${text}`); } else { assert.ok(!/more\)/.test(text), `${n}: ${text}`); }
+  }
+});
+
+test('an unnamed segment is named by at most 40 characters of its text, cut with an ellipsis', () => {
+  for (const [len, want] of [[40, 'a'.repeat(40)], [41, 'a'.repeat(39) + '\u2026']]) {
+    const d = doc([seg(0, len, 0, 5)], 'a'.repeat(len) + '\n');
+    const ix = V.buildIndex(d);
+    assert.ok(V.segmentName(ix, d, 0).startsWith(`k ${want}, Marigold bytes`), V.segmentName(ix, d, 0));
+  }
+});
