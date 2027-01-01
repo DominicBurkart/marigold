@@ -81,6 +81,8 @@ the real symbol.
   checked.
 - `invalid-program` and `codegen-error`: the program parses but cannot be
   turned into code; the message says why.
+- `invalid-test`: a `test` block cannot be run by `marigold test`; the message
+  says why.
 - `invalid-bound-operation`: reserved; nothing emits it today.
 
 Warnings and information do not make a file invalid, but they usually

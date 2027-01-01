@@ -20,8 +20,8 @@ Marigold language support for the [pi](https://pi.dev) coding agent.
   declared more than once; reported at each later declaration; rename it),
   `undefined-enum`, `undefined-type`, `bounds-violation`, `cyclic-bound`,
   `bound-division-by-zero`, `input-too-large`, `invalid-program`,
-  `codegen-error` and `invalid-bound-operation` (reserved; nothing emits it
-  today).
+  `codegen-error`, `invalid-test` (a `test` block that cannot be run) and
+  `invalid-bound-operation` (reserved; nothing emits it today).
 - `warning`: review and fix it; the only warning is
   `undefined-stream-variable` for a variable read before the line that
   declares it, such as `a = a`.

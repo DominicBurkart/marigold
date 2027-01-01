@@ -53,6 +53,20 @@ enum MarigoldCommand {
         /// Path of the Marigold file to read
         file: Option<String>,
     },
+    /// Run the program's `test` blocks. Exits 1 if a test fails or a test is invalid.
+    Test {
+        /// A type with at most this many values is tested with every one of them;
+        /// a larger one with this many.
+        #[arg(long, default_value_t = 1024)]
+        cases: usize,
+
+        /// Seed of the sampled values of a larger type.
+        #[arg(long, default_value_t = 0)]
+        seed: u64,
+
+        /// Path of the Marigold file to read
+        file: Option<String>,
+    },
     /// Check a program for diagnostics without running it. Exits 1 if any
     /// error is found and 2 if the input cannot be read. JSON ranges are byte
     /// offsets into the unmodified input.
@@ -129,6 +143,7 @@ fn get_file_name_argument(args: &Args) -> Option<String> {
         Some(Clean { file }) => file.clone(),
         Some(Analyze { file }) => file.clone(),
         Some(Check { format: _, file }) => file.clone(),
+        Some(Test { file, .. }) => file.clone(),
         Some(Emit { format: _, file }) => file.clone(),
         Some(CleanAll) => None,
         None => None,
@@ -529,6 +544,7 @@ fn run_cargo_command(args: Args) -> Result<()> {
                 file: _,
             } => "run",
             Install { file: _ } => "install",
+            Test { .. } => "test",
             Uninstall { file: _ } => std::process::exit(
                 Command::new("cargo")
                     .args(["uninstall", &program_name])
@@ -567,10 +583,23 @@ fn run_cargo_command(args: Args) -> Result<()> {
         }
     };
 
-    std::fs::write(
-        program_src_dir.join("main.rs"),
-        program_main_source(&program_contents),
-    )?;
+    let main_source = match &args.command {
+        Some(Test { cases, seed, .. }) => {
+            let options = marigold_grammar::testing::TestOptions {
+                cases: *cases,
+                seed: *seed,
+            };
+            let tests = marigold_grammar::testing::tests(&program_contents, &options)
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            if tests.is_empty() {
+                println!("no tests");
+                return Ok(());
+            }
+            marigold_grammar::testing::harness(&tests, options.seed)
+        }
+        _ => program_main_source(&program_contents),
+    };
+    std::fs::write(program_src_dir.join("main.rs"), main_source)?;
 
     const MARIGOLD_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -599,7 +628,14 @@ tokio = {{ version = "1", features = ["full"]}}
     )?;
 
     let exit_status = {
-        if command == "run" {
+        if command == "test" {
+            // A debug build: faster to compile, and arithmetic overflow panics.
+            Command::new("cargo")
+                .args(["run", "--quiet", "--manifest-path"])
+                .arg(&manifest_path)
+                .spawn()?
+                .wait()?
+        } else if command == "run" {
             let unoptimized = {
                 if let Some(Run {
                     unoptimized,
@@ -863,6 +899,66 @@ mod tests {
             fs::read_to_string(&csv_file).expect("could not read CSV"),
             "0\n1\n2\n"
         );
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_command_reports_each_verdict() {
+        let binary = &*BINARY;
+        let tmp = create_temp_dir("test_command");
+        let marigold_file = tmp.join("verdicts.marigold");
+        fs::write(
+            &marigold_file,
+            r#"
+fn double(x: u8) -> u16 { x as u16 * 2 }
+fn is_even(x: &u16) -> bool { x % 2 == 0 }
+fn small(x: u16) -> bool { x < 6 }
+fn twice(x: i32) -> i32 { x * 2 }
+fn big(x: i32) -> bool { x > 100 }
+fn boom(x: i32) -> i32 { if x == 2 { panic!("boom") } else { x } }
+digits = range(0, 10)
+copy = digits
+bad = range(0, 5).map(boom)
+
+test "all holds" { any(uint[0, 100]).map(double).expect_all(is_even) }
+test "all fails" { any(uint[0, 100]).map(double).expect_all(small) }
+test "none holds" { range(0, 3).map(twice).expect_none(big) }
+test "none fails" { any(uint[0, 100]).map(double).expect_none(small) }
+test "eq holds" { copy.expect_eq(range(0, 10)) }
+test "eq fails" { copy.expect_eq(range(0, 9)) }
+test "count fails" { digits.expect_count(9) }
+test "panic in a stream variable" { bad.expect_none(big) }
+"#,
+        )
+        .expect("could not write test file");
+
+        let output = Command::new(binary)
+            .args(["test", marigold_file.to_str().unwrap()])
+            .env("HOME", &tmp)
+            .env("USERPROFILE", &tmp)
+            .env("MARIGOLD_WORKSPACE_PATH", marigold_workspace_path())
+            .output()
+            .expect("could not run marigold command");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(output.status.code(), Some(1), "{stdout}");
+
+        for passing in ["all holds", "none holds", "eq holds"] {
+            assert!(stdout.contains(&format!("ok   {passing}")), "{stdout}");
+        }
+        for failing in [
+            "all fails",
+            "none fails",
+            "eq fails",
+            "count fails",
+            "panic in a stream variable",
+        ] {
+            assert!(stdout.contains(&format!("FAIL {failing}")), "{stdout}");
+        }
+        assert!(stdout.contains("item 3 is 6"), "{stdout}");
+        assert!(stdout.contains("item 0 is 0"), "{stdout}");
+        assert!(stdout.contains("found 10 items, expected 9"), "{stdout}");
+        assert!(stdout.contains("3 passed, 5 failed"), "{stdout}");
 
         let _ = fs::remove_dir_all(&tmp);
     }

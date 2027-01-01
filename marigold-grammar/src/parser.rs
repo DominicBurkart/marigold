@@ -134,6 +134,12 @@ impl PestParser {
         };
         let index = crate::span_index::SpanIndex::build(pairs.clone());
         let mut diags = Self::semantic_diagnostics(input, pairs, &index);
+        if diags.is_empty() {
+            let options = crate::testing::TestOptions::default();
+            if let Err(e) = crate::testing::tests(input, &options) {
+                diags.push(e.into_diagnostic());
+            }
+        }
         diags.extend(crate::resolver::warnings(&index));
         diags.sort_by_key(|d| (d.range.start, d.range.end));
         diags

@@ -22,8 +22,13 @@ pub struct Token {
 }
 
 const FUNCTIONS: &[&str] = &[
+    "any",
     "cardinality",
     "combinations",
+    "expect_all",
+    "expect_count",
+    "expect_eq",
+    "expect_none",
     "filter",
     "filter_map",
     "fold",
@@ -79,6 +84,7 @@ const KEYWORDS: &[&str] = &[
     "static",
     "struct",
     "super",
+    "test",
     "trait",
     "true",
     "type",

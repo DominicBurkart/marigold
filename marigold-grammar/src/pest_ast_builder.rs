@@ -29,6 +29,8 @@ impl PestAstBuilder {
                                 expressions.push(expr);
                             }
                             Rule::EOI => {} // End of input, ignore
+                            // Tests are not part of the program; see `testing.rs`.
+                            Rule::test_decl => {}
                             _ => {
                                 return Err(format!(
                                     "Unexpected rule in program: {:?}",

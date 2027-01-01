@@ -61,6 +61,21 @@ impl SpanIndex {
                     expr_index = expr_count;
                     expr_count += 1;
                 }
+                // A test sees every declaration before it and is not itself an expression.
+                Rule::test_decl => expr_index = expr_count,
+                Rule::test_source => {
+                    if let Some(first) = pair.into_inner().next() {
+                        index.add_reference(
+                            &first,
+                            Rule::identifier,
+                            ReferenceSource::StreamStart,
+                            expr_index,
+                        );
+                    }
+                }
+                Rule::expect_all | Rule::expect_none => {
+                    index.add_function_ref(&pair, 0, ReferenceSource::FilterFn, expr_index)
+                }
                 Rule::stream_variable_declaration => index.add_variable(&pair, expr_index),
                 Rule::stream => {
                     if let Some(first) = pair.into_inner().next() {

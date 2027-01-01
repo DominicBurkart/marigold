@@ -97,6 +97,7 @@ mod span_index;
 mod sub_spans;
 pub mod symbol_table;
 pub mod symbols;
+pub mod testing;
 mod type_aggregation;
 
 pub mod pest_ast_builder;

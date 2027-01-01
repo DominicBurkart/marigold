@@ -17,7 +17,26 @@ WHITESPACE = _{ " " | "\t" | "\r" | "\n" }
 // A Marigold program is a sequence of top-level expressions. The grammar uses
 // SOI (start of input) and EOI (end of input) to ensure we consume the entire input.
 
-program = { SOI ~ expr* ~ EOI }
+program = { SOI ~ (expr | test_decl)* ~ EOI }
+
+// === Tests ===
+//
+// A test block holds pipelines that end in an assertion. It is not an `expr`, so no
+// code is generated for it in a program; `marigold test` rewrites each assertion into
+// a program of its own (see `testing.rs`).
+
+test_decl = { "test" ~ quoted_string ~ "{" ~ test_assertion* ~ "}" }
+test_assertion = { test_chain ~ "." ~ expect_sink }
+test_chain = { test_source ~ ("." ~ stream_function)* }
+test_source = { any_input | input_function | identifier }
+any_input = { "any(" ~ any_type ~ ")" }
+any_type = { bool_type | bounded_int_type | bounded_uint_type }
+bool_type = { "bool" }
+expect_sink = { expect_all | expect_none | expect_count | expect_eq }
+expect_all = { "expect_all(" ~ free_text_identifier ~ ")" }
+expect_none = { "expect_none(" ~ free_text_identifier ~ ")" }
+expect_count = { "expect_count(" ~ number ~ ")" }
+expect_eq = { "expect_eq(" ~ test_chain ~ ")" }
 
 // === Expression Types ===
 //

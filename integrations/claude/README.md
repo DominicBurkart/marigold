@@ -78,6 +78,8 @@ Errors mean the program is invalid:
 - `input-too-large`: the file is over 10 MiB and was not checked.
 - `invalid-program` and `codegen-error`: the program parses but cannot be
   turned into code; the message says why.
+- `invalid-test`: a `test` block cannot be run by `marigold test`; the message
+  says why.
 - `invalid-bound-operation`: reserved; nothing emits it today.
 
 The only warning is `undefined-stream-variable` for a variable read before it

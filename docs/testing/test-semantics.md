@@ -1,7 +1,8 @@
 # Test semantics
 
-Status: design. The first three sections are the V1 implementation target. All
-other syntax is proposed and does not parse today.
+Status: the first three sections are implemented, with `marigold test`. The
+sections marked V2 or V5, and the ledger section, are proposed and do not parse
+today.
 
 ## A test is a stream
 
@@ -9,16 +10,16 @@ A test is one or more pipelines that end in an assertion. There is no second
 language: stages and functions are the ones programs already use.
 
 ```marigold
-fn double(x: i32) -> i32 { x * 2 }
-fn is_even(x: &i32) -> bool { x % 2 == 0 }
+fn double(x: u16) -> u32 { x as u32 * 2 }
+fn is_even(x: &u32) -> bool { x % 2 == 0 }
 
 test "double gives even numbers" {
-  any(int[0, 1000]).map(double).expect_all(is_even)
+  any(uint[0, 1000]).map(double).expect_all(is_even)
 }
 ```
 
 `test "name" { ... }` is a top-level form. `marigold test file.marigold` runs
-every test and exits non-zero if one fails. `run`, `build`, `install`, `emit`
+every test and exits with status 1 if one fails. `run`, `build`, `install`, `emit`
 and `m!` generate no code for test blocks, so a test cannot change what a
 program does. Functions, structs, enums and stream variables declared outside
 a test are visible inside it.
@@ -34,8 +35,13 @@ An assertion sink is an output function that is only allowed inside a test.
 | `expect_count(n)` | the stream has exactly `n` items |
 | `expect_eq(stream)` | both streams yield equal items in the same order |
 
-A failure names the test, the sink's line and column, and the position of the
-first item that broke it.
+A failure names the test and the sink's line and column, and says what broke
+it: for `expect_all` and `expect_none` the first such item and its position,
+for `expect_count` the number found, for `expect_eq` the first difference. Items
+are compared and shown in their `Debug` form. A panic fails the assertion.
+
+A predicate is a function in the same file with one parameter that returns
+`bool`. `expect_all` and `expect_none` pass on an empty stream.
 
 ## Generators
 
@@ -48,6 +54,9 @@ generator comes from the type and users write none.
   the budget are produced. The seed is printed and `--seed` replays it.
 - Values are produced in ascending order, so the first failing item is the
   smallest failing case that was tried.
+
+`any(int[a, b])` yields the same Rust type as a struct field with that bound:
+the smallest that holds it, unsigned if `a` is not negative.
 
 V1 supports `bool`, `int[min, max]` and `uint[min, max]` with literal bounds.
 Enums, structs and `list<T>[N]` follow. Shrinking of composite values is

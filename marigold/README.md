@@ -113,6 +113,23 @@ they arrive, so the order across streams is unspecified.
 matches the installed CLI version. To build against a local checkout instead,
 set `MARIGOLD_WORKSPACE_PATH` to the checkout's `marigold` crate directory.
 
+### Testing
+
+A `test` block is a pipeline that ends in an assertion. `any(T)` produces values
+of a bounded type, all of them when there are few enough.
+
+```marigold
+fn double(x: u16) -> u32 { x as u32 * 2 }
+fn is_even(x: u32) -> bool { x % 2 == 0 }
+
+test "double gives even numbers" {
+    any(uint[0, 1000]).map(double).expect_all(is_even)
+}
+```
+
+`marigold test file.marigold` runs them. See
+[test semantics](https://github.com/DominicBurkart/marigold/blob/main/docs/testing/test-semantics.md).
+
 ### Static Analysis
 
 Marigold can statically analyze your program's complexity:
