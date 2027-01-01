@@ -109,3 +109,8 @@ summary|snippet|context|raw`, `--limit N`, `--show-noise`, `--color`.
 A runtime panic in a program started by `marigold run` is not mapped: it
 prints a position in the generated file `src/gen.rs`, and the exit status is
 101. A program's own exit status 1 or 2 is indistinguishable from the tool's.
+
+Comments (`// ...` and nested `/* ... */`) are accepted by every command,
+outside function bodies. Lints that the generated glue would raise are
+allowed, and so are your own `unused_imports` and `unused_mut` inside a `fn`
+body; other lints (`unused_variables`, for one) are reported.

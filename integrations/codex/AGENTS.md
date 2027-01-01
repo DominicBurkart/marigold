@@ -12,8 +12,9 @@ still says `ok: true`. Also read the information diagnostics:
 `undefined-stream-variable` (an undeclared name), `undefined-fn` and
 `undefined-struct` mean the name may be a Rust item in scope inside `m!()`, or
 for a stream variable a Rust binding with a `get()` method. Ignore them only in
-that case; otherwise they usually mean a typo, so fix them. The result reports
-`error_count`, `warning_count` and `info_count`.
+that case; otherwise they usually mean a typo, so fix them. An `undefined-fn`
+that `m!()` accepts still fails `marigold build`, which needs the function. The
+result reports `error_count`, `warning_count` and `info_count`.
 
 Error codes:
 
