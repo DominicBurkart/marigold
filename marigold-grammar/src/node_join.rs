@@ -30,7 +30,10 @@
 //! join exactly even if an edit replaced `map(f)` by `map(g)`. A declaration node may extend past
 //! its segment (its range includes the blank space after the declaration), so for it `Exact`
 //! means the same start and an end from the end of the statement up to the start of the next
-//! statement. After the last statement the end is not bounded.
+//! statement. That makes three ways for a stale map to join `Exact` without matching the node's
+//! text: the same range with other text, a longer declaration whose end falls in the blank gap
+//! that the map has before its next statement, and a declaration after the last statement (its
+//! end is not bounded).
 //!
 //! A node whose part is missing from the map (a map without nested segments, a hand-built map)
 //! resolves to the statement if the statement overlaps the node, and to nothing otherwise.
@@ -175,7 +178,8 @@ fn overlaps(a: ByteRange, b: ByteRange) -> bool {
 }
 
 impl NodeJoin {
-    /// Join `nodes` with `map`. Takes time linear in the number of nodes and segments.
+    /// Join `nodes` with `map`. Takes time linear in the number of nodes and segments, apart
+    /// from one sort of the starts of the top-level segments: O((nodes + segments) log segments).
     ///
     /// ```
     /// use marigold_grammar::node_join::{NodeJoin, Precision};

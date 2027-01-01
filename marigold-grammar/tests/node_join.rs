@@ -1312,3 +1312,100 @@ fn m10_precision_and_node_segments_serialize_in_snake_case() {
         r#""statement""#
     );
 }
+
+fn declaration_with_end(src: &str, end: usize) -> Precision {
+    let g = marigold_generate(src).unwrap();
+    let mut nodes = marigold_node_ids(src, PROGRAM);
+    let declaration = nodes
+        .iter_mut()
+        .rev()
+        .find(|n| n.kind == NodeKind::VariableDeclaration)
+        .unwrap();
+    declaration.range.end = end;
+    let id = declaration.id.clone();
+    NodeJoin::new(&g.map, &nodes)
+        .segments(&id)
+        .unwrap()
+        .precision
+}
+
+#[test]
+fn m11_the_next_statement_is_found_when_generated_order_differs_from_source_order() {
+    let src =
+        "range(0, 3).return  \r\n  v0=range(3, 9) . map(f)\n\t\nv1 = range(2, 7)\tenum E3 { A, B }";
+    let g = marigold_generate(src).unwrap();
+    let starts: Vec<usize> = g
+        .map
+        .segments()
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| g.map.parent(*i).is_none())
+        .map(|(_, s)| s.source.start)
+        .collect();
+    assert!(
+        starts.windows(2).any(|w| w[0] > w[1]),
+        "the generated order of {starts:?} must differ from the source order"
+    );
+    let next = src.find("enum").unwrap();
+    let declaration = marigold_node_ids(src, PROGRAM)
+        .into_iter()
+        .rev()
+        .find(|n| n.kind == NodeKind::VariableDeclaration)
+        .unwrap();
+    assert_eq!(declaration.range.end, next);
+    assert_eq!(declaration_with_end(src, next), Precision::Exact);
+    assert_eq!(declaration_with_end(src, next + 1), Precision::Statement);
+}
+
+#[test]
+fn m12_an_item_after_a_declaration_bounds_it_like_a_statement() {
+    assert_eq!(
+        declaration_precision(
+            "x = range(0, 3)\nstruct S { a: u8 }\nx.return",
+            "x = range(0, 3).map(f)\nstruct S { a: u8 }\nx.return"
+        ),
+        Precision::Statement
+    );
+}
+
+#[test]
+fn m13_a_statement_that_starts_where_the_declaration_ends_bounds_it() {
+    assert_eq!(
+        declaration_precision("x = range(0, 3)x.return", "x = range(0, 3)x.return"),
+        Precision::Exact
+    );
+    assert_eq!(
+        declaration_precision("x = range(0, 3)x.return", "x = range(0, 3).map(f)x.return"),
+        Precision::Statement
+    );
+}
+
+#[test]
+fn m14_the_end_of_a_declaration_is_bounded_by_the_next_statement_to_the_byte() {
+    let src = "x = range(0, 3)\n\nx.return";
+    let next = src.find("x.return").unwrap();
+    assert_eq!(declaration_with_end(src, next), Precision::Exact);
+    assert_eq!(declaration_with_end(src, next + 1), Precision::Statement);
+    assert_eq!(declaration_with_end(src, 15), Precision::Exact);
+    assert_eq!(declaration_with_end(src, 14), Precision::Statement);
+}
+
+#[test]
+fn m15_precision_can_be_hashed() {
+    let mut set = std::collections::HashSet::new();
+    set.insert(Precision::Exact);
+    set.insert(Precision::Statement);
+    set.insert(Precision::Exact);
+    assert_eq!(set.len(), 2);
+}
+
+#[test]
+fn m16_a_longer_declaration_ending_in_the_blank_gap_of_the_map_joins_exactly() {
+    assert_eq!(
+        declaration_precision(
+            "x = range(0, 3)                \nx.return",
+            "x = range(0, 3).map(f)\nx.return"
+        ),
+        Precision::Exact
+    );
+}
