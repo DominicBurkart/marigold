@@ -467,4 +467,113 @@ mod corners {
             program.rust
         );
     }
+
+    #[test]
+    fn qa_a_nested_block_comment_after_the_last_token_of_a_declaration_is_trimmed_like_blanks() {
+        let comment = "/* a /* b */ c */";
+        for tail in [
+            comment.to_string(),
+            format!("{comment} {comment}"),
+            format!("// x\n{comment}"),
+        ] {
+            let commented = format!("x = range(0, 5) {tail}\nx.return\n");
+            let blanked = format!(
+                "x = range(0, 5) {}\nx.return\n",
+                tail.chars()
+                    .map(|c| if c == '\n' { '\n' } else { ' ' })
+                    .collect::<String>()
+            );
+            assert_eq!(commented.len(), blanked.len());
+            let a = marigold_generate(&commented).unwrap();
+            let b = marigold_generate(&blanked).unwrap();
+            assert_eq!(a.rust, b.rust);
+            assert_eq!(a.map.segments(), b.map.segments(), "{tail:?}");
+            assert_eq!(
+                serde_json::to_value(&marigold_symbols(&commented).declarations).unwrap(),
+                serde_json::to_value(&marigold_symbols(&blanked).declarations).unwrap(),
+                "{tail:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn qa_overlapping_markers_do_not_close_a_nested_comment_like_rust_does_not() {
+        for src in [
+            "/*/*/\nrange(0, 3).return",
+            "range(0, 3).return /* /*/",
+            "x = range(0, 5) /*/*/\nx.return\n",
+        ] {
+            assert!(
+                marigold_generate(src).is_err(),
+                "{src:?}: rustc: unterminated block comment"
+            );
+        }
+    }
+
+    fn reference_accepts(text: &str, program: &str) -> bool {
+        let bytes = text.as_bytes();
+        let mut i = 0;
+        loop {
+            if text[i..] == *program {
+                return true;
+            }
+            if text[i..].starts_with("//") {
+                match text[i..].find('\n') {
+                    Some(at) => i += at,
+                    None => return false,
+                }
+            } else if text[i..].starts_with("/*") {
+                let mut depth = 0usize;
+                loop {
+                    if text[i..].starts_with("/*") {
+                        depth += 1;
+                        i += 2;
+                    } else if text[i..].starts_with("*/") {
+                        depth -= 1;
+                        i += 2;
+                        if depth == 0 {
+                            break;
+                        }
+                    } else if i < bytes.len() {
+                        i += 1;
+                    } else {
+                        return false;
+                    }
+                }
+            } else if text[i..].starts_with([' ', '\n']) {
+                i += 1;
+            } else {
+                return false;
+            }
+        }
+    }
+
+    #[test]
+    fn every_string_of_slashes_stars_blanks_and_newlines_is_a_comment_exactly_when_rust_says_so() {
+        let alphabet = ['/', '*', ' ', '\n'];
+        let program = "range(0, 3).return\n";
+        let mut strings = vec![String::new()];
+        let mut checked = 0;
+        let mut accepted = 0;
+        for _ in 0..6 {
+            let longer: Vec<String> = strings
+                .iter()
+                .flat_map(|s| alphabet.iter().map(move |c| format!("{s}{c}")))
+                .collect();
+            for prefix in &longer {
+                let text = format!("{prefix}\n{program}");
+                let want = reference_accepts(&text, program);
+                let got = marigold_generate(&text).is_ok();
+                assert_eq!(
+                    got, want,
+                    "{text:?}: rustc strips comments before m!() runs"
+                );
+                checked += 1;
+                accepted += usize::from(want);
+            }
+            strings = longer;
+        }
+        assert_eq!(checked, 5460);
+        assert!(accepted > 500 && accepted < 5000, "{accepted}");
+    }
 }
