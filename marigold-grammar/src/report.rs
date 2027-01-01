@@ -5334,4 +5334,35 @@ mod tests {
         assert_eq!(lines.len(), 2);
         assert!(lines.iter().all(|l| cols(&l.text) <= 60));
     }
+
+    #[test]
+    fn a_hint_joins_several_ids_with_commas_and_keeps_its_flags_in_order() {
+        let only = ["d1".to_string(), "d2".to_string()];
+        assert_eq!(
+            hint_args(&only, Some(Detail::Raw), Some(7), true),
+            [
+                "--only",
+                "d1,d2",
+                "--detail",
+                "raw",
+                "--limit",
+                "7",
+                "--show-noise"
+            ]
+        );
+        assert!(hint_args(&[], None, None, false).is_empty());
+    }
+
+    #[test]
+    fn a_hanging_line_wraps_at_the_width_less_the_indent_and_never_exceeds_the_width() {
+        let lines = hanging("aaaa bbbbb cc", 12);
+        let texts: Vec<String> = lines.iter().map(|l| l.text.clone()).collect();
+        assert_eq!(texts, ["aaaa bbbbb", "  cc"]);
+        assert_eq!(hanging("aaaa bbbbb", 10)[0].text, "aaaa bbbbb");
+        for width in [3usize, 5, 8, 11] {
+            for l in hanging(&"x".repeat(40), width) {
+                assert!(cols(&l.text) <= width, "{width}: {:?}", l.text);
+            }
+        }
+    }
 }

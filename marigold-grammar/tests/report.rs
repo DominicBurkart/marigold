@@ -6154,3 +6154,34 @@ fn r4_w_a_help_lists_its_unmapped_labels_from_the_second_one_up_to_four() {
     );
     assert!(render(5).contains("type 3 (and 1 more)"), "{}", render(5));
 }
+
+#[test]
+fn r4_x_an_echo_names_its_own_original_not_the_first_diagnostic() {
+    let fx = load("report", "n05_two_stage_echoes");
+    let mapped = remap_all(&fx);
+    let r = render_with(
+        &fx,
+        &mapped,
+        &opts(Detail::Snippet).with_show_noise(true).with_limit(20),
+    );
+    let pairs: Vec<(String, String)> = r.json["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|d| {
+            d["echo_of"]
+                .as_str()
+                .map(|o| (d["id"].as_str().unwrap().to_string(), o.to_string()))
+        })
+        .collect();
+    assert_eq!(
+        pairs,
+        [
+            ("d5".to_string(), "d1".to_string()),
+            ("d6".to_string(), "d2".to_string())
+        ]
+    );
+    let d6 = render_with(&fx, &mapped, &opts(Detail::Snippet).with_only(["d6"]));
+    assert!(d6.human.contains("= note: repeat of d2 ("), "{}", d6.human);
+    assert!(!d6.human.contains("repeat of d1"), "{}", d6.human);
+}
