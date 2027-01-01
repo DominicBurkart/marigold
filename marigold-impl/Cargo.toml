@@ -13,6 +13,9 @@ tokio = ["tokio/rt", "tokio/macros", "tokio/sync", "tokio/io-util", "tokio/time"
 async-std = ["dep:async-std", "dep:num_cpus"]
 io = ["dep:tokio", "tokio/io-util", "dep:csv-async", "dep:async-compression", "dep:tokio-util", "dep:flate2", "dep:serde", "arrayvec/serde"]
 bench-instrumentation = []
+# Apache Parquet input and output. The dependencies do not build for WebAssembly, where
+# this feature adds nothing.
+parquet = ["io", "dep:parquet", "dep:serde_arrow", "dep:arrow-array", "dep:arrow-schema"]
 otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:pin-project-lite"]
 otel-otlp = ["otel", "dep:opentelemetry-otlp"]
 
@@ -49,6 +52,10 @@ opentelemetry_sdk = { version = "=0.33.0", default-features = false, features = 
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tokio = { version = "1", default-features = false, optional = true, features = ["full"] }
+arrow-array = { version = "60", default-features = false, optional = true }
+arrow-schema = { version = "60", default-features = false, optional = true }
+parquet = { version = "60", default-features = false, optional = true, features = ["arrow", "async", "brotli", "flate2-zlib-rs", "lz4", "snap", "zstd"] }
+serde_arrow = { version = "0.15.1", optional = true, features = ["arrow-60"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 proptest = "1"
