@@ -51,6 +51,12 @@
 //! a program whose only unknown is the bound input's length. Known exception: the analyzer
 //! reports one item for `permutations_with_replacement(0)` while the runtime yields none (#457).
 //!
+//! An input of constant length is analyzed as that number unless
+//! [`InputSizes::bind_constant`] names it. It is then analyzed as `$name`, so later stages are
+//! written in that size, and [`SymbolicAnalysis::known_sizes`] gives the number it stands for.
+//! Known exception: a `select_all` of constant inputs is counted without the stages inside its
+//! arguments (#521), so the recorded number can be wrong.
+//!
 //! Precision: every resolution is sound, but some are wider than the true count. A
 //! `keep_first_n(0)` over a bound input reports `min($n, 0)` rather than the number 0;
 //! `filter(..).combinations(0)` reports `[1, C($n, 0)]` although the count is always 1; and
@@ -709,14 +715,40 @@ pub struct StreamResolution {
 #[derive(Clone, Debug, Serialize)]
 #[non_exhaustive]
 pub struct SymbolicAnalysis {
-    /// The default analysis, with each bound input contributing its named size.
+    /// The default analysis, with each named input contributing its size name.
     pub program: ProgramComplexity,
     /// One entry per stream-variable declaration and per output stream, by `expr_index`.
     pub streams: Vec<StreamResolution>,
+    #[serde(skip)]
+    known_sizes: SizeBindings,
 }
 
-/// Why [`marigold_analyze_with_sizes`](crate::marigold_analyze_with_sizes) or
-/// [`InputSizes::bind`] failed.
+impl SymbolicAnalysis {
+    /// The lengths of the inputs named with [`InputSizes::bind_constant`], by size name. Passing
+    /// them to [`Resolution::evaluate`] turns the symbolic counts back into numbers. Sizes named
+    /// with [`InputSizes::bind`] are not listed, since their length is unknown.
+    ///
+    /// For a `select_all` with stages inside its arguments the number is wrong (#521):
+    /// `select_all(range(0, 3).permutations(2), range(0, 4))` records 7 and yields 10 items.
+    ///
+    /// ```
+    /// use marigold_grammar::marigold_analyze_with_sizes;
+    /// use marigold_grammar::sizes::InputSizes;
+    /// use num_bigint::BigUint;
+    ///
+    /// let sizes = InputSizes::new().bind_constant(0, "n").unwrap();
+    /// let analysis = marigold_analyze_with_sizes("range(0, 10).permutations(3).return", &sizes).unwrap();
+    /// let last = &analysis.streams[0].stages.last().unwrap().resolution;
+    /// assert_eq!(last.lo().to_string(), "P($n, 3)");
+    /// assert_eq!(last.evaluate(analysis.known_sizes()).hi, Some(BigUint::from(720u32)));
+    /// ```
+    pub fn known_sizes(&self) -> &SizeBindings {
+        &self.known_sizes
+    }
+}
+
+/// Why [`marigold_analyze_with_sizes`](crate::marigold_analyze_with_sizes),
+/// [`InputSizes::bind`] or [`InputSizes::bind_constant`] failed.
 ///
 /// ```
 /// use marigold_grammar::marigold_analyze_with_sizes;
@@ -741,7 +773,8 @@ pub enum SizeAnalysisError {
         /// How many inputs the program has.
         inputs: usize,
     },
-    /// A binding names an input whose size is already known, such as a constant `range`.
+    /// [`InputSizes::bind`] names an input whose size is already known, such as a constant
+    /// `range`.
     InputSizeKnown {
         /// The ordinal that was bound.
         ordinal: usize,
@@ -749,6 +782,18 @@ pub enum SizeAnalysisError {
     /// The size name is not an ASCII letter or underscore followed by letters, digits or
     /// underscores; [`InvalidSizeName::name`] gives the rejected name.
     InvalidParamName(InvalidSizeName),
+    /// [`InputSizes::bind_constant`] names an input whose length is not known at analysis time,
+    /// such as a file.
+    InputSizeUnknown {
+        /// The ordinal that was bound.
+        ordinal: usize,
+    },
+    /// One name is given to inputs of different constant lengths, or to a constant input and an
+    /// input of unknown length.
+    ConflictingSizeValues {
+        /// The shared size name.
+        name: SizeName,
+    },
 }
 
 impl fmt::Display for SizeAnalysisError {
@@ -761,9 +806,18 @@ impl fmt::Display for SizeAnalysisError {
             ),
             SizeAnalysisError::InputSizeKnown { ordinal } => write!(
                 f,
-                "input {ordinal} has a size known at analysis time, so it cannot be bound to a named size"
+                "input {ordinal} has a size known at analysis time: name it with bind_constant instead of bind"
             ),
             SizeAnalysisError::InvalidParamName(error) => write!(f, "{error}"),
+            SizeAnalysisError::InputSizeUnknown { ordinal } => write!(
+                f,
+                "input {ordinal} has no size known at analysis time: name it with bind instead of bind_constant"
+            ),
+            SizeAnalysisError::ConflictingSizeValues { name } => write!(
+                f,
+                "size name {:?} is shared by inputs that are not known to have the same length",
+                name.as_str()
+            ),
         }
     }
 }
@@ -776,9 +830,11 @@ impl From<MarigoldParseError> for SizeAnalysisError {
     }
 }
 
-/// Names for the sizes of inputs, by ordinal. Inputs are numbered from 0 in source order, a
-/// `select_all` is one input, and only inputs whose size is unknown can be bound. Binding the same
-/// name to two inputs makes them share one size; binding an ordinal again replaces its name.
+/// Names for the sizes of inputs, by ordinal. Inputs are numbered from 0 in source order and a
+/// `select_all` is one input. [`bind`](InputSizes::bind) names an input whose size is unknown and
+/// [`bind_constant`](InputSizes::bind_constant) one whose size is constant. Binding the same name
+/// to two inputs makes them share one size, which for constant inputs requires equal lengths;
+/// binding an ordinal again, by either method, replaces its binding.
 ///
 /// ```
 /// use marigold_grammar::marigold_analyze_with_sizes;
@@ -795,7 +851,13 @@ impl From<MarigoldParseError> for SizeAnalysisError {
 /// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InputSizes {
-    by_ordinal: BTreeMap<usize, SizeName>,
+    by_ordinal: BTreeMap<usize, Binding>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Binding {
+    name: SizeName,
+    constant: bool,
 }
 
 impl InputSizes {
@@ -810,8 +872,8 @@ impl InputSizes {
         InputSizes::default()
     }
 
-    /// Names the size of input `ordinal`, replacing an earlier name for the same ordinal. The
-    /// ordinal is checked against the program only when it is analyzed.
+    /// Names the unknown size of input `ordinal`, replacing an earlier binding of the same
+    /// ordinal. The ordinal is checked against the program only when it is analyzed.
     ///
     /// ```
     /// use marigold_grammar::sizes::{InputSizes, SizeAnalysisError};
@@ -823,9 +885,53 @@ impl InputSizes {
     ///     Err(SizeAnalysisError::InvalidParamName(error)) if error.name() == "$n"
     /// ));
     /// ```
-    pub fn bind(mut self, ordinal: usize, name: &str) -> Result<InputSizes, SizeAnalysisError> {
+    pub fn bind(self, ordinal: usize, name: &str) -> Result<InputSizes, SizeAnalysisError> {
+        self.insert(ordinal, name, false)
+    }
+
+    /// Names the constant size of input `ordinal`, such as a `range`, so that the analysis
+    /// writes later stages in `$name` instead of numbers;
+    /// [`SymbolicAnalysis::known_sizes`] keeps the number. It replaces an earlier binding of the
+    /// same ordinal, and the ordinal is checked against the program only when it is analyzed.
+    ///
+    /// Only sizes that come from the input grow: a literal such as the 10 in
+    /// `permutations_with_replacement(10)` stays a number. A `select_all` with stages inside its
+    /// arguments is given the wrong length (#521).
+    ///
+    /// ```
+    /// use marigold_grammar::marigold_analyze_with_sizes;
+    /// use marigold_grammar::sizes::{InputSizes, SizeAnalysisError};
+    ///
+    /// let src = "range(0, 10).permutations(10).return";
+    /// let unnamed = marigold_analyze_with_sizes(src, &InputSizes::new()).unwrap();
+    /// assert_eq!(unnamed.program.program_time.to_string(), "O(1)");
+    ///
+    /// let sizes = InputSizes::new().bind_constant(0, "n").unwrap();
+    /// let named = marigold_analyze_with_sizes(src, &sizes).unwrap();
+    /// assert_eq!(named.program.program_time.to_string(), "O(n!/(n-10)!)");
+    ///
+    /// let file = "struct D { x: i32 }\nread_file(\"d.csv\", csv, struct=D).ok_or_panic().return";
+    /// assert!(matches!(
+    ///     marigold_analyze_with_sizes(file, &sizes),
+    ///     Err(SizeAnalysisError::InputSizeUnknown { ordinal: 0 })
+    /// ));
+    /// ```
+    pub fn bind_constant(
+        self,
+        ordinal: usize,
+        name: &str,
+    ) -> Result<InputSizes, SizeAnalysisError> {
+        self.insert(ordinal, name, true)
+    }
+
+    fn insert(
+        mut self,
+        ordinal: usize,
+        name: &str,
+        constant: bool,
+    ) -> Result<InputSizes, SizeAnalysisError> {
         let name = SizeName::new(name).map_err(SizeAnalysisError::InvalidParamName)?;
-        self.by_ordinal.insert(ordinal, name);
+        self.by_ordinal.insert(ordinal, Binding { name, constant });
         Ok(self)
     }
 }
@@ -835,25 +941,35 @@ pub(crate) fn analyze_with_sizes(
     sizes: &InputSizes,
 ) -> Result<SymbolicAnalysis, SizeAnalysisError> {
     let inputs = input_nodes(expressions);
-    for ordinal in sizes.by_ordinal.keys() {
-        match inputs.get(*ordinal) {
-            None => {
-                return Err(SizeAnalysisError::UnknownInput {
-                    ordinal: *ordinal,
-                    inputs: inputs.len(),
-                })
-            }
-            Some(input) if !matches!(input_cardinality(input), Symbolic::Unknown) => {
-                return Err(SizeAnalysisError::InputSizeKnown { ordinal: *ordinal })
-            }
-            Some(_) => {}
+    let mut lengths: BTreeMap<&SizeName, Option<BigUint>> = BTreeMap::new();
+    for (&ordinal, binding) in &sizes.by_ordinal {
+        let Some(input) = inputs.get(ordinal) else {
+            return Err(SizeAnalysisError::UnknownInput {
+                ordinal,
+                inputs: inputs.len(),
+            });
+        };
+        let length = match (input_cardinality(input), binding.constant) {
+            (Symbolic::Constant(length), true) => Some(length),
+            (Symbolic::Unknown, false) => None,
+            (_, true) => return Err(SizeAnalysisError::InputSizeUnknown { ordinal }),
+            (_, false) => return Err(SizeAnalysisError::InputSizeKnown { ordinal }),
+        };
+        if *lengths
+            .entry(&binding.name)
+            .or_insert_with(|| length.clone())
+            != length
+        {
+            return Err(SizeAnalysisError::ConflictingSizeValues {
+                name: binding.name.clone(),
+            });
         }
     }
 
     let analysis = analyze_nodes_with(
         expressions,
         &|ordinal, input| match sizes.by_ordinal.get(&ordinal) {
-            Some(name) => Symbolic::Param(name.clone()),
+            Some(binding) => Symbolic::Param(binding.name.clone()),
             None => input_cardinality(input),
         },
         true,
@@ -875,6 +991,10 @@ pub(crate) fn analyze_with_sizes(
     Ok(SymbolicAnalysis {
         program: analysis.program,
         streams,
+        known_sizes: lengths
+            .into_iter()
+            .filter_map(|(name, length)| Some((name.clone(), length?)))
+            .collect(),
     })
 }
 
