@@ -340,13 +340,13 @@ fn check_reverse(c: &Case) {
             .and_then(|i| naive_enclosing(c, i))
             .map(|n| &c.nodes[n]);
         assert_eq!(
-            c.join.node_for_generated(&c.g.map, off),
+            c.join.node_for_generated(off),
             want,
             "offset {off} {}",
             ctx()
         );
     }
-    assert_eq!(c.join.node_for_generated(&c.g.map, usize::MAX), None);
+    assert_eq!(c.join.node_for_generated(usize::MAX), None);
 }
 
 fn check_ids(c: &Case) {
@@ -806,14 +806,20 @@ fn j13_generated_order_differs_from_source_order_and_the_join_follows_expr_index
 
 #[test]
 fn j14_hostile_text_in_sources_and_paths() {
+    assert!(marigold_generate("\u{feff}range(0, 1).return").is_err());
     for src in [
         "range(0, 1).write_file(\"mg1-0123456789abcdef\", csv)",
         "read_file(\"\u{1F600}\u{65e5}.csv\", csv, struct=S).ok().return\nstruct S { a: u8 }",
         "x = range(0, 1)\r\nx\r\n\t.\r\nmap(f)\r\n.return",
-        "\u{feff}range(0, 1).return",
-        "range(0, 1).return // \u{202e} \u{0}",
+        "range(0, 1).write_file(\"a\u{202e}b\u{7f}.csv\", csv)",
+        "range(0, 1).write_file(\"//\", csv)",
     ] {
-        for c in cases(src, "hostile", Opts::Plain) {
+        let found = cases(src, "hostile", Opts::Plain);
+        assert!(
+            !found.is_empty(),
+            "{src:?} must generate, or the test checks nothing"
+        );
+        for c in found {
             check_all(&c);
         }
     }
@@ -920,6 +926,11 @@ proptest! {
                     let segment = &g.map.segments()[i];
                     if entry.precision == Precision::Exact && node.kind != NodeKind::VariableDeclaration {
                         prop_assert_eq!(segment.source, node.range);
+                    }
+                    if entry.precision == Precision::Exact && node.kind == NodeKind::VariableDeclaration {
+                        prop_assert_eq!(segment.kind, K::StreamVariable);
+                        prop_assert_eq!(segment.source.start, node.range.start);
+                        prop_assert!(segment.source.end <= node.range.end);
                     }
                     if entry.precision == Precision::Statement {
                         prop_assert!(segment.source.start < node.range.end && node.range.start < segment.source.end || segment.source.start == node.range.start);
@@ -1110,14 +1121,194 @@ fn k06_adapter_bytes_resolve_to_the_enclosing_statement_the_id_in_them_finds_the
     let hit = c.g.map.source_for_generated(at).unwrap();
     let statement = c.g.map.index_of(hit).unwrap();
     assert_eq!(segs[statement].kind, K::ReturningStream);
-    assert_eq!(c.join.node_for_generated(&c.g.map, at), None);
+    assert_eq!(c.join.node_for_generated(at), None);
     let entry = c.join.segments(&function.id).unwrap();
     let leaf = &segs[entry.segments[0]];
     assert_eq!(
-        c.join.node_for_generated(&c.g.map, leaf.generated.start),
+        c.join.node_for_generated(leaf.generated.start),
         Some(function)
     );
     let after = &c.g.rust[leaf.generated.end..segs[statement].generated.end];
     let first = metas_in(after).into_iter().next().unwrap();
     assert_eq!(first.id, function.id.as_str());
+}
+
+fn retarget_write(second: bool) -> Precision {
+    let src = "range(0, 3).write_file(\"o.csv\", csv)";
+    let g = marigold_generate(src).unwrap();
+    let nodes = marigold_node_ids(src, PROGRAM);
+    let mut segs: Vec<Segment> = g.map.segments().to_vec();
+    let writes: Vec<usize> = (0..segs.len())
+        .filter(|&i| segs[i].kind == K::OutputWriteFile)
+        .collect();
+    assert_eq!(writes.len(), 2);
+    segs[writes[second as usize]].source = ByteRange { start: 0, end: 1 };
+    let join = NodeJoin::new(&SourceMap::new(segs), &nodes);
+    let output = nodes.iter().find(|n| n.kind == NodeKind::Output).unwrap();
+    join.segments(&output.id).unwrap().precision
+}
+
+#[test]
+fn m01_a_write_file_output_needs_both_of_its_parts_to_have_the_nodes_range() {
+    assert_eq!(retarget_write(false), Precision::Statement);
+    assert_eq!(retarget_write(true), Precision::Statement);
+}
+
+fn declaration_precision(map_src: &str, node_src: &str) -> Precision {
+    let g = marigold_generate(map_src).unwrap();
+    let nodes = marigold_node_ids(node_src, PROGRAM);
+    let join = NodeJoin::new(&g.map, &nodes);
+    let declaration = &nodes[0];
+    assert_eq!(declaration.kind, NodeKind::VariableDeclaration);
+    join.segments(&declaration.id).unwrap().precision
+}
+
+#[test]
+fn m02_a_declaration_is_exact_only_for_the_statement_of_a_stream_variable() {
+    assert_eq!(
+        declaration_precision(
+            "x = range(0, 1)\n\n\n\nx.return",
+            "x = range(0, 1)\n\n\n\nx.return"
+        ),
+        Precision::Exact
+    );
+    assert_eq!(
+        declaration_precision("range(0, 1).return", "x = range(0, 1)\n\n\n\nx.return"),
+        Precision::Statement
+    );
+}
+
+#[test]
+fn m03_a_declaration_must_start_where_its_statement_does_and_reach_its_end() {
+    assert_eq!(
+        declaration_precision("  x = range(0, 1)", "x = range(0, 1)  "),
+        Precision::Statement
+    );
+    assert_eq!(
+        declaration_precision("x = range(0, 1000000)", "x = range(0, 1)"),
+        Precision::Statement
+    );
+}
+
+#[test]
+fn m04_a_declaration_does_not_reach_past_the_next_statement() {
+    let map_src = "x = range(0, 3)\nx.return";
+    let longer = "x = range(0, 3).map(f).filter(g).map(h)\nx.return";
+    assert_eq!(declaration_precision(map_src, longer), Precision::Statement);
+    assert_eq!(
+        declaration_precision(map_src, "x = range(0, 3)\n\n\nx.return"),
+        Precision::Statement
+    );
+    assert_eq!(
+        declaration_precision(
+            "x = range(0, 3)\n\n\nx.return",
+            "x = range(0, 3)\n\n\nx.return"
+        ),
+        Precision::Exact
+    );
+}
+
+#[test]
+fn m05_a_declaration_without_overlap_has_no_segments() {
+    let src = "x = range(0, 1)";
+    let g = marigold_generate(src).unwrap();
+    let mut nodes = marigold_node_ids(src, PROGRAM);
+    nodes[0].range = ByteRange { start: 20, end: 30 };
+    let join = NodeJoin::new(&g.map, &nodes);
+    assert!(join.segments(&nodes[0].id).is_none());
+    assert!(join.node_by_str(nodes[0].id.as_str()).is_some());
+}
+
+#[test]
+fn m06_a_zero_width_node_belongs_to_the_statement_it_starts_but_not_the_one_it_ends() {
+    let src = "range(0, 5).map(f).return";
+    let g = marigold_generate(src).unwrap();
+    let mut nodes = marigold_node_ids(src, PROGRAM);
+    nodes[1].range = ByteRange { start: 0, end: 0 };
+    nodes[2].range = ByteRange {
+        start: src.len(),
+        end: src.len(),
+    };
+    let join = NodeJoin::new(&g.map, &nodes);
+    assert_eq!(
+        join.segments(&nodes[1].id).unwrap().precision,
+        Precision::Statement
+    );
+    assert!(join.segments(&nodes[2].id).is_none());
+}
+
+#[test]
+fn m07_the_join_answers_from_its_own_map() {
+    let a_src = "range(0, 5).map(double).filter(keep).return";
+    let b_src = "x = range(0, 3)\nrange(0, 5).map(double).return\nx.return";
+    let a = marigold_generate(a_src).unwrap();
+    let b = marigold_generate(b_src).unwrap();
+    let join = NodeJoin::new(&a.map, &marigold_node_ids(a_src, PROGRAM));
+    assert!(b.rust.len() > a.rust.len());
+    for offset in 0..=b.rust.len() {
+        let want = a
+            .map
+            .source_for_generated(offset)
+            .and_then(|s| a.map.index_of(s))
+            .and_then(|i| join.enclosing_node(i));
+        assert_eq!(join.node_for_generated(offset), want, "{offset}");
+    }
+    assert_eq!(join.node_for_generated(a.rust.len()), None);
+}
+
+#[test]
+fn m08_the_statement_of_a_stream_variable_belongs_to_its_declaration() {
+    let src = "x = range(0, 5).map(f)\nx.return";
+    for c in cases(src, "m08", Opts::Plain) {
+        check_all(&c);
+        let declaration = &c.nodes[0];
+        assert_eq!(declaration.kind, NodeKind::VariableDeclaration);
+        let statement =
+            c.g.map
+                .segments()
+                .iter()
+                .position(|s| s.kind == K::StreamVariable)
+                .unwrap();
+        assert_eq!(c.join.node_for_segment(statement), Some(declaration));
+        assert_eq!(c.join.enclosing_node(statement), Some(declaration));
+        let map_fn = c
+            .nodes
+            .iter()
+            .find(|n| n.kind == NodeKind::StreamFunction)
+            .unwrap();
+        let named = c.g.rust.find(map_fn.id.as_str());
+        assert_eq!(named.is_some(), c.label.ends_with("(instrumented)"));
+        if let Some(at) = named {
+            assert_eq!(c.join.node_for_generated(at), Some(declaration));
+        }
+    }
+}
+
+#[test]
+fn m09_a_join_finds_nodes_by_the_text_of_their_id() {
+    let src = "range(0, 5).map(f).return";
+    let c = plain_case("m09", src).unwrap();
+    for node in &c.nodes {
+        assert_eq!(c.join.node_by_str(node.id.as_str()), Some(node));
+        assert_eq!(
+            c.join.segments_by_str(node.id.as_str()),
+            c.join.segments(&node.id)
+        );
+    }
+    assert_eq!(c.join.node_by_str("mg1-0000000000000000"), None);
+    assert_eq!(c.join.segments_by_str(""), None);
+}
+
+#[test]
+fn m10_precision_and_node_segments_serialize_in_snake_case() {
+    let c = plain_case("m10", "range(0, 5).return").unwrap();
+    let input = c.join.segments(&c.nodes[0].id).unwrap();
+    assert_eq!(
+        serde_json::to_string(input).unwrap(),
+        r#"{"segments":[1],"precision":"exact"}"#
+    );
+    assert_eq!(
+        serde_json::to_string(&Precision::Statement).unwrap(),
+        r#""statement""#
+    );
 }

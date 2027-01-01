@@ -71,9 +71,12 @@ async fn span_node_ids_resolve_to_marigold_source_and_generated_code() {
                 .find(|s| attribute(s, "marigold.node_id") == node.id.as_str())
                 .unwrap_or_else(|| panic!("no span for node {:?} of {src:?}", node));
             assert_eq!(attribute(span, "marigold.program"), PROGRAM);
+            let attribute_text = attribute(span, "marigold.node_id");
+            assert_eq!(join.node_by_str(&attribute_text), Some(node));
             let entry = join
-                .segments(&node.id)
+                .segments_by_str(&attribute_text)
                 .expect("every node a span names is in the join");
+            assert_eq!(Some(entry), join.segments(&node.id));
             let segment = &program.map.segments()[entry.segments[0]];
             if entry.precision == Precision::Exact {
                 let after = &program.rust[segment.generated.end..];

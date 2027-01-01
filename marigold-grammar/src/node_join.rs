@@ -26,6 +26,12 @@
 //! | output `return` | the statement (`return` generates no code of its own) | `Statement` |
 //! | stream variable declaration | the declaration (not the runner task) | `Exact` |
 //!
+//! `Exact` means the same range, not the same text: a node and a part that cover the same bytes
+//! join exactly even if an edit replaced `map(f)` by `map(g)`. A declaration node may extend past
+//! its segment (its range includes the blank space after the declaration), so for it `Exact`
+//! means the same start and an end from the end of the statement up to the start of the next
+//! statement. After the last statement the end is not bounded.
+//!
 //! A node whose part is missing from the map (a map without nested segments, a hand-built map)
 //! resolves to the statement if the statement overlaps the node, and to nothing otherwise.
 //! The join never invents a range.
@@ -42,9 +48,10 @@
 //! that collects its whole input (`digits.permutations(2)`) reads `digits.get()` before the
 //! deferred block that holds its adapters, and a `write_file` has a region on each side of the
 //! stream. The bytes of an adapter (`telemetry::instrument(`, `, NodeMeta::new(..)`) belong to
-//! no part: they resolve to the enclosing statement and [`NodeJoin::node_for_generated`] gives
-//! `None` for them; the id they carry is in the text, and [`NodeJoin::segments`] turns it back
-//! into the part.
+//! no part: they resolve to the enclosing statement, and [`NodeJoin::node_for_generated`] gives
+//! `None` for a returning statement and the declaration node for the statement of a stream
+//! variable (the declaration owns its statement). The id an adapter carries is in the text, and
+//! [`NodeJoin::segments_by_str`] turns it back into the part.
 //!
 //! # Instrumented code and the id namespace
 //!
@@ -91,6 +98,7 @@
 use crate::diagnostics::ByteRange;
 use crate::node_ids::{NodeId, NodeInfo, NodeKind};
 use crate::source_map::{SegmentKind, SourceMap};
+use serde::Serialize;
 use std::collections::HashMap;
 
 #[cfg(test)]
@@ -114,7 +122,12 @@ pub(crate) fn join_steps() -> usize {
 }
 
 /// How closely the segments of a node pin it down.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+///
+/// Not the same type as [`crate::remap::Precision`], which says how closely a rustc diagnostic
+/// could be placed in the Marigold source; this one says whether a node has code of its own in
+/// a [`SourceMap`]. Serializes as `"exact"` or `"statement"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Precision {
     /// The segments are the node's own code.
@@ -123,23 +136,26 @@ pub enum Precision {
     Statement,
 }
 
-/// Where a node is in a [`SourceMap`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Where a node is in a [`SourceMap`]. Serializes as `{"segments": [..], "precision": ".."}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct NodeSegments {
     /// Indexes into [`SourceMap::segments`], in generated order: none is repeated, and there
     /// are two for `write_file` (the code before the stream, then the code after it) and one
     /// otherwise.
     pub segments: Vec<usize>,
+    /// Whether [`segments`](Self::segments) are the node's own code ([`Precision::Exact`]) or
+    /// the statement that holds it ([`Precision::Statement`]).
     pub precision: Precision,
 }
 
 /// The join of one program's nodes with its source map. See the [module documentation](self).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NodeJoin {
+    map: SourceMap,
     nodes: Vec<NodeInfo>,
     segments_of: Vec<Option<NodeSegments>>,
-    by_id: HashMap<NodeId, usize>,
+    by_id: HashMap<String, usize>,
     owner: Vec<Option<usize>>,
     enclosing: Vec<Option<usize>>,
 }
@@ -184,9 +200,13 @@ impl NodeJoin {
     pub fn new(map: &SourceMap, nodes: &[NodeInfo]) -> NodeJoin {
         let segments = map.segments();
         let mut statements: HashMap<usize, usize> = HashMap::new();
+        let mut starts: Vec<usize> = Vec::new();
         for (index, segment) in segments.iter().enumerate() {
             #[cfg(test)]
             count_join_step();
+            if map.parent(index).is_none() {
+                starts.push(segment.source.start);
+            }
             let is_stream = matches!(
                 segment.kind,
                 SegmentKind::StreamVariable
@@ -197,6 +217,7 @@ impl NodeJoin {
                 statements.entry(segment.expr_index).or_insert(index);
             }
         }
+        starts.sort_unstable();
         let mut chains: HashMap<usize, (Vec<usize>, Vec<usize>)> = HashMap::new();
         for (&expr, &statement) in &statements {
             let (mut chain, mut writes) = (Vec::new(), Vec::new());
@@ -254,9 +275,14 @@ impl NodeJoin {
                         fallback()
                     }
                     NodeKind::VariableDeclaration => {
+                        let next_statement = starts
+                            .get(starts.partition_point(|&start| start < statement_source.end))
+                            .copied()
+                            .unwrap_or(usize::MAX);
                         if segments[statement].kind == SegmentKind::StreamVariable
                             && node.range.start == statement_source.start
                             && node.range.end >= statement_source.end
+                            && node.range.end <= next_statement
                         {
                             Some(exact(vec![statement]))
                         } else {
@@ -295,9 +321,12 @@ impl NodeJoin {
 
         let mut by_id = HashMap::new();
         for (position, node) in nodes.iter().enumerate() {
-            by_id.entry(node.id.clone()).or_insert(position);
+            by_id
+                .entry(node.id.as_str().to_string())
+                .or_insert(position);
         }
         NodeJoin {
+            map: map.clone(),
             nodes: nodes.to_vec(),
             segments_of,
             by_id,
@@ -313,7 +342,8 @@ impl NodeJoin {
 
     /// The segments of the node with this id; `None` for an id that is not one of the
     /// [`nodes`](Self::nodes) and for a node whose statement is not in the map (a declaration
-    /// without a stream, a node of another source).
+    /// without a stream, a node of another source). To tell the two apart, ask
+    /// [`node_by_str`](Self::node_by_str).
     ///
     /// ```
     /// use marigold_grammar::node_join::{NodeJoin, Precision};
@@ -332,13 +362,42 @@ impl NodeJoin {
     /// assert!(join.segments(&other[0].id).is_none());
     /// ```
     pub fn segments(&self, id: &NodeId) -> Option<&NodeSegments> {
+        self.segments_by_str(id.as_str())
+    }
+
+    /// Like [`segments`](Self::segments), for the text of an id such as the `marigold.node_id`
+    /// attribute of a span.
+    ///
+    /// ```
+    /// use marigold_grammar::node_join::NodeJoin;
+    /// use marigold_grammar::{marigold_generate, marigold_node_ids};
+    ///
+    /// let src = "range(0, 5).map(double).return";
+    /// let program = marigold_generate(src).unwrap();
+    /// let nodes = marigold_node_ids(src, "demo");
+    /// let join = NodeJoin::new(&program.map, &nodes);
+    ///
+    /// let attribute = nodes[1].id.as_str().to_string();
+    /// let part = &join.segments_by_str(&attribute).unwrap().segments;
+    /// assert_eq!(program.map.segments()[part[0]].source, nodes[1].range);
+    /// assert!(join.segments_by_str("mg1-0000000000000000").is_none());
+    /// ```
+    pub fn segments_by_str(&self, id: &str) -> Option<&NodeSegments> {
         let position = *self.by_id.get(id)?;
         self.segments_of[position].as_ref()
     }
 
+    /// The node with this id, given as the text of an id. `None` for an id that is not one of
+    /// the [`nodes`](Self::nodes): a node that is known but has no segment in the map is
+    /// `Some` here and `None` in [`segments_by_str`](Self::segments_by_str).
+    pub fn node_by_str(&self, id: &str) -> Option<&NodeInfo> {
+        self.nodes.get(*self.by_id.get(id)?)
+    }
+
     /// The node whose own code is segment `index`: an [`Precision::Exact`] segment of a node.
-    /// `None` for statements, for the parts of a `select_all` argument and for an index out
-    /// of range.
+    /// `None` for the statement of a returning or non-returning stream (`return` generates no
+    /// code of its own), for the parts of a `select_all` argument and for an index out of range.
+    /// The statement of a stream variable is the code of its declaration node.
     pub fn node_for_segment(&self, index: usize) -> Option<&NodeInfo> {
         let position = (*self.owner.get(index)?)?;
         self.nodes.get(position)
@@ -346,8 +405,9 @@ impl NodeJoin {
 
     /// The node of segment `index` or, failing that, of its closest enclosing segment that has
     /// one: the `select_all` input for the parts of its arguments. A stream variable's runner
-    /// belongs to the declaration node. `None` for a stream statement itself, for glue and for
-    /// an index out of range.
+    /// belongs to the declaration node, and so does the statement of a stream variable and
+    /// everything nested in it that no node owns. `None` for the statement of a returning or
+    /// non-returning stream, for glue and for an index out of range.
     pub fn enclosing_node(&self, index: usize) -> Option<&NodeInfo> {
         let position = (*self.enclosing.get(index)?)?;
         self.nodes.get(position)
@@ -355,7 +415,8 @@ impl NodeJoin {
 
     /// The node that the byte at `offset` of the generated code belongs to: the node of the
     /// innermost segment that holds it ([`SourceMap::source_for_generated`]), see
-    /// [`enclosing_node`](Self::enclosing_node). `map` must be the map this join was built from.
+    /// [`enclosing_node`](Self::enclosing_node). The offset is into the code of the map this
+    /// join was built from; the join keeps its own copy of that map.
     ///
     /// ```
     /// use marigold_grammar::node_join::NodeJoin;
@@ -367,12 +428,12 @@ impl NodeJoin {
     /// let join = NodeJoin::new(&program.map, &nodes);
     ///
     /// let at = program.rust.find("iter(0..5)").unwrap();
-    /// assert_eq!(join.node_for_generated(&program.map, at), Some(&nodes[0]));
-    /// assert_eq!(join.node_for_generated(&program.map, 0), None);
+    /// assert_eq!(join.node_for_generated(at), Some(&nodes[0]));
+    /// assert_eq!(join.node_for_generated(0), None);
     /// ```
-    pub fn node_for_generated(&self, map: &SourceMap, offset: usize) -> Option<&NodeInfo> {
-        let segment = map.source_for_generated(offset)?;
-        self.enclosing_node(map.index_of(segment)?)
+    pub fn node_for_generated(&self, offset: usize) -> Option<&NodeInfo> {
+        let segment = self.map.source_for_generated(offset)?;
+        self.enclosing_node(self.map.index_of(segment)?)
     }
 }
 
