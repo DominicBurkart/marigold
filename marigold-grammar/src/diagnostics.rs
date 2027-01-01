@@ -153,7 +153,7 @@ impl Diagnostic {
         Self::error(
             ByteRange { start, end },
             "syntax-error",
-            e.variant.message().into_owned(),
+            syntax_error_message(&e.variant),
         )
     }
 
@@ -261,5 +261,77 @@ mod tests {
             serde_json::to_string(&Severity::Information).unwrap(),
             "\"information\""
         );
+    }
+}
+
+/// What the grammar expected at a syntax error, in words: `expected stream_function or
+/// output_function` becomes `expected a stream function such as `.map(f)`, or an output function
+/// (`.return` or `.write_file(...)`)`. Rules without a phrase here are named by their own name
+/// with spaces for underscores, so a rule added to the grammar later is still readable.
+pub(crate) fn rule_words(rule: &str) -> String {
+    let words = match rule {
+        "program" | "expr" => "a stream, a stream variable, a struct, an enum or a fn",
+        "EOI" => "the end of the program",
+        "stream" | "input_and_maybe_stream_functions" => "a stream such as `range(0, 10).return`",
+        "stream_variable_declaration" => "a stream variable such as `x = range(0, 10)`",
+        "input_function" | "range_input" => {
+            "an input such as `range(0, 10)`, `read_file(...)` or `select_all(...)`"
+        }
+        "stream_function" => "a stream function such as `.map(f)` or `.filter(f)`",
+        "output_function" => "an output function (`.return` or `.write_file(...)`)",
+        "identifier" | "free_text_identifier" => "a name",
+        "type_identifier" | "type_expr" | "type_annotation" => "a type",
+        "free_text_literal" => "a number or a name",
+        "inclusive_marker" => "`=`",
+        "quoted_string" => "a string in double quotes",
+        "number" => "a number",
+        "struct_decl" => "a struct declaration",
+        "enum_decl" => "an enum declaration",
+        "fn_decl" => "a fn declaration",
+        "fn_body" => "a function body in braces",
+        "field_type" | "optional_type" | "primitive_type" => "a field type",
+        "default_variant" => "a `default` variant",
+        "write_file_format" => "a file format such as `csv`",
+        "compression_type" => "`none` or `gz`",
+        "boolean_value" => "`true` or `false`",
+        other => return other.replace('_', " "),
+    };
+    words.to_string()
+}
+
+fn join_words(rules: &[String]) -> String {
+    let mut words: Vec<String> = Vec::new();
+    for word in rules.iter().map(|r| rule_words(r)) {
+        if !words.contains(&word) {
+            words.push(word);
+        }
+    }
+    match words.as_slice() {
+        [] => String::new(),
+        [one] => one.clone(),
+        [init @ .., last] => format!("{} or {last}", init.join(", ")),
+    }
+}
+
+fn syntax_error_message<R: pest::RuleType>(variant: &pest::error::ErrorVariant<R>) -> String {
+    match variant {
+        pest::error::ErrorVariant::ParsingError {
+            positives,
+            negatives,
+        } => {
+            let names =
+                |rules: &[R]| -> Vec<String> { rules.iter().map(|r| format!("{r:?}")).collect() };
+            match (positives.is_empty(), negatives.is_empty()) {
+                (false, true) => format!("expected {}", join_words(&names(positives))),
+                (true, false) => format!("unexpected {}", join_words(&names(negatives))),
+                (false, false) => format!(
+                    "unexpected {}; expected {}",
+                    join_words(&names(negatives)),
+                    join_words(&names(positives))
+                ),
+                (true, true) => "unknown parsing error".to_string(),
+            }
+        }
+        pest::error::ErrorVariant::CustomError { message } => message.clone(),
     }
 }

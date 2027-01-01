@@ -1005,3 +1005,72 @@ fn redeclaration_errors_are_capped_with_one_summary() {
     );
     assert_eq!(diags.len(), 51);
 }
+
+#[test]
+fn syntax_errors_say_what_was_expected_in_words_not_in_rule_names() {
+    let cases: &[(&str, &str)] = &[
+        (
+            "range(0, 3).map(double).retur",
+            "expected a stream function such as `.map(f)` or `.filter(f)` or an output function (`.return` or `.write_file(...)`)",
+        ),
+        ("range(0, 3).filter(f).", "expected a stream function such as"),
+        ("7", "expected a stream, a stream variable, a struct, an enum or a fn"),
+        ("struct { a: i32 }", "expected a name"),
+        ("x = ", "expected a name or an input such as `range(0, 10)`"),
+        ("range(0 3).return", "expected a name"),
+    ];
+    for (src, wanted) in cases {
+        let diags = marigold_check(src);
+        let error = diags
+            .iter()
+            .find(|d| d.code == "syntax-error")
+            .unwrap_or_else(|| panic!("{src:?}: {diags:?}"));
+        assert!(
+            error.message.contains(wanted),
+            "{src:?}: {:?} should contain {wanted:?}",
+            error.message
+        );
+    }
+}
+
+#[test]
+fn no_grammar_rule_name_reaches_a_syntax_error_message() {
+    let broken = [
+        "range(0, 3).map(double",
+        "range(0 3).return",
+        "x = ",
+        "struct { a: i32 }",
+        "range(0,3).map(.return",
+        "enum E {",
+        "fn f( -> i32 { 1 }",
+        "struct S { a: int[1, ] }",
+        "range(0, 3).write_file(\"o.csv\", csv, compression=zip)",
+        "read_file(\"a.csv\", csv, struct=).return",
+        "select_all(range(0, 3)",
+        "x = range(0, 3)\nx.",
+        "enum E { A = }",
+        "range(0, =).return",
+    ];
+    for src in broken {
+        for d in marigold_check(src)
+            .iter()
+            .filter(|d| d.code == "syntax-error")
+        {
+            let outside_code: String = d
+                .message
+                .split('`')
+                .step_by(2)
+                .collect::<Vec<_>>()
+                .join(" ");
+            for word in outside_code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {
+                assert!(
+                    !(word.contains('_')
+                        && word.chars().all(|c| c.is_ascii_lowercase() || c == '_')),
+                    "{src:?}: the rule name `{word}` is in {:?}",
+                    d.message
+                );
+            }
+            assert!(!d.message.contains("EOI"), "{src:?}: {:?}", d.message);
+        }
+    }
+}
