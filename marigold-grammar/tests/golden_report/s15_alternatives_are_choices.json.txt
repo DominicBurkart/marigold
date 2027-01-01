@@ -59,9 +59,10 @@
               "--only",
               "d1",
               "--detail",
-              "snippet"
+              "snippet",
+              "--show-noise"
             ],
-            "command": "marigold build --only d1 --detail snippet"
+            "command": "marigold build --only d1 --detail snippet --show-noise"
           },
           {
             "why": "expand",
@@ -78,9 +79,10 @@
               "--only",
               "d1",
               "--detail",
-              "context"
+              "context",
+              "--show-noise"
             ],
-            "command": "marigold build --only d1 --detail context"
+            "command": "marigold build --only d1 --detail context --show-noise"
           },
           {
             "why": "expand",
@@ -93,9 +95,10 @@
               "--only",
               "d1",
               "--detail",
-              "raw"
+              "raw",
+              "--show-noise"
             ],
-            "command": "marigold build --only d1 --detail raw"
+            "command": "marigold build --only d1 --detail raw --show-noise"
           }
         ]
       }
@@ -141,9 +144,10 @@
               "--only",
               "d2",
               "--detail",
-              "snippet"
+              "snippet",
+              "--show-noise"
             ],
-            "command": "marigold build --only d2 --detail snippet"
+            "command": "marigold build --only d2 --detail snippet --show-noise"
           },
           {
             "why": "expand",
@@ -160,9 +164,10 @@
               "--only",
               "d2",
               "--detail",
-              "context"
+              "context",
+              "--show-noise"
             ],
-            "command": "marigold build --only d2 --detail context"
+            "command": "marigold build --only d2 --detail context --show-noise"
           },
           {
             "why": "expand",
@@ -175,9 +180,10 @@
               "--only",
               "d2",
               "--detail",
-              "raw"
+              "raw",
+              "--show-noise"
             ],
-            "command": "marigold build --only d2 --detail raw"
+            "command": "marigold build --only d2 --detail raw --show-noise"
           }
         ]
       }
@@ -223,9 +229,10 @@
               "--only",
               "d3",
               "--detail",
-              "snippet"
+              "snippet",
+              "--show-noise"
             ],
-            "command": "marigold build --only d3 --detail snippet"
+            "command": "marigold build --only d3 --detail snippet --show-noise"
           },
           {
             "why": "expand",
@@ -242,9 +249,10 @@
               "--only",
               "d3",
               "--detail",
-              "context"
+              "context",
+              "--show-noise"
             ],
-            "command": "marigold build --only d3 --detail context"
+            "command": "marigold build --only d3 --detail context --show-noise"
           },
           {
             "why": "expand",
@@ -257,9 +265,10 @@
               "--only",
               "d3",
               "--detail",
-              "raw"
+              "raw",
+              "--show-noise"
             ],
-            "command": "marigold build --only d3 --detail raw"
+            "command": "marigold build --only d3 --detail raw --show-noise"
           }
         ]
       }
@@ -292,9 +301,10 @@
               "--only",
               "d4",
               "--detail",
-              "snippet"
+              "snippet",
+              "--show-noise"
             ],
-            "command": "marigold build --only d4 --detail snippet"
+            "command": "marigold build --only d4 --detail snippet --show-noise"
           },
           {
             "why": "expand",
@@ -311,9 +321,10 @@
               "--only",
               "d4",
               "--detail",
-              "context"
+              "context",
+              "--show-noise"
             ],
-            "command": "marigold build --only d4 --detail context"
+            "command": "marigold build --only d4 --detail context --show-noise"
           },
           {
             "why": "expand",
@@ -326,9 +337,10 @@
               "--only",
               "d4",
               "--detail",
-              "raw"
+              "raw",
+              "--show-noise"
             ],
-            "command": "marigold build --only d4 --detail raw"
+            "command": "marigold build --only d4 --detail raw --show-noise"
           }
         ]
       }
@@ -400,9 +412,10 @@
               "--only",
               "d1",
               "--detail",
-              "context"
+              "context",
+              "--show-noise"
             ],
-            "command": "marigold build --only d1 --detail context"
+            "command": "marigold build --only d1 --detail context --show-noise"
           },
           {
             "why": "expand",
@@ -415,9 +428,10 @@
               "--only",
               "d1",
               "--detail",
-              "raw"
+              "raw",
+              "--show-noise"
             ],
-            "command": "marigold build --only d1 --detail raw"
+            "command": "marigold build --only d1 --detail raw --show-noise"
           }
         ]
       },
@@ -514,9 +528,10 @@
               "--only",
               "d2",
               "--detail",
-              "snippet"
+              "snippet",
+              "--show-noise"
             ],
-            "command": "marigold build --only d2 --detail snippet"
+            "command": "marigold build --only d2 --detail snippet --show-noise"
           },
           {
             "why": "expand",
@@ -533,9 +548,10 @@
               "--only",
               "d2",
               "--detail",
-              "context"
+              "context",
+              "--show-noise"
             ],
-            "command": "marigold build --only d2 --detail context"
+            "command": "marigold build --only d2 --detail context --show-noise"
           },
           {
             "why": "expand",
@@ -548,9 +564,10 @@
               "--only",
               "d2",
               "--detail",
-              "raw"
+              "raw",
+              "--show-noise"
             ],
-            "command": "marigold build --only d2 --detail raw"
+            "command": "marigold build --only d2 --detail raw --show-noise"
           }
         ]
       }
@@ -596,9 +613,10 @@
               "--only",
               "d3",
               "--detail",
-              "snippet"
+              "snippet",
+              "--show-noise"
             ],
-            "command": "marigold build --only d3 --detail snippet"
+            "command": "marigold build --only d3 --detail snippet --show-noise"
           },
           {
             "why": "expand",
@@ -615,9 +633,10 @@
               "--only",
               "d3",
               "--detail",
-              "context"
+              "context",
+              "--show-noise"
             ],
-            "command": "marigold build --only d3 --detail context"
+            "command": "marigold build --only d3 --detail context --show-noise"
           },
           {
             "why": "expand",
@@ -630,9 +649,10 @@
               "--only",
               "d3",
               "--detail",
-              "raw"
+              "raw",
+              "--show-noise"
             ],
-            "command": "marigold build --only d3 --detail raw"
+            "command": "marigold build --only d3 --detail raw --show-noise"
           }
         ]
       }
@@ -665,9 +685,10 @@
               "--only",
               "d4",
               "--detail",
-              "snippet"
+              "snippet",
+              "--show-noise"
             ],
-            "command": "marigold build --only d4 --detail snippet"
+            "command": "marigold build --only d4 --detail snippet --show-noise"
           },
           {
             "why": "expand",
@@ -684,9 +705,10 @@
               "--only",
               "d4",
               "--detail",
-              "context"
+              "context",
+              "--show-noise"
             ],
-            "command": "marigold build --only d4 --detail context"
+            "command": "marigold build --only d4 --detail context --show-noise"
           },
           {
             "why": "expand",
@@ -699,9 +721,10 @@
               "--only",
               "d4",
               "--detail",
-              "raw"
+              "raw",
+              "--show-noise"
             ],
-            "command": "marigold build --only d4 --detail raw"
+            "command": "marigold build --only d4 --detail raw --show-noise"
           }
         ]
       }
@@ -784,9 +807,10 @@
               "--only",
               "d1",
               "--detail",
-              "raw"
+              "raw",
+              "--show-noise"
             ],
-            "command": "marigold build --only d1 --detail raw"
+            "command": "marigold build --only d1 --detail raw --show-noise"
           }
         ]
       },
@@ -929,9 +953,10 @@
               "--only",
               "d2",
               "--detail",
-              "snippet"
+              "snippet",
+              "--show-noise"
             ],
-            "command": "marigold build --only d2 --detail snippet"
+            "command": "marigold build --only d2 --detail snippet --show-noise"
           },
           {
             "why": "expand",
@@ -948,9 +973,10 @@
               "--only",
               "d2",
               "--detail",
-              "context"
+              "context",
+              "--show-noise"
             ],
-            "command": "marigold build --only d2 --detail context"
+            "command": "marigold build --only d2 --detail context --show-noise"
           },
           {
             "why": "expand",
@@ -963,9 +989,10 @@
               "--only",
               "d2",
               "--detail",
-              "raw"
+              "raw",
+              "--show-noise"
             ],
-            "command": "marigold build --only d2 --detail raw"
+            "command": "marigold build --only d2 --detail raw --show-noise"
           }
         ]
       }
@@ -1011,9 +1038,10 @@
               "--only",
               "d3",
               "--detail",
-              "snippet"
+              "snippet",
+              "--show-noise"
             ],
-            "command": "marigold build --only d3 --detail snippet"
+            "command": "marigold build --only d3 --detail snippet --show-noise"
           },
           {
             "why": "expand",
@@ -1030,9 +1058,10 @@
               "--only",
               "d3",
               "--detail",
-              "context"
+              "context",
+              "--show-noise"
             ],
-            "command": "marigold build --only d3 --detail context"
+            "command": "marigold build --only d3 --detail context --show-noise"
           },
           {
             "why": "expand",
@@ -1045,9 +1074,10 @@
               "--only",
               "d3",
               "--detail",
-              "raw"
+              "raw",
+              "--show-noise"
             ],
-            "command": "marigold build --only d3 --detail raw"
+            "command": "marigold build --only d3 --detail raw --show-noise"
           }
         ]
       }
@@ -1080,9 +1110,10 @@
               "--only",
               "d4",
               "--detail",
-              "snippet"
+              "snippet",
+              "--show-noise"
             ],
-            "command": "marigold build --only d4 --detail snippet"
+            "command": "marigold build --only d4 --detail snippet --show-noise"
           },
           {
             "why": "expand",
@@ -1099,9 +1130,10 @@
               "--only",
               "d4",
               "--detail",
-              "context"
+              "context",
+              "--show-noise"
             ],
-            "command": "marigold build --only d4 --detail context"
+            "command": "marigold build --only d4 --detail context --show-noise"
           },
           {
             "why": "expand",
@@ -1114,9 +1146,10 @@
               "--only",
               "d4",
               "--detail",
-              "raw"
+              "raw",
+              "--show-noise"
             ],
-            "command": "marigold build --only d4 --detail raw"
+            "command": "marigold build --only d4 --detail raw --show-noise"
           }
         ]
       }
@@ -1331,9 +1364,10 @@
               "--only",
               "d2",
               "--detail",
-              "snippet"
+              "snippet",
+              "--show-noise"
             ],
-            "command": "marigold build --only d2 --detail snippet"
+            "command": "marigold build --only d2 --detail snippet --show-noise"
           },
           {
             "why": "expand",
@@ -1350,9 +1384,10 @@
               "--only",
               "d2",
               "--detail",
-              "context"
+              "context",
+              "--show-noise"
             ],
-            "command": "marigold build --only d2 --detail context"
+            "command": "marigold build --only d2 --detail context --show-noise"
           },
           {
             "why": "expand",
@@ -1365,9 +1400,10 @@
               "--only",
               "d2",
               "--detail",
-              "raw"
+              "raw",
+              "--show-noise"
             ],
-            "command": "marigold build --only d2 --detail raw"
+            "command": "marigold build --only d2 --detail raw --show-noise"
           }
         ]
       }
@@ -1413,9 +1449,10 @@
               "--only",
               "d3",
               "--detail",
-              "snippet"
+              "snippet",
+              "--show-noise"
             ],
-            "command": "marigold build --only d3 --detail snippet"
+            "command": "marigold build --only d3 --detail snippet --show-noise"
           },
           {
             "why": "expand",
@@ -1432,9 +1469,10 @@
               "--only",
               "d3",
               "--detail",
-              "context"
+              "context",
+              "--show-noise"
             ],
-            "command": "marigold build --only d3 --detail context"
+            "command": "marigold build --only d3 --detail context --show-noise"
           },
           {
             "why": "expand",
@@ -1447,9 +1485,10 @@
               "--only",
               "d3",
               "--detail",
-              "raw"
+              "raw",
+              "--show-noise"
             ],
-            "command": "marigold build --only d3 --detail raw"
+            "command": "marigold build --only d3 --detail raw --show-noise"
           }
         ]
       }
@@ -1482,9 +1521,10 @@
               "--only",
               "d4",
               "--detail",
-              "snippet"
+              "snippet",
+              "--show-noise"
             ],
-            "command": "marigold build --only d4 --detail snippet"
+            "command": "marigold build --only d4 --detail snippet --show-noise"
           },
           {
             "why": "expand",
@@ -1501,9 +1541,10 @@
               "--only",
               "d4",
               "--detail",
-              "context"
+              "context",
+              "--show-noise"
             ],
-            "command": "marigold build --only d4 --detail context"
+            "command": "marigold build --only d4 --detail context --show-noise"
           },
           {
             "why": "expand",
@@ -1516,9 +1557,10 @@
               "--only",
               "d4",
               "--detail",
-              "raw"
+              "raw",
+              "--show-noise"
             ],
-            "command": "marigold build --only d4 --detail raw"
+            "command": "marigold build --only d4 --detail raw --show-noise"
           }
         ]
       }
