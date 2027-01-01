@@ -8,6 +8,7 @@ use marigold_grammar::sizes::{
 };
 use marigold_grammar::{marigold_analyze, marigold_analyze_with_sizes};
 use num_bigint::BigUint;
+use proptest::prelude::*;
 use serde_json::json;
 
 const PERMUTATIONS: &str =
@@ -640,4 +641,261 @@ fn stages_whose_counts_are_too_large_to_compute_keep_the_resolution_invariants()
     let capped = analyze("range(0, 1000000).permutations(52429).return", &[]);
     let range = last(&capped.streams[0]).evaluate(&SizeBindings::new());
     assert_eq!((range.lo, range.hi), (None, None));
+}
+
+fn constant_sizes(bindings: &[(usize, &str)]) -> InputSizes {
+    let mut sizes = InputSizes::new();
+    for (ordinal, name) in bindings {
+        sizes = sizes.bind_constant(*ordinal, name).expect("valid binding");
+    }
+    sizes
+}
+
+fn analyze_named(source: &str, bindings: &[(usize, &str)]) -> SymbolicAnalysis {
+    marigold_analyze_with_sizes(source, &constant_sizes(bindings))
+        .unwrap_or_else(|e| panic!("analysis failed: {e}"))
+}
+
+fn known(values: &[(&str, u64)]) -> SizeBindings {
+    values
+        .iter()
+        .map(|(name, value)| (SizeName::new(name).unwrap(), BigUint::from(*value)))
+        .collect()
+}
+
+fn lows(stream: &StreamResolution) -> Vec<String> {
+    stream
+        .stages
+        .iter()
+        .map(|stage| stage.resolution.lo().to_string())
+        .collect()
+}
+
+const DATA: &str = "struct D { x: i32 }\n";
+const FILE: &str = "read_file(\"d.csv\", csv, struct=D).ok_or_panic()";
+
+#[test]
+fn a_named_constant_input_is_analyzed_as_a_size() {
+    let analysis = analyze_named("range(0, 10).permutations(10).return", &[(0, "n")]);
+    assert_eq!(lows(&analysis.streams[0]), ["$n", "P($n, 10)"]);
+    assert_eq!(analysis.program.program_time.to_string(), "O(n!/(n-10)!)");
+    assert_eq!(analysis.program.program_space, ComplexityClass::ON);
+    assert_eq!(analysis.known_sizes(), &known(&[("n", 10)]));
+    assert_eq!(
+        last(&analysis.streams[0])
+            .evaluate(analysis.known_sizes())
+            .hi,
+        big(3_628_800)
+    );
+}
+
+#[test]
+fn an_unnamed_constant_input_stays_constant() {
+    for (source, count) in [
+        ("range(0, 10).permutations(10).return", 3_628_800),
+        ("range(0, 2).permutations_with_replacement(10).return", 1024),
+    ] {
+        let analysis = analyze(source, &[]);
+        assert_eq!(analysis.program.program_time, ComplexityClass::O1);
+        assert_eq!(
+            last(&analysis.streams[0]).lo(),
+            &marigold_grammar::complexity::Symbolic::Constant(BigUint::from(count as u32))
+        );
+        assert!(analysis.known_sizes().is_empty());
+    }
+}
+
+#[test]
+fn naming_a_constant_input_does_not_make_a_literal_exponent_grow() {
+    let analysis = analyze_named(
+        "range(0, 2).permutations_with_replacement(10).return",
+        &[(0, "n")],
+    );
+    assert_eq!(last(&analysis.streams[0]).lo().to_string(), "$n^10");
+    assert_eq!(analysis.program.program_time.to_string(), "O(n^10)");
+}
+
+#[test]
+fn a_filtered_named_constant_is_bounded_by_its_size() {
+    let analysis = analyze_named("range(0, 100).filter(f).map(g).return", &[(0, "n")]);
+    assert_eq!(last(&analysis.streams[0]).hi().unwrap().to_string(), "$n");
+    assert_eq!(analysis.program.program_time, ComplexityClass::ON);
+}
+
+#[test]
+fn an_enum_range_can_be_named() {
+    let analysis = analyze_named(
+        "enum Color { Red, Green, Blue }\nrange(Color).combinations(2).return",
+        &[(0, "c")],
+    );
+    assert_eq!(last(&analysis.streams[0]).lo().to_string(), "C($c, 2)");
+    assert_eq!(analysis.known_sizes(), &known(&[("c", 3)]));
+}
+
+#[test]
+fn a_named_constant_stream_variable_sizes_every_consumer() {
+    let analysis = analyze_named(
+        "xs = range(0, 4)\nxs.map(f).return\nxs.permutations(2).return",
+        &[(0, "n")],
+    );
+    let lows: Vec<String> = analysis
+        .streams
+        .iter()
+        .map(|stream| last(stream).lo().to_string())
+        .collect();
+    assert_eq!(lows, ["$n", "$n", "P($n, 2)"]);
+    assert_eq!(analysis.known_sizes(), &known(&[("n", 4)]));
+}
+
+#[test]
+fn equal_constants_can_share_a_name() {
+    let analysis = analyze_named(
+        "range(0, 4).return\nrange(0, 4).return",
+        &[(0, "n"), (1, "n")],
+    );
+    assert_eq!(analysis.known_sizes(), &known(&[("n", 4)]));
+}
+
+#[test]
+fn a_name_cannot_stand_for_two_values() {
+    let conflicting = |source: &str, sizes: InputSizes| {
+        let error = marigold_analyze_with_sizes(source, &sizes)
+            .map(|_| ())
+            .expect_err("conflicting values");
+        assert!(
+            matches!(
+                error,
+                SizeAnalysisError::ConflictingSizeValues { ref name } if name.as_str() == "n"
+            ),
+            "{error:?}"
+        );
+        assert!(error.to_string().contains("\"n\""), "{error}");
+    };
+    conflicting(
+        "range(0, 4).return\nrange(0, 5).return",
+        constant_sizes(&[(0, "n"), (1, "n")]),
+    );
+    conflicting(
+        &format!("{DATA}range(0, 4).return\n{FILE}.return"),
+        constant_sizes(&[(0, "n")]).bind(1, "n").unwrap(),
+    );
+    conflicting(
+        &format!("{DATA}{FILE}.return\nrange(0, 4).return"),
+        constant_sizes(&[(1, "n")]).bind(0, "n").unwrap(),
+    );
+}
+
+#[test]
+fn two_file_inputs_still_share_a_name() {
+    let analysis = analyze(
+        &format!("{DATA}{FILE}.return\n{FILE}.return"),
+        &[(0, "n"), (1, "n")],
+    );
+    assert!(analysis.known_sizes().is_empty());
+}
+
+#[test]
+fn bind_constant_rejects_an_input_of_unknown_size() {
+    for source in [
+        format!("{DATA}{FILE}.return"),
+        format!("{DATA}select_all(range(0, 3), {FILE}).return"),
+    ] {
+        let error = marigold_analyze_with_sizes(&source, &constant_sizes(&[(0, "n")]))
+            .map(|_| ())
+            .expect_err("unknown size");
+        assert!(
+            matches!(error, SizeAnalysisError::InputSizeUnknown { ordinal: 0 }),
+            "{error:?}"
+        );
+        assert!(error.to_string().contains("bind"), "{error}");
+    }
+}
+
+#[test]
+fn bind_constant_checks_the_ordinal_and_the_name() {
+    assert!(matches!(
+        marigold_analyze_with_sizes("range(0, 4).return", &constant_sizes(&[(1, "n")])),
+        Err(SizeAnalysisError::UnknownInput {
+            ordinal: 1,
+            inputs: 1
+        })
+    ));
+    assert!(matches!(
+        InputSizes::new().bind_constant(0, "$n"),
+        Err(SizeAnalysisError::InvalidParamName(error)) if error.name() == "$n"
+    ));
+}
+
+#[test]
+fn the_last_of_bind_and_bind_constant_wins() {
+    let bind_last = constant_sizes(&[(0, "n")]).bind(0, "n").unwrap();
+    assert!(matches!(
+        marigold_analyze_with_sizes("range(0, 4).return", &bind_last),
+        Err(SizeAnalysisError::InputSizeKnown { ordinal: 0 })
+    ));
+    let constant_last = sizes(&[(0, "a")]).bind_constant(0, "b").unwrap();
+    assert_eq!(constant_last, constant_sizes(&[(0, "b")]));
+    let analysis = marigold_analyze_with_sizes("range(0, 4).return", &constant_last).unwrap();
+    assert_eq!(analysis.known_sizes(), &known(&[("b", 4)]));
+}
+
+#[test]
+fn the_known_size_error_points_to_bind_constant() {
+    let error = marigold_analyze_with_sizes("range(0, 3).return", &sizes(&[(0, "n")]))
+        .map(|_| ())
+        .expect_err("a constant cannot be bound with bind");
+    assert!(matches!(
+        error,
+        SizeAnalysisError::InputSizeKnown { ordinal: 0 }
+    ));
+    assert!(error.to_string().contains("bind_constant"), "{error}");
+}
+
+#[test]
+fn known_sizes_are_not_serialized() {
+    let analysis = analyze_named("range(0, 4).return", &[(0, "n")]);
+    let value = serde_json::to_value(&analysis).unwrap();
+    let mut keys: Vec<&String> = value.as_object().unwrap().keys().collect();
+    keys.sort();
+    assert_eq!(keys, ["program", "streams"]);
+}
+
+fn arb_stage() -> impl Strategy<Value = String> {
+    prop_oneof![
+        Just("map(f)".to_string()),
+        Just("filter(f)".to_string()),
+        Just("filter_map(f)".to_string()),
+        Just("fold(0, f)".to_string()),
+        (0u64..8).prop_map(|k| format!("keep_first_n({k}, f)")),
+        (0u64..4).prop_map(|k| format!("permutations({k})")),
+        (0u64..4).prop_map(|k| format!("combinations({k})")),
+        (0u64..4).prop_map(|k| format!("permutations_with_replacement({k})")),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn naming_a_constant_input_preserves_every_evaluated_count(
+        length in 0u64..8,
+        stages in prop::collection::vec(arb_stage(), 0..5),
+    ) {
+        let chain: String = stages.iter().map(|stage| format!(".{stage}")).collect();
+        let source = format!("range(0, {length}){chain}.return");
+        let unnamed = analyze(&source, &[]);
+        let named = analyze_named(&source, &[(0, "n")]);
+        prop_assert_eq!(named.known_sizes(), &known(&[("n", length)]));
+        prop_assert_eq!(named.streams[0].stages[0].resolution.lo().to_string(), "$n");
+        prop_assert_eq!(named.streams[0].stages.len(), unnamed.streams[0].stages.len());
+        for (named_stage, unnamed_stage) in
+            named.streams[0].stages.iter().zip(&unnamed.streams[0].stages)
+        {
+            prop_assert_eq!(
+                named_stage.resolution.evaluate(named.known_sizes()),
+                unnamed_stage.resolution.evaluate(&SizeBindings::new()),
+                "{} at {}",
+                source,
+                named_stage.stage
+            );
+        }
+    }
 }
