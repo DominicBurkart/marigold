@@ -219,7 +219,8 @@ async fn a_call_ends_at_its_deadline_and_the_number_of_callers_is_limited() {
 #[tokio::test]
 async fn a_sink_that_cannot_listen_ends_without_panicking() {
     let items = futures::stream::iter([reading(1)]);
-    let yielded: Vec<()> = within(sink(items, "no-port", OutputOptions::default()).collect()).await;
+    let sunk = sink::<_, ()>(items, "no-port", OutputOptions::default());
+    let yielded: Vec<()> = within(sunk.collect()).await;
     assert!(yielded.is_empty());
 }
 
