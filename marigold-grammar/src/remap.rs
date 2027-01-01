@@ -288,6 +288,9 @@ pub enum UnmappedReason {
 
 /// How precisely a span was mapped; see the [module documentation](self).
 ///
+/// Not the same type as [`crate::node_join::Precision`], which says whether a telemetry node has
+/// code of its own in a source map (`exact` or `statement`).
+///
 /// Serializes as an object tagged with `kind`: `{"kind": "exact"}`,
 /// `{"kind": "segment"}`, `{"kind": "expression"}`,
 /// `{"kind": "unmapped", "reason": "glue"}`.

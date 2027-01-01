@@ -62,7 +62,11 @@
 //!   `returning_stream_0`, `non_returning_stream_0` or `stream_variable_runners_0` (counted
 //!   within that kind in generated order, like the emitted `let`), or the declared name of a
 //!   struct, enum, function or stream variable. It is `null` for nested segments. Use it to
-//!   connect telemetry or a profile that names generated items to the Marigold source.
+//!   connect a tool that reads names out of the generated Rust (rustc diagnostics, backtraces,
+//!   symbol names) to the Marigold source. The `_{k}` names are positional: adding or removing
+//!   a statement before one renumbers every later one of its kind, so an `ident` names a place
+//!   in one emitted document and not a construct across edits. Telemetry names node ids
+//!   ([`crate::node_ids`]), which [`crate::node_join`] joins to these segments.
 //! * A stream variable has two segments with the same `expr_index` and `source`: its
 //!   declaration and its runner.
 //! * The Rust code of a segment can span several lines, and can start in the middle of a
