@@ -369,6 +369,10 @@ fn t10_ids_follow_errors_then_warnings_and_visible_before_hidden_and_do_not_depe
         .iter()
         .zip(b["diagnostics"].as_array().unwrap())
     {
+        let (mut x, mut y) = (x.clone(), y.clone());
+        for v in [&mut x, &mut y] {
+            v["disclosure"]["next"] = Value::Null;
+        }
         assert_eq!(
             x, y,
             "showing hidden diagnostics must not change the visible ones"
@@ -3123,6 +3127,18 @@ fn r2_b_the_hidden_echo_note_is_not_printed_when_the_echoes_are_shown() {
     }
 }
 
+fn only_and_its_echoes(human: &str, json: &Value, only: &[String], context: &str) {
+    let shown = expanded_ids(human);
+    assert_eq!(shown.first(), only.first(), "{context}\n{human}");
+    for id in &shown[1..] {
+        assert_eq!(
+            json_diag(json, id)["echo_of"].as_str(),
+            only.first().map(String::as_str),
+            "{context}\n{human}"
+        );
+    }
+}
+
 fn check_hints(fx: &Fx, mapped: &[MappedDiagnostic], o: &RenderOptions) -> usize {
     let ctx = ReportContext::new(&fx.src, NAME, &fx.program, &fx.prefix);
     let report = Report::new(&ctx, mapped);
@@ -3161,7 +3177,8 @@ fn check_hints(fx: &Fx, mapped: &[MappedDiagnostic], o: &RenderOptions) -> usize
             "expand one diagnostic" => {
                 assert_eq!(p.only.len(), 1, "{context}");
                 assert_eq!(p.detail, Detail::Snippet, "{context}");
-                assert_eq!(expanded_ids(&again), p.only, "{context}\n{again}");
+                assert_eq!(p.show_noise, o.show_noise, "{context}");
+                only_and_its_echoes(&again, &again_json, &p.only, &context);
             }
             "list them all" | "list_omitted" => {
                 assert_eq!(p.detail, Detail::Summary, "{context}");
@@ -3172,7 +3189,8 @@ fn check_hints(fx: &Fx, mapped: &[MappedDiagnostic], o: &RenderOptions) -> usize
             "" | "expand" => {
                 assert_eq!(p.only.len(), 1, "{context}");
                 assert!(from.is_some_and(|f| p.detail > f), "{context}");
-                assert_eq!(expanded_ids(&again), p.only, "{context}\n{again}");
+                assert_eq!(p.show_noise, o.show_noise, "{context}");
+                only_and_its_echoes(&again, &again_json, &p.only, &context);
                 assert_eq!(
                     again_json["diagnostics"][0]["disclosure"]["level"],
                     p.detail.number(),
@@ -5163,7 +5181,8 @@ fn r4_a1_only_with_show_noise_shows_the_echoes_of_the_selected_diagnostics_and_n
         both.human
     );
     assert!(!both.human.contains("also reported"), "{}", both.human);
-    assert!(!both.human.contains("show-noise"), "{}", both.human);
+    assert!(!both.human.contains("hidden;"), "{}", both.human);
+    assert!(!both.human.contains("see --show-noise"), "{}", both.human);
     assert!(both.human.contains("2 errors shown"), "{}", both.human);
     assert_eq!(both.json["hidden"], json!([]));
     assert_eq!(both.json["counts"]["shown"], 2);
@@ -6324,8 +6343,14 @@ fn r5_e_a_hint_for_one_diagnostic_keeps_show_noise_when_the_run_had_it() {
             deeper.name()
         );
         assert!(on.human.contains(&want), "{detail:?}\n{}", on.human);
-        let plain = format!("more: cmd --only d1 --detail {}   (", deeper.name());
-        assert!(off.human.contains(&plain), "{detail:?}\n{}", off.human);
+        let plain = format!("more: cmd --only d1 --detail {}", deeper.name());
+        assert!(
+            off.human
+                .lines()
+                .any(|l| l.contains(&plain) && !l.contains("--show-noise")),
+            "{detail:?}\n{}",
+            off.human
+        );
         assert!(!off
             .human
             .contains("--only d1 --detail snippet --show-noise"));

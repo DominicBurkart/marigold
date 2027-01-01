@@ -128,7 +128,8 @@
 //!   speaks in occurrences.
 //! * `diagnostics` holds the expanded entries, then the collapsed ones (shown as `summary`),
 //!   in id order. `disclosure.level` is the level the entry is at; its `next` hints go to every
-//!   deeper level, each with `args == ["--only", id, "--detail", detail_name]` and
+//!   deeper level, each with `args == ["--only", id, "--detail", detail_name]` (and a last
+//!   `"--show-noise"` when the run had it, so that the re-run shows the same echoes) and
 //!   `command == options.command + " " + args.join(" ")`.
 //! * `snippet[].text` is the whole source line unless the line is longer than 2000 characters;
 //!   then `text_start_column` and `text_end_column` (the first column and one past the last, in
@@ -1668,7 +1669,9 @@ impl<'a> Report<'a> {
             let key = echo_key(e.d);
             let mut votes: BTreeMap<usize, usize> = BTreeMap::new();
             let mut crowded = false;
-            for k in secondary_keys(e.d) {
+            let own_keys = secondary_keys(e.d);
+            let spanless = own_keys.is_empty();
+            for k in own_keys {
                 if let Some(b) = by_secondary.get(&(key, k)) {
                     crowded |= b.overflow;
                     for &i in &b.ids {
@@ -1686,11 +1689,13 @@ impl<'a> Report<'a> {
                     (Some(i), None) if !crowded => Some(i),
                     _ => None,
                 }
-            } else {
+            } else if spanless {
                 by_key
                     .get(&key)
                     .filter(|b| b.ids.len() == 1)
                     .map(|b| b.ids[0])
+            } else {
+                None
             };
             if let Some(i) = owner {
                 echo_counts.push((at, i, e.repeats));
@@ -2377,11 +2382,14 @@ impl<'a> Report<'a> {
                 lines.push(Line::plain(""));
             }
             first = false;
-            let listed = self
-                .entries
-                .iter()
-                .filter(|e| e.class == Class::Visible)
-                .count();
+            let listed = if opts.show_noise {
+                self.entries.len()
+            } else {
+                self.entries
+                    .iter()
+                    .filter(|e| e.class == Class::Visible)
+                    .count()
+            };
             let hidden = self.entries.len() - listed;
             let mut valid = if self.entries.is_empty() {
                 "there are none".to_string()
@@ -2498,7 +2506,7 @@ impl<'a> Report<'a> {
                     std::slice::from_ref(&self.entries[first].id),
                     Some(Detail::Snippet),
                     None,
-                    false,
+                    opts.show_noise,
                 );
                 out.push(Line::plain(format!(
                     "more: {}   (expand one diagnostic)",
@@ -2623,7 +2631,12 @@ impl<'a> Report<'a> {
             out.extend(self.raw_lines(e, &pad, width));
         }
         if let Some(next) = detail.deeper() {
-            let args = hint_args(std::slice::from_ref(&e.id), Some(next), None, false);
+            let args = hint_args(
+                std::slice::from_ref(&e.id),
+                Some(next),
+                None,
+                opts.show_noise,
+            );
             out.extend(self.note_lines(
                 &pad,
                 Style::Dim,
@@ -4185,7 +4198,7 @@ impl<'a> Report<'a> {
         let mut out = Vec::new();
         let mut next = from.deeper();
         while let Some(d) = next {
-            let args = hint_args(std::slice::from_ref(&e.id), Some(d), None, false);
+            let args = hint_args(std::slice::from_ref(&e.id), Some(d), None, opts.show_noise);
             out.push(Hint {
                 why: "expand",
                 detail: Some(d.number()),

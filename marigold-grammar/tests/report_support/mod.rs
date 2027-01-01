@@ -1086,7 +1086,8 @@ pub fn check_json(v: &Value, e: &Expect<'_>) -> Result<(), String> {
             if h["command"] != cmd.as_str() {
                 return Err(format!("hint command {:?} != {cmd:?}", h["command"]));
             }
-            if args.len() != 4 || args[0] != "--only" || args[1] != id || args[2] != "--detail" {
+            let noise_ok = args.len() == 4 || (args.len() == 5 && args[4] == "--show-noise");
+            if !noise_ok || args[0] != "--only" || args[1] != id || args[2] != "--detail" {
                 return Err(format!("hint args {args:?}"));
             }
             let want_detail = h["detail"].as_u64().unwrap();
