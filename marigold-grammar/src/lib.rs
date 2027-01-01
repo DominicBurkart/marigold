@@ -225,8 +225,9 @@ pub fn marigold_parse_instrumented(
 /// by node id, or by the part's ordinal in the chain and its source range. A `return` generates
 /// no code of its own, so it has no part (the adapters that name its node are in the statement).
 ///
-/// The adapters carry the node ids of [`marigold_node_ids`], which is how a span or metric that
-/// has a `marigold.node_id` finds its generated code.
+/// The adapters carry the node ids of [`marigold_node_ids`]. [`node_join::NodeJoin`] joins those
+/// ids with this map, which is how a span or metric that has a `marigold.node_id` finds its
+/// generated code and its Marigold source.
 ///
 /// ```
 /// use marigold_grammar::instrument::CodegenOptions;
