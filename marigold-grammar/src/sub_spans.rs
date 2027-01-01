@@ -61,8 +61,38 @@ fn kind_of(rule: Rule) -> Option<SegmentKind> {
     })
 }
 
+/// The length in bytes of the block comment that `text` starts with, or `None` when `text` does not
+/// start with `/*` or the comment is not terminated. Block comments nest, as they do in Rust:
+/// `/* a /* b */ c */` is one comment, `/* a /* b */` is unterminated.
+pub(crate) fn block_comment_len(text: &str) -> Option<usize> {
+    if !text.starts_with("/*") {
+        return None;
+    }
+    let bytes = text.as_bytes();
+    let mut depth = 0usize;
+    let mut i = 0usize;
+    while i + 1 < bytes.len() {
+        match (bytes[i], bytes[i + 1]) {
+            (b'/', b'*') => {
+                depth += 1;
+                i += 2;
+            }
+            (b'*', b'/') => {
+                depth -= 1;
+                i += 2;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    None
+}
+
 /// Whether `tail` is nothing but what the grammar skips between tokens: ASCII whitespace (space,
-/// tab, `\r`, `\n`), `//` comments up to the end of the line and `/* ... */` comments.
+/// tab, `\r`, `\n`), `//` comments up to the end of the line and `/* ... */` comments (nested ones
+/// included).
 fn is_skipped(tail: &str) -> bool {
     let mut rest = tail;
     loop {
@@ -72,9 +102,9 @@ fn is_skipped(tail: &str) -> bool {
         }
         if let Some(comment) = rest.strip_prefix("//") {
             rest = comment.find('\n').map_or("", |at| &comment[at..]);
-        } else if let Some(comment) = rest.strip_prefix("/*") {
-            match comment.find("*/") {
-                Some(at) => rest = &comment[at + 2..],
+        } else if rest.starts_with("/*") {
+            match block_comment_len(rest) {
+                Some(len) => rest = &rest[len..],
                 None => return false,
             }
         } else {

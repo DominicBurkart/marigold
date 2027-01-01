@@ -49,11 +49,7 @@ pub(crate) fn top_level_chunks(src: &str) -> Vec<Range<usize>> {
                 continue;
             }
             b'/' if bytes.get(i + 1) == Some(&b'*') => {
-                i += 2;
-                while i < bytes.len() && !(bytes[i] == b'*' && bytes.get(i + 1) == Some(&b'/')) {
-                    i += 1;
-                }
-                i += 2;
+                i += crate::sub_spans::block_comment_len(&src[i..]).unwrap_or(bytes.len() - i);
                 continue;
             }
             b'\'' if depth > 0 => {

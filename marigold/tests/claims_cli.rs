@@ -518,3 +518,72 @@ fn what_emit_prints_for_a_commented_program_is_what_the_macro_generates_for_it()
         "the macro and emit generate the same tokens for a commented program"
     );
 }
+
+#[test]
+fn nested_block_comments_are_accepted_and_an_unterminated_outer_one_is_rejected_everywhere() {
+    if real::skipped() {
+        return;
+    }
+    real::warm_up();
+    let sb = Sandbox::new("claims-nested");
+    let nested = "/* a /* nested */ still a comment */\nrange(0, 3).return\n";
+    let unterminated = "/* a /* nested */\nrange(0, 3).return\n";
+
+    let macro_crate = |name: &str, dir: &str, src: &str| {
+        let main_rs = format!(
+            "#[tokio::main]\nasync fn main() {{\n    let _ = marigold::m!({src}).await;\n}}\n"
+        );
+        let root = write_crate(&sb, dir, name, &main_rs, &[]);
+        let mut c = cargo(&sb);
+        c.args(["build", "--message-format=json", "--manifest-path"])
+            .arg(root.join("Cargo.toml"));
+        guarded(c, None)
+    };
+    let accepted = macro_crate("nested_site", "nested-site", nested);
+    assert_eq!(
+        code(&accepted),
+        0,
+        "rustc strips nested comments: {}",
+        text(&accepted.stderr)
+    );
+    let rejected = macro_crate("open_site", "open-site", unterminated);
+    assert_ne!(
+        code(&rejected),
+        0,
+        "rustc rejects the unterminated outer comment"
+    );
+    assert!(
+        text(&rejected.stdout).contains("unterminated block comment"),
+        "{}",
+        text(&rejected.stdout)
+    );
+
+    let good = sb.write("nested.marigold", nested);
+    let bad = sb.write("open.marigold", unterminated);
+    for subcommand in ["emit", "check"] {
+        let mut c = marigold(&sb);
+        c.arg(subcommand).arg(&good);
+        assert_eq!(
+            code(&guarded(c, None)),
+            0,
+            "{subcommand} accepts what the macro accepts"
+        );
+        let mut c = marigold(&sb);
+        c.arg(subcommand).arg(&bad);
+        assert_eq!(
+            code(&guarded(c, None)),
+            1,
+            "{subcommand} rejects what rustc rejects"
+        );
+    }
+    let mut c = real::marigold_real(&sb);
+    c.args(["run", "--unoptimized"]).arg(&good);
+    let out = guarded(c, None);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    assert_eq!(text(&out.stdout), "0\n1\n2\n");
+    let mut c = real::marigold_real(&sb);
+    c.args(["build", "--unoptimized"]).arg(&bad);
+    let out = guarded(c, None);
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+    assert_eq!(text(&out.stdout), "");
+}

@@ -302,8 +302,15 @@ fn nested_block_comments_end_where_rust_ends_them() {
             marigold_generate(twin).unwrap().rust,
             "depth {depth}"
         );
-        let too_few = format!("{}x{}\n{twin}", "/* ".repeat(depth), " */".repeat(depth - 1));
-        assert!(marigold_generate(&too_few).is_err(), "depth {depth}: one */ short");
+        let too_few = format!(
+            "{}x{}\n{twin}",
+            "/* ".repeat(depth),
+            " */".repeat(depth - 1)
+        );
+        assert!(
+            marigold_generate(&too_few).is_err(),
+            "depth {depth}: one */ short"
+        );
         let one_more_closer = format!("{comment} */\n{twin}");
         assert!(
             marigold_generate(&one_more_closer).is_err(),

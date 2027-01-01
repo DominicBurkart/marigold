@@ -97,8 +97,9 @@ fn normalise(src: &str) -> String {
                 while chars.next_if(|&(_, next)| next != '\n').is_some() {}
                 continue;
             }
-            if let Some(body) = rest.strip_prefix('*') {
-                let end = body.find("*/").map_or(src.len(), |i| at + 2 + i + 2);
+            if rest.starts_with('*') {
+                let end = crate::sub_spans::block_comment_len(&src[at..])
+                    .map_or(src.len(), |len| at + len);
                 while chars.next_if(|&(i, _)| i < end).is_some() {}
                 continue;
             }
