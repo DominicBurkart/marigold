@@ -377,6 +377,9 @@ fn join_words(rules: &[String]) -> String {
             words.push(word);
         }
     }
+    if words.iter().any(|w| w == "a number or a name") {
+        words.retain(|w| w != "a number" && w != "a name");
+    }
     match words.as_slice() {
         [] => String::new(),
         [one] => one.clone(),

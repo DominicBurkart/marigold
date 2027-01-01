@@ -1128,3 +1128,10 @@ fn a_block_comment_that_is_never_closed_says_so() {
         );
     }
 }
+
+#[test]
+fn an_input_cut_off_after_range_open_paren_names_the_number_or_name_once() {
+    let diags = marigold_check("range(");
+    let error = diags.iter().find(|d| d.code == "syntax-error").unwrap();
+    assert_eq!(error.message, "expected a number or a name");
+}
