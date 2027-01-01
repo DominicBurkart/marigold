@@ -1,0 +1,2 @@
+fn add(a: i32, b: i32) -> i32 { a + b }
+range(0, 3).map(add).return

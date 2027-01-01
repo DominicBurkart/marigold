@@ -1,0 +1,1202 @@
+=== detail=summary limit=1 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 0,
+    "name": "summary"
+  },
+  "counts": {
+    "errors": 3,
+    "warnings": 0,
+    "other": 0,
+    "shown": 3,
+    "hidden_noise": 0,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 2
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0277",
+      "title": "items of stream variable `ys` are not Copy: `String`",
+      "rustc_message": "the trait bound `String: std::marker::Copy` is not satisfied",
+      "location": {
+        "role": "primary",
+        "label": "the trait `std::marker::Copy` is not implemented for `String`",
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 104,
+          "end": 121,
+          "start_line": 4,
+          "start_column": 1,
+          "end_line": 4,
+          "end_column": 18
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d1 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d2",
+      "level": "error",
+      "code": "E0599",
+      "title": "items of stream variable `ys` are not Copy",
+      "rustc_message": "the method `run` exists for struct `MultiConsumerStream<String, Map<Receiver<i32>, fn(i32) -> ... {name}>>`, but its trait bounds were not satisfied",
+      "location": {
+        "role": "primary",
+        "label": "method cannot be called due to unsatisfied trait bounds",
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 104,
+          "end": 121,
+          "start_line": 4,
+          "start_column": 1,
+          "end_line": 4,
+          "end_column": 18
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d2 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d2 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d2 --detail raw"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d3",
+      "level": "error",
+      "code": "E0599",
+      "title": "items of stream variable `ys` are not Copy",
+      "rustc_message": "the method `get` exists for struct `MultiConsumerStream<String, Map<Receiver<i32>, fn(i32) -> ... {name}>>`, but its trait bounds were not satisfied",
+      "location": {
+        "role": "primary",
+        "label": "method cannot be called due to unsatisfied trait bounds",
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 150,
+          "end": 152,
+          "start_line": 6,
+          "start_column": 1,
+          "end_line": 6,
+          "end_column": 3
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d3 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d3 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d3 --detail raw"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": []
+  }
+}
+=== detail=snippet limit=1 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 1,
+    "name": "snippet"
+  },
+  "counts": {
+    "errors": 3,
+    "warnings": 0,
+    "other": 0,
+    "shown": 3,
+    "hidden_noise": 0,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 2
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0277",
+      "title": "items of stream variable `ys` are not Copy: `String`",
+      "rustc_message": "the trait bound `String: std::marker::Copy` is not satisfied",
+      "location": {
+        "role": "primary",
+        "label": "the trait `std::marker::Copy` is not implemented for `String`",
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 104,
+          "end": 121,
+          "start_line": 4,
+          "start_column": 1,
+          "end_line": 4,
+          "end_column": 18
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 1,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 4,
+          "text": "ys = xs.map(name)",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 1,
+              "end_line": 4,
+              "end_column": 18,
+              "marks": "approximate",
+              "label": "the trait `std::marker::Copy` is not implemented for `String`"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in stream variable `ys`",
+        "path": [
+          {
+            "kind": "stream_variable",
+            "name": "ys",
+            "text": "ys = xs.map(name)",
+            "range": {
+              "start": 104,
+              "end": 121,
+              "start_line": 4,
+              "start_column": 1,
+              "end_line": 4,
+              "end_column": 18
+            }
+          }
+        ]
+      },
+      "explanation": {
+        "rule": "stream-variable-item-not-copy",
+        "help": "a stream variable feeds several consumers, so its items are copied: use item types that are Copy (numbers, `bool`, structs and enums declared in this program)"
+      },
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null
+    },
+    {
+      "id": "d2",
+      "level": "error",
+      "code": "E0599",
+      "title": "items of stream variable `ys` are not Copy",
+      "rustc_message": "the method `run` exists for struct `MultiConsumerStream<String, Map<Receiver<i32>, fn(i32) -> ... {name}>>`, but its trait bounds were not satisfied",
+      "location": {
+        "role": "primary",
+        "label": "method cannot be called due to unsatisfied trait bounds",
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 104,
+          "end": 121,
+          "start_line": 4,
+          "start_column": 1,
+          "end_line": 4,
+          "end_column": 18
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d2 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d2 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d2 --detail raw"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d3",
+      "level": "error",
+      "code": "E0599",
+      "title": "items of stream variable `ys` are not Copy",
+      "rustc_message": "the method `get` exists for struct `MultiConsumerStream<String, Map<Receiver<i32>, fn(i32) -> ... {name}>>`, but its trait bounds were not satisfied",
+      "location": {
+        "role": "primary",
+        "label": "method cannot be called due to unsatisfied trait bounds",
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 150,
+          "end": 152,
+          "start_line": 6,
+          "start_column": 1,
+          "end_line": 6,
+          "end_column": 3
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d3 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d3 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d3 --detail raw"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "expand_more",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "more_diagnostics"
+        ],
+        "args": [
+          "--limit",
+          "4"
+        ],
+        "command": "marigold build --limit 4"
+      }
+    ]
+  }
+}
+=== detail=context limit=1 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 2,
+    "name": "context"
+  },
+  "counts": {
+    "errors": 3,
+    "warnings": 0,
+    "other": 0,
+    "shown": 3,
+    "hidden_noise": 0,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 2
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0277",
+      "title": "items of stream variable `ys` are not Copy: `String`",
+      "rustc_message": "the trait bound `String: std::marker::Copy` is not satisfied",
+      "location": {
+        "role": "primary",
+        "label": "the trait `std::marker::Copy` is not implemented for `String`",
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 104,
+          "end": 121,
+          "start_line": 4,
+          "start_column": 1,
+          "end_line": 4,
+          "end_column": 18
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 2,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 4,
+          "text": "ys = xs.map(name)",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 1,
+              "end_line": 4,
+              "end_column": 18,
+              "marks": "approximate",
+              "label": "the trait `std::marker::Copy` is not implemented for `String`"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in stream variable `ys`",
+        "path": [
+          {
+            "kind": "stream_variable",
+            "name": "ys",
+            "text": "ys = xs.map(name)",
+            "range": {
+              "start": 104,
+              "end": 121,
+              "start_line": 4,
+              "start_column": 1,
+              "end_line": 4,
+              "end_column": 18
+            }
+          }
+        ]
+      },
+      "explanation": {
+        "rule": "stream-variable-item-not-copy",
+        "help": "a stream variable feeds several consumers, so its items are copied: use item types that are Copy (numbers, `bool`, structs and enums declared in this program)"
+      },
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
+      "provenance": {
+        "precision": "segment",
+        "reason": null,
+        "segment": {
+          "index": 9,
+          "kind": "stream_variable",
+          "name": "ys",
+          "expr_index": 3
+        },
+        "via_macro": null
+      },
+      "related": [],
+      "notes": [
+        {
+          "level": "note",
+          "message": "required by a bound in `MultiConsumerStream::<T, S>::new`",
+          "depth": 0,
+          "location": null
+        }
+      ],
+      "suggestions": [],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 9,
+        "column": 49,
+        "text": "::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(xs.get().map(name))"
+      }
+    },
+    {
+      "id": "d2",
+      "level": "error",
+      "code": "E0599",
+      "title": "items of stream variable `ys` are not Copy",
+      "rustc_message": "the method `run` exists for struct `MultiConsumerStream<String, Map<Receiver<i32>, fn(i32) -> ... {name}>>`, but its trait bounds were not satisfied",
+      "location": {
+        "role": "primary",
+        "label": "method cannot be called due to unsatisfied trait bounds",
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 104,
+          "end": 121,
+          "start_line": 4,
+          "start_column": 1,
+          "end_line": 4,
+          "end_column": 18
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d2 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d2 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d2 --detail raw"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d3",
+      "level": "error",
+      "code": "E0599",
+      "title": "items of stream variable `ys` are not Copy",
+      "rustc_message": "the method `get` exists for struct `MultiConsumerStream<String, Map<Receiver<i32>, fn(i32) -> ... {name}>>`, but its trait bounds were not satisfied",
+      "location": {
+        "role": "primary",
+        "label": "method cannot be called due to unsatisfied trait bounds",
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 150,
+          "end": 152,
+          "start_line": 6,
+          "start_column": 1,
+          "end_line": 6,
+          "end_column": 3
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d3 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d3 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d3 --detail raw"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "expand_more",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "more_diagnostics"
+        ],
+        "args": [
+          "--detail",
+          "context",
+          "--limit",
+          "4"
+        ],
+        "command": "marigold build --detail context --limit 4"
+      }
+    ]
+  }
+}
+=== detail=raw limit=1 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 3,
+    "name": "raw"
+  },
+  "counts": {
+    "errors": 3,
+    "warnings": 0,
+    "other": 0,
+    "shown": 3,
+    "hidden_noise": 0,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 2
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0277",
+      "title": "items of stream variable `ys` are not Copy: `String`",
+      "rustc_message": "the trait bound `String: std::marker::Copy` is not satisfied",
+      "location": {
+        "role": "primary",
+        "label": "the trait `std::marker::Copy` is not implemented for `String`",
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 104,
+          "end": 121,
+          "start_line": 4,
+          "start_column": 1,
+          "end_line": 4,
+          "end_column": 18
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 3,
+        "next": []
+      },
+      "snippet": [
+        {
+          "line": 4,
+          "text": "ys = xs.map(name)",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 1,
+              "end_line": 4,
+              "end_column": 18,
+              "marks": "approximate",
+              "label": "the trait `std::marker::Copy` is not implemented for `String`"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in stream variable `ys`",
+        "path": [
+          {
+            "kind": "stream_variable",
+            "name": "ys",
+            "text": "ys = xs.map(name)",
+            "range": {
+              "start": 104,
+              "end": 121,
+              "start_line": 4,
+              "start_column": 1,
+              "end_line": 4,
+              "end_column": 18
+            }
+          }
+        ]
+      },
+      "explanation": {
+        "rule": "stream-variable-item-not-copy",
+        "help": "a stream variable feeds several consumers, so its items are copied: use item types that are Copy (numbers, `bool`, structs and enums declared in this program)"
+      },
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
+      "provenance": {
+        "precision": "segment",
+        "reason": null,
+        "segment": {
+          "index": 9,
+          "kind": "stream_variable",
+          "name": "ys",
+          "expr_index": 3
+        },
+        "via_macro": null
+      },
+      "related": [],
+      "notes": [
+        {
+          "level": "note",
+          "message": "required by a bound in `MultiConsumerStream::<T, S>::new`",
+          "depth": 0,
+          "location": null
+        }
+      ],
+      "suggestions": [],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 9,
+        "column": 49,
+        "text": "::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(xs.get().map(name))"
+      },
+      "rendered": "error[E0277]: the trait bound `String: std::marker::Copy` is not satisfied\n  --> src/gen.rs:9:49\n   |\n 9 | ...old_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(xs.get().map(name))};\n   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `std::marker::Copy` is not implemented for `String`\n   |\nnote: required by a bound in `MultiConsumerStream::<T, S>::new`\n  --> /work/marigold/marigold-impl/src/multi_consumer_stream.rs:24:32\n   |\n24 |         T: std::marker::Send + Copy + 'static,\n   |                                ^^^^ required by this bound in `MultiConsumerStream::<T, S>::new`\n...\n28 |     pub fn new(s: S) -> Self {\n   |            --- required by a bound in this associated function\n\n"
+    },
+    {
+      "id": "d2",
+      "level": "error",
+      "code": "E0599",
+      "title": "items of stream variable `ys` are not Copy",
+      "rustc_message": "the method `run` exists for struct `MultiConsumerStream<String, Map<Receiver<i32>, fn(i32) -> ... {name}>>`, but its trait bounds were not satisfied",
+      "location": {
+        "role": "primary",
+        "label": "method cannot be called due to unsatisfied trait bounds",
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 104,
+          "end": 121,
+          "start_line": 4,
+          "start_column": 1,
+          "end_line": 4,
+          "end_column": 18
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d2 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d2 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d2 --detail raw"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d3",
+      "level": "error",
+      "code": "E0599",
+      "title": "items of stream variable `ys` are not Copy",
+      "rustc_message": "the method `get` exists for struct `MultiConsumerStream<String, Map<Receiver<i32>, fn(i32) -> ... {name}>>`, but its trait bounds were not satisfied",
+      "location": {
+        "role": "primary",
+        "label": "method cannot be called due to unsatisfied trait bounds",
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 150,
+          "end": 152,
+          "start_line": 6,
+          "start_column": 1,
+          "end_line": 6,
+          "end_column": 3
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d3 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d3 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d3 --detail raw"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "expand_more",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "more_diagnostics"
+        ],
+        "args": [
+          "--detail",
+          "raw",
+          "--limit",
+          "4"
+        ],
+        "command": "marigold build --detail raw --limit 4"
+      }
+    ]
+  }
+}

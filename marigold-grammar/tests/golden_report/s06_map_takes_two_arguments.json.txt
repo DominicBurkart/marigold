@@ -1,0 +1,741 @@
+=== detail=summary limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 0,
+    "name": "summary"
+  },
+  "counts": {
+    "errors": 2,
+    "warnings": 0,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 0,
+    "hidden_echo": 1,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0593",
+      "title": "function is expected to take 1 argument, but it takes 2 arguments",
+      "rustc_message": "function is expected to take 1 argument, but it takes 2 arguments",
+      "location": {
+        "role": "primary",
+        "label": "expected function that takes 1 argument",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 56,
+          "end": 59,
+          "start_line": 2,
+          "start_column": 17,
+          "end_line": 2,
+          "end_column": 20
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d1 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_echo"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--detail",
+          "summary",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail summary --show-noise"
+      }
+    ]
+  }
+}
+=== detail=snippet limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 1,
+    "name": "snippet"
+  },
+  "counts": {
+    "errors": 2,
+    "warnings": 0,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 0,
+    "hidden_echo": 1,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0593",
+      "title": "function is expected to take 1 argument, but it takes 2 arguments",
+      "rustc_message": "function is expected to take 1 argument, but it takes 2 arguments",
+      "location": {
+        "role": "primary",
+        "label": "expected function that takes 1 argument",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 56,
+          "end": 59,
+          "start_line": 2,
+          "start_column": 17,
+          "end_line": 2,
+          "end_column": 20
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 1,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 1,
+          "text": "fn add(a: i32, b: i32) -> i32 { a + b }",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 1,
+              "end_line": 1,
+              "end_column": 30,
+              "marks": "exact",
+              "label": "takes 2 arguments"
+            }
+          ]
+        },
+        {
+          "line": 2,
+          "text": "range(0, 3).map(add).return",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 17,
+              "end_line": 2,
+              "end_column": 20,
+              "marks": "exact",
+              "label": "expected function that takes 1 argument"
+            },
+            {
+              "role": "secondary",
+              "start_column": 13,
+              "end_line": 2,
+              "end_column": 16,
+              "marks": "exact",
+              "label": "required by a bound introduced by this call"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in `.map(add)` of the returned stream at 2:1",
+        "path": [
+          {
+            "kind": "returning_stream",
+            "name": null,
+            "text": "range(0, 3).map(add).return",
+            "range": {
+              "start": 40,
+              "end": 67,
+              "start_line": 2,
+              "start_column": 1,
+              "end_line": 2,
+              "end_column": 28
+            }
+          },
+          {
+            "kind": "stream_map",
+            "name": null,
+            "text": "map(add)",
+            "range": {
+              "start": 52,
+              "end": 60,
+              "start_line": 2,
+              "start_column": 13,
+              "end_line": 2,
+              "end_column": 21
+            }
+          }
+        ]
+      },
+      "explanation": {
+        "rule": "stage-function-argument-count",
+        "help": "`.map(add)` calls `add` with one argument per item"
+      },
+      "same_cause_as": null,
+      "echoes": 1,
+      "echo_of": null
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_echo"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--show-noise"
+        ],
+        "command": "marigold build --show-noise"
+      }
+    ]
+  }
+}
+=== detail=context limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 2,
+    "name": "context"
+  },
+  "counts": {
+    "errors": 2,
+    "warnings": 0,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 0,
+    "hidden_echo": 1,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0593",
+      "title": "function is expected to take 1 argument, but it takes 2 arguments",
+      "rustc_message": "function is expected to take 1 argument, but it takes 2 arguments",
+      "location": {
+        "role": "primary",
+        "label": "expected function that takes 1 argument",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 56,
+          "end": 59,
+          "start_line": 2,
+          "start_column": 17,
+          "end_line": 2,
+          "end_column": 20
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 2,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 1,
+          "text": "fn add(a: i32, b: i32) -> i32 { a + b }",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 1,
+              "end_line": 1,
+              "end_column": 30,
+              "marks": "exact",
+              "label": "takes 2 arguments"
+            }
+          ]
+        },
+        {
+          "line": 2,
+          "text": "range(0, 3).map(add).return",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 17,
+              "end_line": 2,
+              "end_column": 20,
+              "marks": "exact",
+              "label": "expected function that takes 1 argument"
+            },
+            {
+              "role": "secondary",
+              "start_column": 13,
+              "end_line": 2,
+              "end_column": 16,
+              "marks": "exact",
+              "label": "required by a bound introduced by this call"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in `.map(add)` of the returned stream at 2:1",
+        "path": [
+          {
+            "kind": "returning_stream",
+            "name": null,
+            "text": "range(0, 3).map(add).return",
+            "range": {
+              "start": 40,
+              "end": 67,
+              "start_line": 2,
+              "start_column": 1,
+              "end_line": 2,
+              "end_column": 28
+            }
+          },
+          {
+            "kind": "stream_map",
+            "name": null,
+            "text": "map(add)",
+            "range": {
+              "start": 52,
+              "end": 60,
+              "start_line": 2,
+              "start_column": 13,
+              "end_line": 2,
+              "end_column": 21
+            }
+          }
+        ]
+      },
+      "explanation": {
+        "rule": "stage-function-argument-count",
+        "help": "`.map(add)` calls `add` with one argument per item"
+      },
+      "same_cause_as": null,
+      "echoes": 1,
+      "echo_of": null,
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 5,
+          "kind": "stream_map",
+          "name": null,
+          "expr_index": 1
+        },
+        "via_macro": null
+      },
+      "related": [
+        {
+          "role": "secondary",
+          "label": "takes 2 arguments",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 0,
+            "end": 29,
+            "start_line": 1,
+            "start_column": 1,
+            "end_line": 1,
+            "end_column": 30
+          }
+        },
+        {
+          "role": "secondary",
+          "label": "required by a bound introduced by this call",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 52,
+            "end": 55,
+            "start_line": 2,
+            "start_column": 13,
+            "end_line": 2,
+            "end_column": 16
+          }
+        }
+      ],
+      "notes": [
+        {
+          "level": "note",
+          "message": "required by a bound in `marigold::marigold_impl::StreamExt::map`",
+          "depth": 0,
+          "location": null
+        }
+      ],
+      "suggestions": [],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 5,
+        "column": 129,
+        "text": "add"
+      }
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_echo"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--detail",
+          "context",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail context --show-noise"
+      }
+    ]
+  }
+}
+=== detail=raw limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 3,
+    "name": "raw"
+  },
+  "counts": {
+    "errors": 2,
+    "warnings": 0,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 0,
+    "hidden_echo": 1,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0593",
+      "title": "function is expected to take 1 argument, but it takes 2 arguments",
+      "rustc_message": "function is expected to take 1 argument, but it takes 2 arguments",
+      "location": {
+        "role": "primary",
+        "label": "expected function that takes 1 argument",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 56,
+          "end": 59,
+          "start_line": 2,
+          "start_column": 17,
+          "end_line": 2,
+          "end_column": 20
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 3,
+        "next": []
+      },
+      "snippet": [
+        {
+          "line": 1,
+          "text": "fn add(a: i32, b: i32) -> i32 { a + b }",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 1,
+              "end_line": 1,
+              "end_column": 30,
+              "marks": "exact",
+              "label": "takes 2 arguments"
+            }
+          ]
+        },
+        {
+          "line": 2,
+          "text": "range(0, 3).map(add).return",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 17,
+              "end_line": 2,
+              "end_column": 20,
+              "marks": "exact",
+              "label": "expected function that takes 1 argument"
+            },
+            {
+              "role": "secondary",
+              "start_column": 13,
+              "end_line": 2,
+              "end_column": 16,
+              "marks": "exact",
+              "label": "required by a bound introduced by this call"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in `.map(add)` of the returned stream at 2:1",
+        "path": [
+          {
+            "kind": "returning_stream",
+            "name": null,
+            "text": "range(0, 3).map(add).return",
+            "range": {
+              "start": 40,
+              "end": 67,
+              "start_line": 2,
+              "start_column": 1,
+              "end_line": 2,
+              "end_column": 28
+            }
+          },
+          {
+            "kind": "stream_map",
+            "name": null,
+            "text": "map(add)",
+            "range": {
+              "start": 52,
+              "end": 60,
+              "start_line": 2,
+              "start_column": 13,
+              "end_line": 2,
+              "end_column": 21
+            }
+          }
+        ]
+      },
+      "explanation": {
+        "rule": "stage-function-argument-count",
+        "help": "`.map(add)` calls `add` with one argument per item"
+      },
+      "same_cause_as": null,
+      "echoes": 1,
+      "echo_of": null,
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 5,
+          "kind": "stream_map",
+          "name": null,
+          "expr_index": 1
+        },
+        "via_macro": null
+      },
+      "related": [
+        {
+          "role": "secondary",
+          "label": "takes 2 arguments",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 0,
+            "end": 29,
+            "start_line": 1,
+            "start_column": 1,
+            "end_line": 1,
+            "end_column": 30
+          }
+        },
+        {
+          "role": "secondary",
+          "label": "required by a bound introduced by this call",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 52,
+            "end": 55,
+            "start_line": 2,
+            "start_column": 13,
+            "end_line": 2,
+            "end_column": 16
+          }
+        }
+      ],
+      "notes": [
+        {
+          "level": "note",
+          "message": "required by a bound in `marigold::marigold_impl::StreamExt::map`",
+          "depth": 0,
+          "location": null
+        }
+      ],
+      "suggestions": [],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 5,
+        "column": 129,
+        "text": "add"
+      },
+      "rendered": "error[E0593]: function is expected to take 1 argument, but it takes 2 arguments\n   --> src/gen.rs:5:129\n    |\n  3 |     fn add(a: i32, b: i32) -> i32 { a + b }\n    |     ----------------------------- takes 2 arguments\n  4 |\n  5 | let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..3).map(add)});\n    |                                                                                                                             --- ^^^ expected function that takes 1 argument\n    |                                                                                                                             |\n    |                                                                                                                             required by a bound introduced by this call\n    |\nnote: required by a bound in `marigold::marigold_impl::StreamExt::map`\n   --> /cargo/registry/futures-util-0.3.34/src/stream/stream/mod.rs:343:12\n    |\n249 | pub trait StreamExt: Stream {\n...\n341 |     fn map<T, F>(self, f: F) -> Map<Self, F>\n342 |     where\n343 |         F: FnMut(Self::Item) -> T,\n    |            ^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `StreamExt::map`\n\n"
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_echo"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--detail",
+          "raw",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail raw --show-noise"
+      }
+    ]
+  }
+}

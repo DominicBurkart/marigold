@@ -1,0 +1,4 @@
+fn name(x: i32) -> String { x.to_string() }
+ys = range(0, 3).map(name)
+ys.return
+ys.return

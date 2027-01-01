@@ -1,0 +1,2 @@
+fn f(x: i32) -> i32 { let s = "🚀✅⚡🪐❌ ㅤ"; x + s }
+range(0, 3).map(f).return

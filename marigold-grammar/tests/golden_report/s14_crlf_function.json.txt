@@ -1,0 +1,664 @@
+=== detail=summary limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 0,
+    "name": "summary"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0308",
+      "title": "mismatched types",
+      "rustc_message": "mismatched types",
+      "location": {
+        "role": "primary",
+        "label": "expected `bool`, found `i32`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 39,
+          "end": 40,
+          "start_line": 2,
+          "start_column": 17,
+          "end_line": 2,
+          "end_column": 18
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d1 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--detail",
+          "summary",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail summary --show-noise"
+      }
+    ]
+  }
+}
+=== detail=snippet limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 1,
+    "name": "snippet"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0308",
+      "title": "mismatched types",
+      "rustc_message": "mismatched types",
+      "location": {
+        "role": "primary",
+        "label": "expected `bool`, found `i32`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 39,
+          "end": 40,
+          "start_line": 2,
+          "start_column": 17,
+          "end_line": 2,
+          "end_column": 18
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 1,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 2,
+          "text": "  let y: bool = x;",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 17,
+              "end_line": 2,
+              "end_column": 18,
+              "marks": "exact",
+              "label": "expected `bool`, found `i32`"
+            },
+            {
+              "role": "secondary",
+              "start_column": 10,
+              "end_line": 2,
+              "end_column": 14,
+              "marks": "exact",
+              "label": "expected due to this"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `f`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "f",
+            "text": "fn f(x: i32) -> i32 { let y...",
+            "range": {
+              "start": 0,
+              "end": 49,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 4,
+              "end_column": 2
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ let y: bool = x; x }",
+            "range": {
+              "start": 20,
+              "end": 49,
+              "start_line": 1,
+              "start_column": 21,
+              "end_line": 4,
+              "end_column": 2
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--show-noise"
+        ],
+        "command": "marigold build --show-noise"
+      }
+    ]
+  }
+}
+=== detail=context limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 2,
+    "name": "context"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0308",
+      "title": "mismatched types",
+      "rustc_message": "mismatched types",
+      "location": {
+        "role": "primary",
+        "label": "expected `bool`, found `i32`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 39,
+          "end": 40,
+          "start_line": 2,
+          "start_column": 17,
+          "end_line": 2,
+          "end_column": 18
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 2,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 2,
+          "text": "  let y: bool = x;",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 17,
+              "end_line": 2,
+              "end_column": 18,
+              "marks": "exact",
+              "label": "expected `bool`, found `i32`"
+            },
+            {
+              "role": "secondary",
+              "start_column": 10,
+              "end_line": 2,
+              "end_column": 14,
+              "marks": "exact",
+              "label": "expected due to this"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `f`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "f",
+            "text": "fn f(x: i32) -> i32 { let y...",
+            "range": {
+              "start": 0,
+              "end": 49,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 4,
+              "end_column": 2
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ let y: bool = x; x }",
+            "range": {
+              "start": 20,
+              "end": 49,
+              "start_line": 1,
+              "start_column": 21,
+              "end_line": 4,
+              "end_column": 2
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 2,
+          "kind": "function_body",
+          "name": null,
+          "expr_index": 0
+        },
+        "via_macro": null
+      },
+      "related": [
+        {
+          "role": "secondary",
+          "label": "expected due to this",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 32,
+            "end": 36,
+            "start_line": 2,
+            "start_column": 10,
+            "end_line": 2,
+            "end_column": 14
+          }
+        }
+      ],
+      "notes": [],
+      "suggestions": [],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 4,
+        "column": 17,
+        "text": "x"
+      }
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--detail",
+          "context",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail context --show-noise"
+      }
+    ]
+  }
+}
+=== detail=raw limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 3,
+    "name": "raw"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0308",
+      "title": "mismatched types",
+      "rustc_message": "mismatched types",
+      "location": {
+        "role": "primary",
+        "label": "expected `bool`, found `i32`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 39,
+          "end": 40,
+          "start_line": 2,
+          "start_column": 17,
+          "end_line": 2,
+          "end_column": 18
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 3,
+        "next": []
+      },
+      "snippet": [
+        {
+          "line": 2,
+          "text": "  let y: bool = x;",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 17,
+              "end_line": 2,
+              "end_column": 18,
+              "marks": "exact",
+              "label": "expected `bool`, found `i32`"
+            },
+            {
+              "role": "secondary",
+              "start_column": 10,
+              "end_line": 2,
+              "end_column": 14,
+              "marks": "exact",
+              "label": "expected due to this"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `f`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "f",
+            "text": "fn f(x: i32) -> i32 { let y...",
+            "range": {
+              "start": 0,
+              "end": 49,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 4,
+              "end_column": 2
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ let y: bool = x; x }",
+            "range": {
+              "start": 20,
+              "end": 49,
+              "start_line": 1,
+              "start_column": 21,
+              "end_line": 4,
+              "end_column": 2
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 2,
+          "kind": "function_body",
+          "name": null,
+          "expr_index": 0
+        },
+        "via_macro": null
+      },
+      "related": [
+        {
+          "role": "secondary",
+          "label": "expected due to this",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 32,
+            "end": 36,
+            "start_line": 2,
+            "start_column": 10,
+            "end_line": 2,
+            "end_column": 14
+          }
+        }
+      ],
+      "notes": [],
+      "suggestions": [],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 4,
+        "column": 17,
+        "text": "x"
+      },
+      "rendered": "error[E0308]: mismatched types\n --> src/gen.rs:4:17\n  |\n4 |   let y: bool = x;\n  |          ----   ^ expected `bool`, found `i32`\n  |          |\n  |          expected due to this\n\n"
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--detail",
+          "raw",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail raw --show-noise"
+      }
+    ]
+  }
+}
