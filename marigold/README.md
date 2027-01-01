@@ -113,6 +113,29 @@ they arrive, so the order across streams is unspecified.
 matches the installed CLI version. To build against a local checkout instead,
 set `MARIGOLD_WORKSPACE_PATH` to the checkout's `marigold` crate directory.
 
+### JSON:API
+
+`read_file` and `write_file` also take `jsonapi`, for
+[JSON:API 1.1](https://jsonapi.org/format/1.1/) documents:
+
+```marigold
+struct Article {
+    id: u64,
+    title: string_64,
+}
+
+read_file("articles.json", jsonapi, struct=Article)
+    .ok_or_panic()
+    .write_file("copy.json", jsonapi, type="articles")
+```
+
+Each resource in `data` is one item: `id` and `type` fill the fields of the same
+name, and so does each member of `attributes`. Reading streams `data` one
+resource at a time, and an errors document is one `Err` item. Writing requires an
+`id` field. A resource's `type` is the item's `type` field, else the `type="..."`
+argument, else the struct's name. A `.gz` path is compressed, as with CSV.
+`relationships`, `included`, `links` and `meta` are not read or written.
+
 ### Static Analysis
 
 Marigold can statically analyze your program's complexity:

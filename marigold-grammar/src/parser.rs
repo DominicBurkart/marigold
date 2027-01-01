@@ -950,6 +950,17 @@ mod tests {
     }
 
     #[test]
+    fn test_parser_write_file_jsonapi() {
+        let generate = |src| PestParser::new().parse(src);
+        let plain = generate(r#"range(0, 1).write_file("o.json", jsonapi)"#).unwrap();
+        assert!(plain.contains(r#", "o.json", false, None)"#));
+        let all = generate(r#"range(0, 1).write_file("o", jsonapi, type="rows", compression=gz)"#)
+            .unwrap();
+        assert!(all.contains(r#", "o", true, Some("rows"))"#));
+        assert!(generate(r#"range(0, 1).write_file("o.csv", csv, type="rows")"#).is_err());
+    }
+
+    #[test]
     fn test_parser_select_all_single() {
         let input = "select_all(range(0, 10)).return";
         let pest_parser = PestParser::new();

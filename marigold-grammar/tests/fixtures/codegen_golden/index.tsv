@@ -21,6 +21,7 @@ select_all_with_functions	select_all(range(0, 10).map(double), range(0, 20).filt
 write_file_csv	read_file("in.csv", csv, struct=Data).ok_or_panic().write_file("out/out.csv", csv)
 write_file_gz	read_file("in.csv", csv, struct=Data).ok_or_panic().write_file("out/out.csv.gz", csv)
 write_file_no_compression	range(0, 3).map(to_row).write_file("out.csv.gz", csv, compression=none)
+write_file_jsonapi	range(0, 3).map(to_row).write_file("out.json.gz", jsonapi, type="rows")
 named_variable_multi_consumer	fn doubled_plus_ten(i: i32) -> i32 {\n    (i * 2) + 10\n}\n\ndigits = range(0, 10)\n\ndigits\n    .return\n\ndigits\n    .filter(is_even)\n    .map(doubled_plus_ten)\n    .return
 named_from_prior_variable	digits = range(0, 10)\n\nodd_digits = digits\n    .filter(is_odd)\n\nodd_digits\n    .map(double)\n    .return\n\ndigits.return
 named_variable_write_file	rows = range(0, 3).map(to_row)\nrows.write_file("rows.csv", csv)\nrows.return

@@ -68,6 +68,10 @@ const PROGRAMS: &[(&str, &str)] = &[
         "range(0, 3).map(to_row).write_file(\"out.csv.gz\", csv, compression=none)",
     ),
     (
+        "write_file_jsonapi",
+        "range(0, 3).map(to_row).write_file(\"out.json.gz\", jsonapi, type=\"rows\")",
+    ),
+    (
         "named_variable_multi_consumer",
         "fn doubled_plus_ten(i: i32) -> i32 {\n    (i * 2) + 10\n}\n\ndigits = range(0, 10)\n\ndigits\n    .return\n\ndigits\n    .filter(is_even)\n    .map(doubled_plus_ten)\n    .return",
     ),
