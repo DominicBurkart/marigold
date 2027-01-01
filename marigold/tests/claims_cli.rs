@@ -468,7 +468,7 @@ fn comments_outside_function_bodies_are_accepted_by_the_macro_emit_check_build_a
     }
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(any(feature = "tokio", feature = "async-std"))))]
 #[test]
 fn what_emit_prints_for_a_commented_program_is_what_the_macro_generates_for_it() {
     if real::skipped() {

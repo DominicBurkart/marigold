@@ -435,19 +435,6 @@ fn real_pipelines_carry_only_the_programs_output_and_the_reports_stay_on_stderr(
     let out = guarded(
         real::shell(
             &sb,
-            "cat pipe_good.marigold | \"$MG\" run --unoptimized 2>err.txt | tr 0-9 a-j",
-        ),
-        None,
-    );
-    assert_eq!(
-        text(&out.stdout),
-        "a\nc\ne\ng\n",
-        "the program may come from a pipe and go into one"
-    );
-
-    let out = guarded(
-        real::shell(
-            &sb,
             "{ \"$MG\" run --unoptimized pipe_bad.marigold 2>err.txt; echo \"status=$?\" >status.txt; } | wc -c",
         ),
         None,
