@@ -5329,10 +5329,11 @@ mod tests {
         let program = marigold_generate(src).unwrap();
         let ctx = ReportContext::new(src, "p.marigold", &program, "");
         let report = Report::new(&ctx, &[]);
-        let label = "x".repeat(100);
-        let lines = report.note_lines("", Style::Note, &label, "abcdefghij klm", 60);
+        let label = "x".repeat(45);
+        let lines = report.note_lines("", Style::Note, &label, "abcdefghij klm", 55);
         assert_eq!(lines.len(), 2);
-        assert!(lines.iter().all(|l| cols(&l.text) <= 60));
+        assert!(lines.iter().all(|l| cols(&l.text) <= 55));
+        assert_eq!(lines[1].text.trim(), "klm");
     }
 
     #[test]
