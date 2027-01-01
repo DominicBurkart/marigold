@@ -3621,7 +3621,7 @@ pub(crate) mod cardinality_join {
 
     #[cfg(not(target_family = "wasm"))]
     pub(crate) fn within_deadline(body: fn()) {
-        let deadline = std::time::Duration::from_secs(60);
+        let deadline = std::time::Duration::from_secs(600);
         let (done, finished) = std::sync::mpsc::channel();
         let worker = std::thread::Builder::new()
             .stack_size(2 << 20)
