@@ -304,6 +304,17 @@ fn a_title_is_escaped_and_defaults_to_a_fixed_text() {
 }
 
 #[test]
+fn the_heading_names_the_program_when_a_title_is_given() {
+    let doc = document_for("range(0, 3).return");
+    let named = render_html_with(&doc, &ViewerOptions::new().with_title("my <prog> & co"));
+    assert!(named.contains("<h1 id=\"mv-title\">my &lt;prog&gt; &amp; co</h1>"));
+    assert_eq!(named.matches("<h1").count(), 1);
+    assert!(
+        render_html(&doc).contains("<h1 id=\"mv-title\">Marigold source and generated Rust</h1>")
+    );
+}
+
+#[test]
 fn the_assembly_seam_adds_an_asm_key_and_nothing_else() {
     let doc = document_for("range(0, 3).return");
     let plain = embedded(&render_html(&doc));

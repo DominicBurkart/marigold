@@ -89,16 +89,41 @@ fn falsy_values_do_not_count_as_set() {
     );
 }
 
+fn rerun_without_node(env: &[(&str, &str)]) -> (bool, String) {
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command
+        .args(["the_viewer_script_passes_its_node_tests", "--exact"])
+        .env_remove("CI")
+        .env_remove("GITHUB_ACTIONS")
+        .env_remove("MARIGOLD_REQUIRE_NODE")
+        .env("MARIGOLD_NODE", "marigold-no-such-node-binary");
+    for (name, value) in env {
+        command.env(name, value);
+    }
+    run_with_hang_guard(command, 60)
+}
+
 #[test]
-fn the_skip_notice_is_written_to_the_real_stderr_not_the_captured_one() {
-    let source = include_str!("common/viewer.rs");
-    let notice = source
-        .split("pub fn node_or_skip")
-        .nth(1)
-        .and_then(|rest| rest.split("pub fn run_with_hang_guard").next())
-        .unwrap();
-    assert!(notice.contains("std::io::stderr()"), "{notice}");
-    assert!(!notice.contains("eprintln!"), "libtest captures eprintln!");
+fn without_node_the_test_skips_loudly_unless_node_is_required() {
+    let (ok, output) = rerun_without_node(&[]);
+    assert!(ok, "{output}");
+    assert!(
+        output.contains("*** SKIPPED: node is not installed"),
+        "{output}"
+    );
+    assert!(output.contains("1 passed"), "{output}");
+    let (ok, output) = rerun_without_node(&[("CI", "true"), ("MARIGOLD_REQUIRE_NODE", "0")]);
+    assert!(ok && output.contains("SKIPPED"), "{output}");
+    for env in [
+        [("MARIGOLD_REQUIRE_NODE", "1")],
+        [("CI", "true")],
+        [("GITHUB_ACTIONS", "true")],
+    ] {
+        let (ok, output) = rerun_without_node(&env);
+        assert!(!ok, "{env:?}: {output}");
+        assert!(output.contains("node is required"), "{env:?}: {output}");
+        assert!(!output.contains("SKIPPED"), "{env:?}: {output}");
+    }
 }
 
 #[test]
@@ -118,21 +143,13 @@ fn the_rust_corpus_walk_stays_inside_its_root_and_is_bounded() {
     let files = rust_corpus_files(&root, 100, 1 << 20);
     let names: Vec<_> = files
         .iter()
-        .map(|p| p.strip_prefix(&root).unwrap().display().to_string())
+        .map(|p| p.strip_prefix(&root).unwrap().to_path_buf())
         .collect();
-    assert_eq!(
-        names,
-        vec![
-            std::path::Path::new("src")
-                .join("a.rs")
-                .display()
-                .to_string(),
-            std::path::Path::new("src/deep")
-                .join("b.rs")
-                .display()
-                .to_string()
-        ]
-    );
+    let expected: Vec<std::path::PathBuf> = vec![
+        ["src", "a.rs"].iter().collect(),
+        ["src", "deep", "b.rs"].iter().collect(),
+    ];
+    assert_eq!(names, expected);
     assert_eq!(rust_corpus_files(&root, 1, 1 << 20).len(), 1, "file cap");
     assert_eq!(rust_corpus_files(&root, 100, 10).len(), 1, "byte cap");
     let _ = std::fs::remove_dir_all(&outer);
