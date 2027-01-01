@@ -1,0 +1,834 @@
+=== detail=summary limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 0,
+    "name": "summary"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0382",
+      "title": "borrow of moved value: `s`",
+      "rustc_message": "borrow of moved value: `s`",
+      "location": {
+        "role": "primary",
+        "label": "value borrowed here after move",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 77,
+          "end": 78,
+          "start_line": 4,
+          "start_column": 5,
+          "end_line": 4,
+          "end_column": 6
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d1 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--detail",
+          "summary",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail summary --show-noise"
+      }
+    ]
+  }
+}
+=== detail=snippet limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 1,
+    "name": "snippet"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0382",
+      "title": "borrow of moved value: `s`",
+      "rustc_message": "borrow of moved value: `s`",
+      "location": {
+        "role": "primary",
+        "label": "value borrowed here after move",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 77,
+          "end": 78,
+          "start_line": 4,
+          "start_column": 5,
+          "end_line": 4,
+          "end_column": 6
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 1,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 2,
+          "text": "    let s = String::from(\"é\");",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 9,
+              "end_line": 2,
+              "end_column": 10,
+              "marks": "exact",
+              "label": "move occurs because `s` has type `String`, which does not implement the `Copy` trait"
+            }
+          ]
+        },
+        {
+          "line": 3,
+          "text": "    let t = s;",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 13,
+              "end_line": 3,
+              "end_column": 14,
+              "marks": "exact",
+              "label": "value moved here"
+            }
+          ]
+        },
+        {
+          "line": 4,
+          "text": "    s.len() + t.len() + x as usize",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 5,
+              "end_line": 4,
+              "end_column": 6,
+              "marks": "exact",
+              "label": "value borrowed here after move"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `dup`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "dup",
+            "text": "fn dup(x: i32) -> usize { l...",
+            "range": {
+              "start": 0,
+              "end": 109,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 5,
+              "end_column": 2
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ let s = String::from(\"é\")...",
+            "range": {
+              "start": 24,
+              "end": 109,
+              "start_line": 1,
+              "start_column": 25,
+              "end_line": 5,
+              "end_column": 2
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--show-noise"
+        ],
+        "command": "marigold build --show-noise"
+      }
+    ]
+  }
+}
+=== detail=context limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 2,
+    "name": "context"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0382",
+      "title": "borrow of moved value: `s`",
+      "rustc_message": "borrow of moved value: `s`",
+      "location": {
+        "role": "primary",
+        "label": "value borrowed here after move",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 77,
+          "end": 78,
+          "start_line": 4,
+          "start_column": 5,
+          "end_line": 4,
+          "end_column": 6
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 2,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 2,
+          "text": "    let s = String::from(\"é\");",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 9,
+              "end_line": 2,
+              "end_column": 10,
+              "marks": "exact",
+              "label": "move occurs because `s` has type `String`, which does not implement the `Copy` trait"
+            }
+          ]
+        },
+        {
+          "line": 3,
+          "text": "    let t = s;",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 13,
+              "end_line": 3,
+              "end_column": 14,
+              "marks": "exact",
+              "label": "value moved here"
+            }
+          ]
+        },
+        {
+          "line": 4,
+          "text": "    s.len() + t.len() + x as usize",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 5,
+              "end_line": 4,
+              "end_column": 6,
+              "marks": "exact",
+              "label": "value borrowed here after move"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `dup`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "dup",
+            "text": "fn dup(x: i32) -> usize { l...",
+            "range": {
+              "start": 0,
+              "end": 109,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 5,
+              "end_column": 2
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ let s = String::from(\"é\")...",
+            "range": {
+              "start": 24,
+              "end": 109,
+              "start_line": 1,
+              "start_column": 25,
+              "end_line": 5,
+              "end_column": 2
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 2,
+          "kind": "function_body",
+          "name": null,
+          "expr_index": 0
+        },
+        "via_macro": null
+      },
+      "related": [
+        {
+          "role": "secondary",
+          "label": "value moved here",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 70,
+            "end": 71,
+            "start_line": 3,
+            "start_column": 13,
+            "end_line": 3,
+            "end_column": 14
+          }
+        },
+        {
+          "role": "secondary",
+          "label": "move occurs because `s` has type `String`, which does not implement the `Copy` trait",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 34,
+            "end": 35,
+            "start_line": 2,
+            "start_column": 9,
+            "end_line": 2,
+            "end_column": 10
+          }
+        }
+      ],
+      "notes": [
+        {
+          "level": "help",
+          "message": "consider cloning the value if the performance cost is acceptable",
+          "depth": 0,
+          "location": {
+            "role": "primary",
+            "label": null,
+            "precision": "exact",
+            "approximate": false,
+            "range": {
+              "start": 71,
+              "end": 71,
+              "start_line": 3,
+              "start_column": 14,
+              "end_line": 3,
+              "end_column": 14
+            }
+          }
+        }
+      ],
+      "suggestions": [
+        {
+          "message": "consider cloning the value if the performance cost is acceptable",
+          "applicable": true,
+          "applicability": "MachineApplicable",
+          "alternatives": 1,
+          "parts": [
+            {
+              "range": {
+                "start": 71,
+                "end": 71,
+                "start_line": 3,
+                "start_column": 14,
+                "end_line": 3,
+                "end_column": 14
+              },
+              "old": "",
+              "replacement": ".clone()"
+            }
+          ]
+        }
+      ],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 6,
+        "column": 5,
+        "text": "s"
+      }
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--detail",
+          "context",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail context --show-noise"
+      }
+    ]
+  }
+}
+=== detail=raw limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 3,
+    "name": "raw"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0382",
+      "title": "borrow of moved value: `s`",
+      "rustc_message": "borrow of moved value: `s`",
+      "location": {
+        "role": "primary",
+        "label": "value borrowed here after move",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 77,
+          "end": 78,
+          "start_line": 4,
+          "start_column": 5,
+          "end_line": 4,
+          "end_column": 6
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 3,
+        "next": []
+      },
+      "snippet": [
+        {
+          "line": 2,
+          "text": "    let s = String::from(\"é\");",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 9,
+              "end_line": 2,
+              "end_column": 10,
+              "marks": "exact",
+              "label": "move occurs because `s` has type `String`, which does not implement the `Copy` trait"
+            }
+          ]
+        },
+        {
+          "line": 3,
+          "text": "    let t = s;",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 13,
+              "end_line": 3,
+              "end_column": 14,
+              "marks": "exact",
+              "label": "value moved here"
+            }
+          ]
+        },
+        {
+          "line": 4,
+          "text": "    s.len() + t.len() + x as usize",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 5,
+              "end_line": 4,
+              "end_column": 6,
+              "marks": "exact",
+              "label": "value borrowed here after move"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `dup`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "dup",
+            "text": "fn dup(x: i32) -> usize { l...",
+            "range": {
+              "start": 0,
+              "end": 109,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 5,
+              "end_column": 2
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ let s = String::from(\"é\")...",
+            "range": {
+              "start": 24,
+              "end": 109,
+              "start_line": 1,
+              "start_column": 25,
+              "end_line": 5,
+              "end_column": 2
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 2,
+          "kind": "function_body",
+          "name": null,
+          "expr_index": 0
+        },
+        "via_macro": null
+      },
+      "related": [
+        {
+          "role": "secondary",
+          "label": "value moved here",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 70,
+            "end": 71,
+            "start_line": 3,
+            "start_column": 13,
+            "end_line": 3,
+            "end_column": 14
+          }
+        },
+        {
+          "role": "secondary",
+          "label": "move occurs because `s` has type `String`, which does not implement the `Copy` trait",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 34,
+            "end": 35,
+            "start_line": 2,
+            "start_column": 9,
+            "end_line": 2,
+            "end_column": 10
+          }
+        }
+      ],
+      "notes": [
+        {
+          "level": "help",
+          "message": "consider cloning the value if the performance cost is acceptable",
+          "depth": 0,
+          "location": {
+            "role": "primary",
+            "label": null,
+            "precision": "exact",
+            "approximate": false,
+            "range": {
+              "start": 71,
+              "end": 71,
+              "start_line": 3,
+              "start_column": 14,
+              "end_line": 3,
+              "end_column": 14
+            }
+          }
+        }
+      ],
+      "suggestions": [
+        {
+          "message": "consider cloning the value if the performance cost is acceptable",
+          "applicable": true,
+          "applicability": "MachineApplicable",
+          "alternatives": 1,
+          "parts": [
+            {
+              "range": {
+                "start": 71,
+                "end": 71,
+                "start_line": 3,
+                "start_column": 14,
+                "end_line": 3,
+                "end_column": 14
+              },
+              "old": "",
+              "replacement": ".clone()"
+            }
+          ]
+        }
+      ],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 6,
+        "column": 5,
+        "text": "s"
+      },
+      "rendered": "error[E0382]: borrow of moved value: `s`\n --> src/gen.rs:6:5\n  |\n4 |     let s = String::from(\"é\");\n  |         - move occurs because `s` has type `String`, which does not implement the `Copy` trait\n5 |     let t = s;\n  |             - value moved here\n6 |     s.len() + t.len() + x as usize\n  |     ^ value borrowed here after move\n  |\nhelp: consider cloning the value if the performance cost is acceptable\n  |\n5 |     let t = s.clone();\n  |              ++++++++\n\n"
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--detail",
+          "raw",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail raw --show-noise"
+      }
+    ]
+  }
+}

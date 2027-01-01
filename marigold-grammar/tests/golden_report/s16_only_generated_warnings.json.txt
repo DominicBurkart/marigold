@@ -1,0 +1,214 @@
+=== detail=summary limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 0,
+    "name": "summary"
+  },
+  "counts": {
+    "errors": 0,
+    "warnings": 3,
+    "other": 0,
+    "shown": 0,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 0
+  },
+  "diagnostics": [],
+  "hidden": [
+    {
+      "id": "d1",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--detail",
+          "summary",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail summary --show-noise"
+      }
+    ]
+  }
+}
+=== detail=snippet limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 1,
+    "name": "snippet"
+  },
+  "counts": {
+    "errors": 0,
+    "warnings": 3,
+    "other": 0,
+    "shown": 0,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 0
+  },
+  "diagnostics": [],
+  "hidden": [
+    {
+      "id": "d1",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--show-noise"
+        ],
+        "command": "marigold build --show-noise"
+      }
+    ]
+  }
+}
+=== detail=context limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 2,
+    "name": "context"
+  },
+  "counts": {
+    "errors": 0,
+    "warnings": 3,
+    "other": 0,
+    "shown": 0,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 0
+  },
+  "diagnostics": [],
+  "hidden": [
+    {
+      "id": "d1",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--detail",
+          "context",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail context --show-noise"
+      }
+    ]
+  }
+}
+=== detail=raw limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 3,
+    "name": "raw"
+  },
+  "counts": {
+    "errors": 0,
+    "warnings": 3,
+    "other": 0,
+    "shown": 0,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 0
+  },
+  "diagnostics": [],
+  "hidden": [
+    {
+      "id": "d1",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--detail",
+          "raw",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail raw --show-noise"
+      }
+    ]
+  }
+}

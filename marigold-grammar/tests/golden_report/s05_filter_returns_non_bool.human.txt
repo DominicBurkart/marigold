@@ -1,0 +1,86 @@
+=== detail=summary limit=3 show_noise=false width=80 ===
+error[E0271]: the function given to... --> prog.marigold:2:13~ [d1]
+
+1 error shown; hidden: 1 error repeated inside generated code
+~ marks an approximate position: the whole construct (~~: the whole expression)
+more: marigold build --detail summary --show-noise   (show hidden generated-code diagnostics)
+more: marigold build --only d1 --detail snippet   (expand one diagnostic)
+=== detail=snippet limit=3 show_noise=false width=80 ===
+error[E0271]: the function given to `.filter(...)` must return `bool`, it
+    returns `i32`
+ --> prog.marigold:2:13 (whole construct) [d1]
+  |
+2 | range(0, 3).filter(pick).return
+  |             ~~~~~~~~~~~~ expected `bool`, found `i32`
+  = in `.filter(pick)` of the returned stream at 2:1
+  = help: `.filter(pick)` keeps the items for which `pick` returns true: `pick`
+          must return `bool`
+  = note: also reported 1 time inside generated code (hidden; use --show-noise)
+  = more: marigold build --only d1 --detail context
+
+1 error shown; hidden: 1 error repeated inside generated code
+~ marks an approximate position: the whole construct (~~: the whole expression)
+more: marigold build --show-noise   (show hidden generated-code diagnostics)
+=== detail=context limit=3 show_noise=false width=80 ===
+error[E0271]: the function given to `.filter(...)` must return `bool`, it
+    returns `i32`
+ --> prog.marigold:2:13 (whole construct) [d1]
+  |
+2 | range(0, 3).filter(pick).return
+  |             ~~~~~~~~~~~~ expected `bool`, found `i32`
+  = in `.filter(pick)` of the returned stream at 2:1
+  = help: `.filter(pick)` keeps the items for which `pick` returns true: `pick`
+          must return `bool`
+  = note: also reported 1 time inside generated code (hidden; use --show-noise)
+  = rustc: expected `Ready<i32>` to be a future that resolves to `bool`, but it
+           resolves to `i32`
+  = mapped: to the whole construct: rustc pointed into generated code produced
+            from it
+  = note: required by a bound in `marigold::marigold_impl::StreamExt::filter`
+  = generated Rust: src/gen.rs:5:125
+5 | ...pl::futures::stream::iter(0..3).filter(|v| ::marigold::marigold_impl::...
+  |                                    ^^^^^^
+  = more: marigold build --only d1 --detail raw
+
+1 error shown; hidden: 1 error repeated inside generated code
+~ marks an approximate position: the whole construct (~~: the whole expression)
+more: marigold build --detail context --show-noise   (show hidden generated-code diagnostics)
+=== detail=raw limit=3 show_noise=false width=80 ===
+error[E0271]: the function given to `.filter(...)` must return `bool`, it
+    returns `i32`
+ --> prog.marigold:2:13 (whole construct) [d1]
+  |
+2 | range(0, 3).filter(pick).return
+  |             ~~~~~~~~~~~~ expected `bool`, found `i32`
+  = in `.filter(pick)` of the returned stream at 2:1
+  = help: `.filter(pick)` keeps the items for which `pick` returns true: `pick`
+          must return `bool`
+  = note: also reported 1 time inside generated code (hidden; use --show-noise)
+  = rustc: expected `Ready<i32>` to be a future that resolves to `bool`, but it
+           resolves to `i32`
+  = mapped: to the whole construct: rustc pointed into generated code produced
+            from it
+  = note: required by a bound in `marigold::marigold_impl::StreamExt::filter`
+  = generated Rust: src/gen.rs:5:125
+5 | ...pl::futures::stream::iter(0..3).filter(|v| ::marigold::marigold_impl::...
+  |                                    ^^^^^^
+  = rustc said (about the generated Rust, verbatim):
+    | error[E0271]: expected `Ready<i32>` to be a future that resolves to `bool`, but it resolves to `i32`
+    |    --> src/gen.rs:5:125
+    |     |
+    |   5 | ...d::marigold_impl::futures::stream::iter(0..3).filter(|v| ::marigold::marigold_impl::futures::future::ready(pick(v.clone())))});
+    |     |                                                  ^^^^^^ expected `bool`, found `i32`
+    |     |
+    | note: required by a bound in `marigold::marigold_impl::StreamExt::filter`
+    |    --> /cargo/registry/futures-util-0.3.34/src/stream/stream/mod.rs:423:21
+    |     |
+    | 249 | pub trait StreamExt: Stream {
+    | ...
+    | 420 |     fn filter<Fut, F>(self, f: F) -> Filter<Self, Fut, F>
+    | ...
+    | 423 |         Fut: Future<Output = bool>,
+    |     |                     ^^^^^^^^^^^^^ required by this bound in `StreamExt::filter`
+
+1 error shown; hidden: 1 error repeated inside generated code
+~ marks an approximate position: the whole construct (~~: the whole expression)
+more: marigold build --detail raw --show-noise   (show hidden generated-code diagnostics)
