@@ -1796,9 +1796,7 @@ impl<'a> Report<'a> {
                         subject: None,
                     });
                 }
-                let called = first.starts_with("cannot find function `");
-                let init_is_a_value = kind == SegmentKind::StreamFold;
-                if stage_kind(kind) && here && (called || !init_is_a_value) {
+                if stage_kind(kind) && here {
                     return Some(Rule {
                         id: "undefined-function",
                         title: Some(format!("function `{name}` is not defined")),

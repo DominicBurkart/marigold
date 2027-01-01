@@ -592,7 +592,7 @@ fn a_literal_out_of_range_for_the_inferred_type_is_a_compile_error_on_its_own_ma
 }
 
 #[test]
-fn an_undefined_fold_initial_value_is_not_called_a_function() {
+fn an_undefined_fold_initial_function_is_explained_like_the_fold_function() {
     if real::skipped() {
         return;
     }
@@ -609,18 +609,8 @@ fn an_undefined_fold_initial_value_is_not_called_a_function() {
     assert_eq!(code(&out), 1, "{}", text(&out.stderr));
     let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
     let d = &doc["diagnostics"][0];
-    assert!(
-        d["rustc_message"]
-            .as_str()
-            .unwrap()
-            .contains("`zero_value`"),
-        "{doc}"
-    );
-    assert_eq!(
-        d["explanation"],
-        Value::Null,
-        "a value is not a function, the generic text says what rustc said: {doc}"
-    );
+    assert_eq!(d["title"], "function `zero_value` is not defined", "{doc}");
+    assert_eq!(d["explanation"]["rule"], "undefined-function", "{doc}");
 }
 
 #[test]
