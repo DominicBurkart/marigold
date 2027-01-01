@@ -322,7 +322,7 @@ fn a_reader_that_goes_away_early_is_not_an_error() {
     assert!(status.success());
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn a_full_disk_is_exit_two_not_silent_success_for_html() {
     let path = temp_program("full.marigold", "range(0, 3).return");
