@@ -3596,9 +3596,17 @@ fn r2_i_the_json_schema_is_documented_in_the_module() {
             "the module docs never explain the JSON key `{k}`"
         );
     }
-    for word in ["occurrences", "entries", "T6", "not accepted"] {
+    for word in [
+        "occurrences",
+        "entries",
+        "`marigold build` and `marigold run` accept",
+    ] {
         assert!(docs.contains(word), "the module docs must say {word:?}");
     }
+    assert!(
+        !docs.contains("not accepted by any"),
+        "the flags are accepted by marigold build and marigold run now"
+    );
     assert!(text.contains("# JSON") || docs.contains("# JSON"));
 }
 
