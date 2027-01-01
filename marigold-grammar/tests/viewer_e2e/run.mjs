@@ -784,6 +784,7 @@ async function main() {
   };
 
   async function assertSeen(page, id, what, horizontal, centered = true, tol = 0.1) {
+    await settle(page);
     const info = await page.eval(`(() => {
       const pane = document.getElementById(${JSON.stringify(id)});
       const atoms = [...pane.querySelectorAll('.mv-pri')];
@@ -1409,6 +1410,32 @@ async function main() {
     assert.equal(await page.eval(`MarigoldViewer.app.state.pinned.primary.length`), 2);
     await assertSeen(page, 'mv-source', 'the first of two primary ranges', false, true, 0.1);
     assert.equal(await page.eval(`document.querySelector('#mv-source .mv-pri').textContent.length > 0 && document.querySelector('#mv-source .mv-pri').closest('.mv-l').getAttribute('data-n')`), '11');
+    await page.close();
+  });
+
+  await t('a layout change right after the scroll is corrected, and nothing is scrolled when the target is already in the middle', async () => {
+    const rows = Array.from({ length: 600 }, (_, i) => `row ${String(i).padStart(3, '0')} text`);
+    const text = rows.join('\n') + '\n';
+    const at = (row) => rows.slice(0, row).join('\n').length + (row ? 1 : 0);
+    const segments = [seg(at(0), at(0) + 5, at(0), at(0) + 5), seg(at(400), at(400) + 9, at(400), at(400) + 9), seg(at(598), at(598) + 9, at(598), at(598) + 9)];
+    const page = await open(synth('tall_shift', textDoc(text, text, segments)), { reduced: false, width: 1280, height: 800 });
+    await page.eval(`for (const id of ['mv-source', 'mv-rust']) { document.getElementById(id).style.overflowAnchor = 'none'; } window.__calls = 0; const orig = Element.prototype.scrollTo; Element.prototype.scrollTo = function () { window.__calls++; return orig.apply(this, arguments); }; true`);
+    const pinAt = (n, shift) => page.eval(`new Promise((done) => requestAnimationFrame(() => { const app = MarigoldViewer.app; app.pin(app.focusFromSegment(app.ix, ${n}), true); if (${shift}) { for (const id of ['mv-source', 'mv-rust']) { document.getElementById(id).firstChild.style.paddingTop = '400px'; } } done(); }))`);
+    await pinAt(1, true);
+    for (const id of ['mv-source', 'mv-rust']) { await assertSeen(page, id, 'after a layout change', false, true, 0.1); }
+    await page.eval('window.__calls = 0');
+    await pinAt(1, false);
+    await settle(page);
+    assert.equal(await page.eval('window.__calls'), 0, 'a target that is in the middle is not scrolled to again');
+    await pinAt(2, false);
+    await settle(page);
+    assert.ok(await page.eval('window.__calls') > 0, 'a target elsewhere is scrolled to');
+    for (const id of ['mv-source', 'mv-rust']) { await assertSeen(page, id, 'near the end of the text', false, true, 0.1); }
+    await page.eval('window.__calls = 0');
+    await pinAt(2, false);
+    await settle(page);
+    assert.equal(await page.eval('window.__calls'), 0, 'a target that cannot be centered because the text ends is not scrolled to again and again');
+    assert.deepEqual(page.errors, []);
     await page.close();
   });
 
