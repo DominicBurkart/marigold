@@ -267,7 +267,7 @@ fn replacement_base(inner: BoxedStrategy<Symbolic>) -> BoxedStrategy<Symbolic> {
         (0u64..30).prop_map(constant),
         param_names().prop_map(Symbolic::Param),
         inner.prop_map(|base| match base {
-            Symbolic::Filtered(_) | Symbolic::Sum(_) => min(base, constant(7)),
+            Symbolic::Filtered(_) => min(base, constant(7)),
             other => other,
         }),
     ]
@@ -293,7 +293,14 @@ fn canonical_symbolic() -> BoxedStrategy<Symbolic> {
             prop_oneof![
                 atoms.clone(),
                 atoms.clone().prop_map(filtered),
-                prop::collection::vec(atoms, 2..4).prop_map(Symbolic::Sum),
+                prop::collection::vec(atoms.clone(), 2..4).prop_map(Symbolic::Sum),
+                prop::collection::vec(atoms.clone(), 2..4).prop_map(Symbolic::Product),
+                prop::collection::vec(atoms.clone(), 2..4)
+                    .prop_map(|parts| filtered(Symbolic::Sum(parts))),
+                prop::collection::vec(atoms.clone(), 2..4)
+                    .prop_map(|parts| filtered(Symbolic::Product(parts))),
+                (prop::collection::vec(atoms, 2..4), 0u64..5)
+                    .prop_map(|(parts, k)| with_replacement(Symbolic::Product(parts), k)),
             ]
         })
         .boxed()
@@ -315,6 +322,9 @@ fn substitute(expression: &Symbolic, bindings: &SizeBindings) -> Symbolic {
         Symbolic::Min(a, b) => min(substitute(a, bindings), substitute(b, bindings)),
         Symbolic::Sum(parts) => {
             Symbolic::Sum(parts.iter().map(|p| substitute(p, bindings)).collect())
+        }
+        Symbolic::Product(parts) => {
+            Symbolic::Product(parts.iter().map(|p| substitute(p, bindings)).collect())
         }
         _ => panic!("a new Symbolic variant needs a rule in substitute"),
     }
@@ -482,19 +492,23 @@ fn compound_replacement_bases_round_trip() {
 }
 
 #[test]
+fn sums_under_a_filter_or_a_power_read_back_as_the_same_tree() {
+    let filtered_sum = filtered(Symbolic::Sum(vec![Symbolic::Unknown, constant(4)]));
+    assert_eq!(filtered_sum.to_string(), "\u{2264}(? + 4)");
+    assert_eq!(Symbolic::from_str("\u{2264}(? + 4)").unwrap(), filtered_sum);
+
+    let over_sum = with_replacement(Symbolic::Sum(vec![param("n"), constant(1)]), 2);
+    assert_eq!(over_sum.to_string(), "($n + 1)^2");
+    assert_eq!(Symbolic::from_str("($n + 1)^2").unwrap(), over_sum);
+}
+
+#[test]
 fn pinned_shapes_whose_text_reads_back_as_a_different_tree() {
     let over_filtered = with_replacement(filtered(param("n")), 2);
     assert_eq!(over_filtered.to_string(), "\u{2264}$n^2");
     assert_eq!(
         Symbolic::from_str("\u{2264}$n^2").unwrap(),
         filtered(with_replacement(param("n"), 2))
-    );
-
-    let filtered_sum = filtered(Symbolic::Sum(vec![Symbolic::Unknown, constant(4)]));
-    assert_eq!(filtered_sum.to_string(), "\u{2264}? + 4");
-    assert_eq!(
-        Symbolic::from_str("\u{2264}? + 4").unwrap(),
-        Symbolic::Sum(vec![filtered(Symbolic::Unknown), constant(4)])
     );
 
     let nested_sum = Symbolic::Sum(vec![
@@ -505,12 +519,5 @@ fn pinned_shapes_whose_text_reads_back_as_a_different_tree() {
     assert_eq!(
         Symbolic::from_str("$n + 1 + 2").unwrap(),
         Symbolic::Sum(vec![param("n"), constant(1), constant(2)])
-    );
-
-    let over_sum = with_replacement(Symbolic::Sum(vec![param("n"), constant(1)]), 2);
-    assert_eq!(over_sum.to_string(), "$n + 1^2");
-    assert_eq!(
-        Symbolic::from_str("$n + 1^2").unwrap(),
-        Symbolic::Sum(vec![param("n"), with_replacement(constant(1), 2)])
     );
 }
