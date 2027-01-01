@@ -169,7 +169,7 @@ m("B14 .globl consumes a waiting loc", ASM, "            _ => {}\n        }\n   
 m("B15 popsection of the same section drops the waiting loc", ASM, "    fn switch_to_id(&mut self, id: usize) {\n        if id != self.current {\n            self.pending = None;\n        }", "    fn switch_to_id(&mut self, id: usize) {\n        self.pending = None;")
 m("B16 popsection keeps the previous of the section it leaves", ASM, "                    self.previous = previous;\n", "                    let _ = previous;\n")
 m("B17 labels consume a waiting loc", ASM, "        if !self.is_local(&name) {\n            self.define_symbol(line, name);", "        self.settle_pending();\n        if !self.is_local(&name) {\n            self.define_symbol(line, name);")
-m("B18 .file consumes a waiting loc", ASM, "    fn add_file(", "    fn add_file_unused_marker(&mut self) {\n        self.settle_pending();\n    }\n\n    fn add_file(")
+m("B18 .file consumes a waiting loc", ASM, "        let md5 = checksum(c);\n        self.add_file(line, id, dir, name, md5);", "        let md5 = checksum(c);\n        self.settle_pending();\n        self.add_file(line, id, dir, name, md5);")
 m("B19 a bad .loc applies its is_stmt", ASM, "        let Some(parsed) = parse_loc(c, codeview) else {\n            return self.bad_loc(line);\n        };", "        let Some(parsed) = parse_loc(c, codeview) else {\n            self.is_stmt = true;\n            return self.bad_loc(line);\n        };")
 m("B20 lock is not a prefix", ASM, '            | "lock"\n', "")
 m("B21 xacquire is not a prefix", ASM, '            | "xacquire"\n', "")

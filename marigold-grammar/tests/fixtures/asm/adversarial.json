@@ -4708,5 +4708,264 @@
   "notes": [
    "bad_loc"
   ]
+ },
+ {
+  "name": "every_prefix_word_alone_is_glued_to_the_next_line",
+  "why": "llvm-mc accepts each of these alone and glues it to the instruction on the next line (checked by hand: 17 prefix+nop pairs assemble to 17 two-byte instructions under one line-table entry; the row-by-row reader cannot match a prefixed nop to its mnemonic)",
+  "input": "\t.loc\t1 5 1\n\tlock\n\tnop\n\txacquire\n\tnop\n\txrelease\n\tnop\n\trep\n\tnop\n\trepe\n\tnop\n\trepz\n\tnop\n\trepne\n\tnop\n\trepnz\n\tnop\n\tcs\n\tnop\n\tds\n\tnop\n\tes\n\tnop\n\tfs\n\tnop\n\tgs\n\tnop\n\tss\n\tnop\n\tdata16\n\tnop\n\taddr32\n\tnop\n\trex64\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas",
+  "llvm_probe_only": true
+ },
+ {
+  "name": "prefixes_llvm_mc_rejects_alone_are_still_not_rows",
+  "why": "objdump prints bnd and notrack as prefixes and LLVM's printer writes them alone; llvm-mc as of 18 does not take them alone, so this case is not cross-checked",
+  "input": "\t.loc\t1 5 1\n\tbnd\n\tjmpq\t*%rax\n\tnotrack\n\tjmpq\t*%rax\n\trex\n\tnop\n\trex.WRXB\n\tnop\n",
+  "rows": [
+   [
+    "jmpq\t*%rax",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "jmpq\t*%rax",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ],
+   [
+    "nop",
+    null,
+    [
+     1,
+     5,
+     1,
+     {}
+    ]
+   ]
+  ],
+  "files": {},
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas"
+ },
+ {
+  "name": "a_file_directive_between_a_loc_and_a_section_change_does_not_consume_it",
+  "why": "",
+  "input": "\t.loc\t1 5 1\n\t.file\t2 \"/w\" \"b.rs\"\n\t.section\t.y,\"ax\"\n\tnop\n\t.text\n\tnop\n",
+  "rows": [
+   [
+    "nop",
+    null,
+    null
+   ],
+   [
+    "nop",
+    null,
+    null
+   ]
+  ],
+  "files": {
+   "2": [
+    "/w/b.rs",
+    null
+   ]
+  },
+  "symbols": [],
+  "stats": {},
+  "dialect": "gas"
  }
 ]

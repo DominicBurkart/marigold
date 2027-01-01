@@ -371,6 +371,20 @@ case("loc_column_above_65535_is_kept", LOC + '1 2 70000\n\tnop\n', rows=[["nop",
 case("loc_binary_literals_are_not_understood", LOC + '1 5 5\n\tnop\n' + LOC + '1 2 3 is_stmt 0b1\n\tnop\n', rows=[["nop", None, L(1, 5, 5)]] * 2,
      stats={"bad_locs": 1}, notes=["bad_loc"], llvm_differs=True, why="llvm-mc reads 0b1 as an expression")
 
+
+PREFIXES_LLVM = ["lock", "xacquire", "xrelease", "rep", "repe", "repz", "repne", "repnz", "cs", "ds", "es", "fs", "gs", "ss", "data16", "addr32", "rex64"]
+case("every_prefix_word_alone_is_glued_to_the_next_line",
+     LOC + '1 5 1\n' + "".join("\t%s\n\tnop\n" % w for w in PREFIXES_LLVM),
+     rows=[["nop", None, L(1, 5, 1)]] * len(PREFIXES_LLVM),
+     llvm_probe_only=True,
+     why="llvm-mc accepts each of these alone and glues it to the instruction on the next line (checked by hand: 17 prefix+nop pairs assemble to 17 two-byte instructions under one line-table entry; the row-by-row reader cannot match a prefixed nop to its mnemonic)")
+case("prefixes_llvm_mc_rejects_alone_are_still_not_rows",
+     LOC + '1 5 1\n\tbnd\n\tjmpq\t*%rax\n\tnotrack\n\tjmpq\t*%rax\n\trex\n\tnop\n\trex.WRXB\n\tnop\n',
+     rows=[["jmpq\t*%rax", None, L(1, 5, 1)], ["jmpq\t*%rax", None, L(1, 5, 1)], ["nop", None, L(1, 5, 1)], ["nop", None, L(1, 5, 1)]],
+     why="objdump prints bnd and notrack as prefixes and LLVM's printer writes them alone; llvm-mc as of 18 does not take them alone, so this case is not cross-checked")
+case("a_file_directive_between_a_loc_and_a_section_change_does_not_consume_it",
+     LOC + '1 5 1\n' + F + '2 "/w" "b.rs"\n' + SEC + '.y,"ax"\n\tnop\n\t.text\n\tnop\n', rows=[["nop", None, None]] * 2, files={"2": ["/w/b.rs", None]})
+
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "marigold-grammar", "tests", "fixtures", "asm", "adversarial.json")
 json.dump(cases, open(OUT, "w"), indent=1, ensure_ascii=False)
 print(len(cases), "cases")
