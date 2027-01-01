@@ -490,6 +490,43 @@ fn a_compile_error_and_a_panic_have_different_exit_codes_and_the_panic_is_the_pr
     assert!(!text(&out.stderr).contains("[d1]"));
 }
 
+#[cfg(unix)]
+#[test]
+fn a_reader_that_stops_early_ends_the_program_quietly_like_head_does_to_any_unix_tool() {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-pipe");
+    sb.write("pipe_head.marigold", "range(0, 5000000).return\n");
+    let mut c = real::marigold_real(&sb);
+    c.arg("run")
+        .arg("--unoptimized")
+        .arg("pipe_head.marigold")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = c.spawn().unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let mut first = Vec::new();
+    let mut reader = BufReader::new(stdout);
+    for _ in 0..2 {
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        first.push(line);
+    }
+    drop(reader);
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(first, ["0\n", "1\n"]);
+    let err = text(&out.stderr);
+    assert!(
+        !err.contains("panicked") && !err.contains("Broken pipe"),
+        "{err}"
+    );
+    assert_eq!(code(&out), 0, "{err}");
+}
+
 #[test]
 fn relative_paths_of_a_program_are_relative_to_the_working_directory() {
     if real::skipped() {

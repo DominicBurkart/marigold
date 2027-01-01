@@ -600,9 +600,16 @@ impl<'a, T: ::marigold::marigold_impl::serde::Serialize> MarigoldJsonSerialize f
 }
 
 macro_rules! marigold_print_json {
-    ($item:expr) => {
-        println!("{}", (&&&MarigoldJson(&$item)).json_line())
-    };
+    ($item:expr) => {{
+        use ::std::io::Write;
+        let line = (&&&MarigoldJson(&$item)).json_line();
+        if let Err(error) = writeln!(::std::io::stdout().lock(), "{}", line) {
+            if error.kind() == ::std::io::ErrorKind::BrokenPipe {
+                ::std::process::exit(0);
+            }
+            panic!("failed printing to stdout: {}", error);
+        }
+    }};
 }
 "#;
 
