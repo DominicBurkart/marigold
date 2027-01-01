@@ -1020,7 +1020,7 @@ async function main() {
 
   await t('print: the page is one column of wrapped, unclipped panes without the controls, and it paginates', async () => {
     const lines = (prefix) => Array.from({ length: 400 }, (_, i) => (i === 5 ? 'w'.repeat(3000) : `${prefix} line ${i}`)).join('\n') + '\n';
-    const page = await open(synth('tall', textDoc(lines('source'), lines('rust'), [seg(0, 10, 0, 10)])), { width: 1000, height: 700 });
+    const page = await open(synth('tall', textDoc(lines('source'), lines('rust'), [seg(0, 10, 0, 10)])), { width: 1000, height: 700, hash: '#seg=0' });
     const screen = await page.eval(`['mv-source', 'mv-rust'].map((id) => { const e = document.getElementById(id); return e.scrollHeight > e.clientHeight; })`);
     assert.deepEqual(screen, [true, true], 'on the screen the panes scroll');
     const shown = await page.eval(`['.mv-toolbar', '.mv-outline', '.mv-readout', '.mv-skip'].map((q) => getComputedStyle(document.querySelector(q)).display)`);
@@ -1033,6 +1033,10 @@ async function main() {
     assert.deepEqual(laid, [['visible', 'none', 401, true, true], ['visible', 'none', 401, true, true]]);
     const hidden = await page.eval(`['.mv-toolbar', '.mv-outline', '.mv-readout', '.mv-skip'].map((q) => getComputedStyle(document.querySelector(q)).display)`);
     assert.deepEqual(hidden, ['none', 'none', 'none', 'none'], 'the controls are not printed');
+    const printed = await page.eval(`(() => { const row = getComputedStyle(document.querySelector('#mv-source .mv-l')); const mark = getComputedStyle(document.querySelector('.mv-pri')); return [row.breakInside, row.contentVisibility, row.textIndent, mark.printColorAdjust, getComputedStyle(document.documentElement).height !== '100%']; })()`);
+    assert.deepEqual(printed, ['avoid', 'visible', '0px', 'exact', true], 'lines are not split by a page break and the marks keep their colors');
+    const numbers = await page.eval(`(() => { const s = getComputedStyle(document.querySelector('#mv-source .mv-l'), '::before'); const b = document.body.getBoundingClientRect().height; const panes = ['mv-source', 'mv-rust'].reduce((sum, id) => sum + document.getElementById(id).getBoundingClientRect().height, 0); return [s.position, s.display, s.width, s.backgroundColor, b >= panes]; })()`);
+    assert.deepEqual([numbers[0], numbers[1], Math.abs(parseFloat(numbers[2]) - 44.8) < 0.1, numbers[3], numbers[4]], ['absolute', 'block', true, 'rgba(0, 0, 0, 0)', true], `printed line numbers do not stick and the page is as tall as its text: ${JSON.stringify(numbers)}`);
     const stacked = await page.eval(`(() => { const a = document.getElementById('mv-source').getBoundingClientRect(); const b = document.getElementById('mv-rust').getBoundingClientRect(); return [Math.abs(a.left - b.left) < 1, b.top >= a.bottom - 1]; })()`);
     assert.deepEqual(stacked, [true, true], 'the panes are printed one below the other');
     const wide = await page.eval(`[document.documentElement.scrollWidth, document.documentElement.clientWidth, document.getElementById('mv-source').scrollWidth <= document.getElementById('mv-source').clientWidth + 1]`);
@@ -1042,6 +1046,11 @@ async function main() {
     const pages = (text.match(/\/Type\s*\/Page[^s]/g) || []).length;
     assert.ok(pages >= 8, `${pages} printed pages for 800 lines`);
     await page.close();
+    const phone = await open('synth_tall', { width: 700, height: 700 });
+    assert.equal(await phone.eval(`getComputedStyle(document.querySelector('.mv-live')).position`), 'sticky', 'a narrow screen keeps the status in view');
+    await phone.call('Emulation.setEmulatedMedia', { media: 'print', features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+    assert.equal(await phone.eval(`getComputedStyle(document.querySelector('.mv-live')).position`), 'static', 'the printed status line does not stick to a page');
+    await phone.close();
   });
 
   await t('the readout invites the first action, says each state once and the header stays visible on a phone', async () => {
@@ -1446,7 +1455,7 @@ async function main() {
     const inside = async (what) => {
       const r = await page.eval(`(() => { const row = document.querySelector('[role=treeitem][aria-selected=true] > .mv-o'); const box = document.querySelector('.mv-outline'); if (!row) { return null; } const a = row.getBoundingClientRect(); const b = box.getBoundingClientRect(); return [a.top, a.bottom, b.top, b.bottom, box.scrollTop]; })()`);
       assert.ok(r, `${what}: a row is selected`);
-      assert.ok(r[0] >= r[2] - 0.5 && r[1] <= r[3] - 0.5, `${what}: the selected row is clipped: ${r}`);
+      assert.ok(r[0] >= r[2] + 0.5 && r[1] <= r[3] - 0.5, `${what}: the selected row is clipped: ${r}`);
     };
     await hashTo(page, `#seg=${n - 1}`);
     await inside('link to the last segment');
@@ -1500,6 +1509,12 @@ async function main() {
     assert.deepEqual(await copiedAfterClick(multi), [], 'two segments are not one segment link');
     assert.equal(await multi.eval(`document.getElementById('mv-status').textContent.startsWith('Nothing to link')`), true);
     await multi.close();
+    const queried = await open(synth('clip_query', doc), { reduced: true, hash: '?view=1#seg=0' });
+    await stubClipboard(queried);
+    const withQuery = (await queried.eval('location.href')).split('#')[0];
+    assert.ok(withQuery.endsWith('?view=1'));
+    assert.deepEqual(await copiedAfterClick(queried), [`${withQuery}#seg=0`], 'the query string stays in the copied address');
+    await queried.close();
   });
 
   await t('moving through browser history back to an address without a fragment takes the pin away; the skip link keeps the fragment', async () => {
@@ -1517,6 +1532,7 @@ async function main() {
     await page.waitFor(`location.hash === ''`, 'back to no fragment', 100);
     await frame(page);
     assert.equal(await page.eval(`MarigoldViewer.app.state.pinned`), null, 'the pin follows the address');
+    assert.equal(await page.eval(`document.getElementById('mv-status').textContent`), '', 'and the status line stops describing it');
     assert.equal(await page.eval('document.querySelectorAll(".mv-pri, .mv-twin, .mv-ctx").length'), 0);
     assert.equal(await page.eval(`document.querySelector('[role=treeitem][aria-selected=true]')`), null);
     await page.eval(`history.forward()`);
@@ -1586,6 +1602,12 @@ async function main() {
     assert.doesNotMatch(pinned, /Click to pin it/);
     assert.match(pinned, /pinned/i);
     assert.notEqual(pinned, await page.eval(`document.getElementById('mv-status').textContent`));
+    await page.eval(`document.getElementById('mv-copy').click()`);
+    const [hx, hy] = await page.eval(`__t.center('mv-source', 0)`);
+    await page.mouseMove(hx, hy);
+    await page.mouseMove(2, 2);
+    assert.match(await page.eval(`document.getElementById('mv-status').textContent`), /^Link (copied|is in the address bar)/);
+    assert.equal(await page.eval(`document.getElementById('mv-readout').textContent`), pinned, 'the readout says the same after the status line changed');
     await page.eval(`document.getElementById('mv-clear').click()`);
     assert.match(await page.eval(`document.getElementById('mv-readout').textContent`), /Click to pin it/);
     await page.close();
@@ -1643,7 +1665,7 @@ async function main() {
     const chipPage = await open(synth('chip_accent', textDoc('ab\u200bcd\n', 'xy\n', [seg(0, 7, 0, 2)])), { reduced: true });
     await hashTo(chipPage, '#seg=0');
     const chipShadow = (await chipPage.eval(`(() => { const e = document.querySelector('#mv-source .mv-pri.mv-ctl'); return e ? getComputedStyle(e).boxShadow : null; })()`));
-    assert.ok(chipShadow && chipShadow.includes(rgbOf(v.accent)) && !chipShadow.includes(rgbOf(v.border)), `a marked character inside the pinned range has an accent outline: ${chipShadow}`);
+    assert.equal(chipShadow, `${rgbOf(v.accent)} 0px 0px 0px 1px inset`, 'a marked character inside the pinned range has a full accent outline');
     await chipPage.close();
     const phone = await open('g21_all_stream_fns', { width: 390, height: 844, mobile: true });
     const sizes = await phone.eval(`(() => ['mv-source', 'mv-rust'].map((id) => getComputedStyle(document.getElementById(id)).maxHeight).concat([getComputedStyle(document.querySelector('.mv-live')).zIndex, getComputedStyle(document.querySelector('.mv-live')).position, getComputedStyle(document.querySelector('.mv-outline')).maxHeight]))()`);
