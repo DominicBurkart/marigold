@@ -1,0 +1,636 @@
+=== detail=summary limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 0,
+    "name": "summary"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0277",
+      "title": "cannot add `&str` to `i32`",
+      "rustc_message": "cannot add `&str` to `i32`",
+      "location": {
+        "role": "primary",
+        "label": "no implementation for `i32 + &str`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 34,
+          "end": 35,
+          "start_line": 2,
+          "start_column": 7,
+          "end_line": 2,
+          "end_column": 8
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d1 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--detail",
+          "summary",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail summary --show-noise"
+      }
+    ]
+  }
+}
+=== detail=snippet limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 1,
+    "name": "snippet"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0277",
+      "title": "cannot add `&str` to `i32`",
+      "rustc_message": "cannot add `&str` to `i32`",
+      "location": {
+        "role": "primary",
+        "label": "no implementation for `i32 + &str`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 34,
+          "end": 35,
+          "start_line": 2,
+          "start_column": 7,
+          "end_line": 2,
+          "end_column": 8
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 1,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 2,
+          "text": "    x + \"oops\"",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 7,
+              "end_line": 2,
+              "end_column": 8,
+              "marks": "exact",
+              "label": "no implementation for `i32 + &str`"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `is_big`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "is_big",
+            "text": "fn is_big(x: i32) -> bool {...",
+            "range": {
+              "start": 0,
+              "end": 44,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 3,
+              "end_column": 2
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ x + \"oops\" }",
+            "range": {
+              "start": 26,
+              "end": 44,
+              "start_line": 1,
+              "start_column": 27,
+              "end_line": 3,
+              "end_column": 2
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--show-noise"
+        ],
+        "command": "marigold build --show-noise"
+      }
+    ]
+  }
+}
+=== detail=context limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 2,
+    "name": "context"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0277",
+      "title": "cannot add `&str` to `i32`",
+      "rustc_message": "cannot add `&str` to `i32`",
+      "location": {
+        "role": "primary",
+        "label": "no implementation for `i32 + &str`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 34,
+          "end": 35,
+          "start_line": 2,
+          "start_column": 7,
+          "end_line": 2,
+          "end_column": 8
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 2,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 2,
+          "text": "    x + \"oops\"",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 7,
+              "end_line": 2,
+              "end_column": 8,
+              "marks": "exact",
+              "label": "no implementation for `i32 + &str`"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `is_big`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "is_big",
+            "text": "fn is_big(x: i32) -> bool {...",
+            "range": {
+              "start": 0,
+              "end": 44,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 3,
+              "end_column": 2
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ x + \"oops\" }",
+            "range": {
+              "start": 26,
+              "end": 44,
+              "start_line": 1,
+              "start_column": 27,
+              "end_line": 3,
+              "end_column": 2
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 2,
+          "kind": "function_body",
+          "name": null,
+          "expr_index": 0
+        },
+        "via_macro": null
+      },
+      "related": [],
+      "notes": [
+        {
+          "level": "help",
+          "message": "the trait `Add<&str>` is not implemented for `i32`",
+          "depth": 0,
+          "location": null
+        },
+        {
+          "level": "help",
+          "message": "the following other types implement trait `Add<Rhs>`",
+          "depth": 0,
+          "location": null
+        }
+      ],
+      "suggestions": [],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 4,
+        "column": 7,
+        "text": "+"
+      }
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--detail",
+          "context",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail context --show-noise"
+      }
+    ]
+  }
+}
+=== detail=raw limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 3,
+    "name": "raw"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0277",
+      "title": "cannot add `&str` to `i32`",
+      "rustc_message": "cannot add `&str` to `i32`",
+      "location": {
+        "role": "primary",
+        "label": "no implementation for `i32 + &str`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 34,
+          "end": 35,
+          "start_line": 2,
+          "start_column": 7,
+          "end_line": 2,
+          "end_column": 8
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 3,
+        "next": []
+      },
+      "snippet": [
+        {
+          "line": 2,
+          "text": "    x + \"oops\"",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 7,
+              "end_line": 2,
+              "end_column": 8,
+              "marks": "exact",
+              "label": "no implementation for `i32 + &str`"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `is_big`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "is_big",
+            "text": "fn is_big(x: i32) -> bool {...",
+            "range": {
+              "start": 0,
+              "end": 44,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 3,
+              "end_column": 2
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ x + \"oops\" }",
+            "range": {
+              "start": 26,
+              "end": 44,
+              "start_line": 1,
+              "start_column": 27,
+              "end_line": 3,
+              "end_column": 2
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 2,
+          "kind": "function_body",
+          "name": null,
+          "expr_index": 0
+        },
+        "via_macro": null
+      },
+      "related": [],
+      "notes": [
+        {
+          "level": "help",
+          "message": "the trait `Add<&str>` is not implemented for `i32`",
+          "depth": 0,
+          "location": null
+        },
+        {
+          "level": "help",
+          "message": "the following other types implement trait `Add<Rhs>`",
+          "depth": 0,
+          "location": null
+        }
+      ],
+      "suggestions": [],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 4,
+        "column": 7,
+        "text": "+"
+      },
+      "rendered": "error[E0277]: cannot add `&str` to `i32`\n --> src/gen.rs:4:7\n  |\n4 |     x + \"oops\"\n  |       ^ no implementation for `i32 + &str`\n  |\n  = help: the trait `Add<&str>` is not implemented for `i32`\nhelp: the following other types implement trait `Add<Rhs>`\n --> /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/arith.rs:98:8\n  |\n  = note: `i32` implements `Add`\n ::: /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/arith.rs:113:0\n  |\n  = note: in this macro invocation\n --> /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/internal_macros.rs:22:8\n  |\n  = note: `&i32` implements `Add<i32>`\n ::: /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/internal_macros.rs:33:8\n  |\n  = note: `i32` implements `Add<&i32>`\n ::: /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/internal_macros.rs:44:8\n  |\n  = note: `&i32` implements `Add`\n  = note: this error originates in the macro `add_impl` (in Nightly builds, run with -Z macro-backtrace for more info)\n\n"
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--detail",
+          "raw",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail raw --show-noise"
+      }
+    ]
+  }
+}

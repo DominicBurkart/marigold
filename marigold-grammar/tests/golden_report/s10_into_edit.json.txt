@@ -1,0 +1,764 @@
+=== detail=summary limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 0,
+    "name": "summary"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0308",
+      "title": "mismatched types",
+      "rustc_message": "mismatched types",
+      "location": {
+        "role": "primary",
+        "label": "expected `i64`, found `i32`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 30,
+          "end": 31,
+          "start_line": 2,
+          "start_column": 5,
+          "end_line": 2,
+          "end_column": 6
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "snippet"
+            ],
+            "command": "marigold build --only d1 --detail snippet"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--detail",
+          "summary",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail summary --show-noise"
+      }
+    ]
+  }
+}
+=== detail=snippet limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 1,
+    "name": "snippet"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0308",
+      "title": "mismatched types",
+      "rustc_message": "mismatched types",
+      "location": {
+        "role": "primary",
+        "label": "expected `i64`, found `i32`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 30,
+          "end": 31,
+          "start_line": 2,
+          "start_column": 5,
+          "end_line": 2,
+          "end_column": 6
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 1,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context"
+            ],
+            "command": "marigold build --only d1 --detail context"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 1,
+          "text": "fn widen(x: i32) -> i64 {",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 21,
+              "end_line": 1,
+              "end_column": 24,
+              "marks": "exact",
+              "label": "expected `i64` because of return type"
+            }
+          ]
+        },
+        {
+          "line": 2,
+          "text": "    x",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 5,
+              "end_line": 2,
+              "end_column": 6,
+              "marks": "exact",
+              "label": "expected `i64`, found `i32`"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `widen`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "widen",
+            "text": "fn widen(x: i32) -> i64 { x }",
+            "range": {
+              "start": 0,
+              "end": 33,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 3,
+              "end_column": 2
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ x }",
+            "range": {
+              "start": 24,
+              "end": 33,
+              "start_line": 1,
+              "start_column": 25,
+              "end_line": 3,
+              "end_column": 2
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--show-noise"
+        ],
+        "command": "marigold build --show-noise"
+      }
+    ]
+  }
+}
+=== detail=context limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 2,
+    "name": "context"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0308",
+      "title": "mismatched types",
+      "rustc_message": "mismatched types",
+      "location": {
+        "role": "primary",
+        "label": "expected `i64`, found `i32`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 30,
+          "end": 31,
+          "start_line": 2,
+          "start_column": 5,
+          "end_line": 2,
+          "end_column": 6
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 2,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw"
+            ],
+            "command": "marigold build --only d1 --detail raw"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 1,
+          "text": "fn widen(x: i32) -> i64 {",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 21,
+              "end_line": 1,
+              "end_column": 24,
+              "marks": "exact",
+              "label": "expected `i64` because of return type"
+            }
+          ]
+        },
+        {
+          "line": 2,
+          "text": "    x",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 5,
+              "end_line": 2,
+              "end_column": 6,
+              "marks": "exact",
+              "label": "expected `i64`, found `i32`"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `widen`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "widen",
+            "text": "fn widen(x: i32) -> i64 { x }",
+            "range": {
+              "start": 0,
+              "end": 33,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 3,
+              "end_column": 2
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ x }",
+            "range": {
+              "start": 24,
+              "end": 33,
+              "start_line": 1,
+              "start_column": 25,
+              "end_line": 3,
+              "end_column": 2
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 2,
+          "kind": "function_body",
+          "name": null,
+          "expr_index": 0
+        },
+        "via_macro": null
+      },
+      "related": [
+        {
+          "role": "secondary",
+          "label": "expected `i64` because of return type",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 20,
+            "end": 23,
+            "start_line": 1,
+            "start_column": 21,
+            "end_line": 1,
+            "end_column": 24
+          }
+        }
+      ],
+      "notes": [
+        {
+          "level": "help",
+          "message": "you can convert an `i32` to an `i64`",
+          "depth": 0,
+          "location": {
+            "role": "primary",
+            "label": null,
+            "precision": "exact",
+            "approximate": false,
+            "range": {
+              "start": 31,
+              "end": 31,
+              "start_line": 2,
+              "start_column": 6,
+              "end_line": 2,
+              "end_column": 6
+            }
+          }
+        }
+      ],
+      "suggestions": [
+        {
+          "message": "you can convert an `i32` to an `i64`",
+          "applicable": true,
+          "applicability": "MachineApplicable",
+          "alternatives": 1,
+          "parts": [
+            {
+              "range": {
+                "start": 31,
+                "end": 31,
+                "start_line": 2,
+                "start_column": 6,
+                "end_line": 2,
+                "end_column": 6
+              },
+              "old": "",
+              "replacement": ".into()"
+            }
+          ]
+        }
+      ],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 4,
+        "column": 5,
+        "text": "x"
+      }
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--detail",
+          "context",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail context --show-noise"
+      }
+    ]
+  }
+}
+=== detail=raw limit=3 show_noise=false ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 3,
+    "name": "raw"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 1,
+    "hidden_noise": 3,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0308",
+      "title": "mismatched types",
+      "rustc_message": "mismatched types",
+      "location": {
+        "role": "primary",
+        "label": "expected `i64`, found `i32`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 30,
+          "end": 31,
+          "start_line": 2,
+          "start_column": 5,
+          "end_line": 2,
+          "end_column": 6
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 3,
+        "next": []
+      },
+      "snippet": [
+        {
+          "line": 1,
+          "text": "fn widen(x: i32) -> i64 {",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 21,
+              "end_line": 1,
+              "end_column": 24,
+              "marks": "exact",
+              "label": "expected `i64` because of return type"
+            }
+          ]
+        },
+        {
+          "line": 2,
+          "text": "    x",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 5,
+              "end_line": 2,
+              "end_column": 6,
+              "marks": "exact",
+              "label": "expected `i64`, found `i32`"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `widen`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "widen",
+            "text": "fn widen(x: i32) -> i64 { x }",
+            "range": {
+              "start": 0,
+              "end": 33,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 3,
+              "end_column": 2
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ x }",
+            "range": {
+              "start": 24,
+              "end": 33,
+              "start_line": 1,
+              "start_column": 25,
+              "end_line": 3,
+              "end_column": 2
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 2,
+          "kind": "function_body",
+          "name": null,
+          "expr_index": 0
+        },
+        "via_macro": null
+      },
+      "related": [
+        {
+          "role": "secondary",
+          "label": "expected `i64` because of return type",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 20,
+            "end": 23,
+            "start_line": 1,
+            "start_column": 21,
+            "end_line": 1,
+            "end_column": 24
+          }
+        }
+      ],
+      "notes": [
+        {
+          "level": "help",
+          "message": "you can convert an `i32` to an `i64`",
+          "depth": 0,
+          "location": {
+            "role": "primary",
+            "label": null,
+            "precision": "exact",
+            "approximate": false,
+            "range": {
+              "start": 31,
+              "end": 31,
+              "start_line": 2,
+              "start_column": 6,
+              "end_line": 2,
+              "end_column": 6
+            }
+          }
+        }
+      ],
+      "suggestions": [
+        {
+          "message": "you can convert an `i32` to an `i64`",
+          "applicable": true,
+          "applicability": "MachineApplicable",
+          "alternatives": 1,
+          "parts": [
+            {
+              "range": {
+                "start": 31,
+                "end": 31,
+                "start_line": 2,
+                "start_column": 6,
+                "end_line": 2,
+                "end_column": 6
+              },
+              "old": "",
+              "replacement": ".into()"
+            }
+          ]
+        }
+      ],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 4,
+        "column": 5,
+        "text": "x"
+      },
+      "rendered": "error[E0308]: mismatched types\n --> src/gen.rs:4:5\n  |\n3 |     fn widen(x: i32) -> i64 {\n  |                         --- expected `i64` because of return type\n4 |     x\n  |     ^ expected `i64`, found `i32`\n  |\nhelp: you can convert an `i32` to an `i64`\n  |\n4 |     x.into()\n  |      +++++++\n\n"
+    }
+  ],
+  "hidden": [
+    {
+      "id": "d2",
+      "reason": "generated_noise"
+    },
+    {
+      "id": "d3",
+      "reason": "generated_noise"
+    }
+  ],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "show_hidden",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "hidden"
+        ],
+        "args": [
+          "--detail",
+          "raw",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail raw --show-noise"
+      }
+    ]
+  }
+}

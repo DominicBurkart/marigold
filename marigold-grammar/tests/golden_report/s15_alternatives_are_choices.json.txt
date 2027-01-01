@@ -1,0 +1,1591 @@
+=== detail=summary limit=1 show_noise=true ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 0,
+    "name": "summary"
+  },
+  "counts": {
+    "errors": 2,
+    "warnings": 2,
+    "other": 0,
+    "shown": 4,
+    "hidden_noise": 0,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 2
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0433",
+      "title": "cannot find type `Entry` in this scope",
+      "rustc_message": "cannot find type `Entry` in this scope",
+      "location": {
+        "role": "primary",
+        "label": "use of undeclared type `Entry`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 32,
+          "end": 37,
+          "start_line": 1,
+          "start_column": 33,
+          "end_line": 1,
+          "end_column": 38
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d1 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d1 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d1 --detail raw --show-noise"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d2",
+      "level": "error",
+      "code": "E0425",
+      "title": "cannot find type `Wrapping` in this scope",
+      "rustc_message": "cannot find type `Wrapping` in this scope",
+      "location": {
+        "role": "primary",
+        "label": "not found in this scope",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 83,
+          "end": 91,
+          "start_line": 2,
+          "start_column": 33,
+          "end_line": 2,
+          "end_column": 41
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d2 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d2 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d2 --detail raw --show-noise"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d3",
+      "level": "warning",
+      "code": "unused_imports",
+      "title": "unused import: `::marigold::marigold_impl::*`",
+      "rustc_message": "unused import: `::marigold::marigold_impl::*`",
+      "location": {
+        "role": "primary",
+        "label": null,
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 101,
+          "end": 119,
+          "start_line": 3,
+          "start_column": 1,
+          "end_line": 3,
+          "end_column": 19
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail raw --show-noise"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d4",
+      "level": "warning",
+      "code": "unused_mut",
+      "title": "variable does not need to be mutable",
+      "rustc_message": "variable does not need to be mutable",
+      "location": null,
+      "unmapped": "glue",
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d4",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d4 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d4",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d4 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d4",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d4 --detail raw --show-noise"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": []
+  }
+}
+=== detail=snippet limit=1 show_noise=true ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 1,
+    "name": "snippet"
+  },
+  "counts": {
+    "errors": 2,
+    "warnings": 2,
+    "other": 0,
+    "shown": 4,
+    "hidden_noise": 0,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 2
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0433",
+      "title": "cannot find type `Entry` in this scope",
+      "rustc_message": "cannot find type `Entry` in this scope",
+      "location": {
+        "role": "primary",
+        "label": "use of undeclared type `Entry`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 32,
+          "end": 37,
+          "start_line": 1,
+          "start_column": 33,
+          "end_line": 1,
+          "end_column": 38
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 1,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d1 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d1 --detail raw --show-noise"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 1,
+          "text": "fn imp(x: i32) -> i32 { let e = Entry::Vacant; x }",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 33,
+              "end_line": 1,
+              "end_column": 38,
+              "marks": "exact",
+              "label": "use of undeclared type `Entry`"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `imp`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "imp",
+            "text": "fn imp(x: i32) -> i32 { let...",
+            "range": {
+              "start": 0,
+              "end": 50,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 1,
+              "end_column": 51
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ let e = Entry::Vacant; x }",
+            "range": {
+              "start": 22,
+              "end": 50,
+              "start_line": 1,
+              "start_column": 23,
+              "end_line": 1,
+              "end_column": 51
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null
+    },
+    {
+      "id": "d2",
+      "level": "error",
+      "code": "E0425",
+      "title": "cannot find type `Wrapping` in this scope",
+      "rustc_message": "cannot find type `Wrapping` in this scope",
+      "location": {
+        "role": "primary",
+        "label": "not found in this scope",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 83,
+          "end": 91,
+          "start_line": 2,
+          "start_column": 33,
+          "end_line": 2,
+          "end_column": 41
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d2 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d2 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d2 --detail raw --show-noise"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d3",
+      "level": "warning",
+      "code": "unused_imports",
+      "title": "unused import: `::marigold::marigold_impl::*`",
+      "rustc_message": "unused import: `::marigold::marigold_impl::*`",
+      "location": {
+        "role": "primary",
+        "label": null,
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 101,
+          "end": 119,
+          "start_line": 3,
+          "start_column": 1,
+          "end_line": 3,
+          "end_column": 19
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail raw --show-noise"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d4",
+      "level": "warning",
+      "code": "unused_mut",
+      "title": "variable does not need to be mutable",
+      "rustc_message": "variable does not need to be mutable",
+      "location": null,
+      "unmapped": "glue",
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d4",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d4 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d4",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d4 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d4",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d4 --detail raw --show-noise"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "expand_more",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "more_diagnostics"
+        ],
+        "args": [
+          "--limit",
+          "4",
+          "--show-noise"
+        ],
+        "command": "marigold build --limit 4 --show-noise"
+      }
+    ]
+  }
+}
+=== detail=context limit=1 show_noise=true ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 2,
+    "name": "context"
+  },
+  "counts": {
+    "errors": 2,
+    "warnings": 2,
+    "other": 0,
+    "shown": 4,
+    "hidden_noise": 0,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 2
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0433",
+      "title": "cannot find type `Entry` in this scope",
+      "rustc_message": "cannot find type `Entry` in this scope",
+      "location": {
+        "role": "primary",
+        "label": "use of undeclared type `Entry`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 32,
+          "end": 37,
+          "start_line": 1,
+          "start_column": 33,
+          "end_line": 1,
+          "end_column": 38
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 2,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d1 --detail raw --show-noise"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 1,
+          "text": "fn imp(x: i32) -> i32 { let e = Entry::Vacant; x }",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 33,
+              "end_line": 1,
+              "end_column": 38,
+              "marks": "exact",
+              "label": "use of undeclared type `Entry`"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `imp`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "imp",
+            "text": "fn imp(x: i32) -> i32 { let...",
+            "range": {
+              "start": 0,
+              "end": 50,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 1,
+              "end_column": 51
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ let e = Entry::Vacant; x }",
+            "range": {
+              "start": 22,
+              "end": 50,
+              "start_line": 1,
+              "start_column": 23,
+              "end_line": 1,
+              "end_column": 51
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 2,
+          "kind": "function_body",
+          "name": null,
+          "expr_index": 0
+        },
+        "via_macro": null
+      },
+      "related": [],
+      "notes": [
+        {
+          "level": "help",
+          "message": "consider importing one of these enums",
+          "depth": 0,
+          "location": null
+        }
+      ],
+      "suggestions": [
+        {
+          "message": "consider importing one of these enums",
+          "applicable": false,
+          "applicability": "MaybeIncorrect",
+          "alternatives": 2,
+          "parts": [
+            {
+              "range": null,
+              "old": null,
+              "replacement": "use std::collections::btree_map::Entry;\n\n"
+            },
+            {
+              "range": null,
+              "old": null,
+              "replacement": "use std::collections::hash_map::Entry;\n\n"
+            }
+          ]
+        }
+      ],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 3,
+        "column": 37,
+        "text": "Entry"
+      }
+    },
+    {
+      "id": "d2",
+      "level": "error",
+      "code": "E0425",
+      "title": "cannot find type `Wrapping` in this scope",
+      "rustc_message": "cannot find type `Wrapping` in this scope",
+      "location": {
+        "role": "primary",
+        "label": "not found in this scope",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 83,
+          "end": 91,
+          "start_line": 2,
+          "start_column": 33,
+          "end_line": 2,
+          "end_column": 41
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d2 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d2 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d2 --detail raw --show-noise"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d3",
+      "level": "warning",
+      "code": "unused_imports",
+      "title": "unused import: `::marigold::marigold_impl::*`",
+      "rustc_message": "unused import: `::marigold::marigold_impl::*`",
+      "location": {
+        "role": "primary",
+        "label": null,
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 101,
+          "end": 119,
+          "start_line": 3,
+          "start_column": 1,
+          "end_line": 3,
+          "end_column": 19
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail raw --show-noise"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d4",
+      "level": "warning",
+      "code": "unused_mut",
+      "title": "variable does not need to be mutable",
+      "rustc_message": "variable does not need to be mutable",
+      "location": null,
+      "unmapped": "glue",
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d4",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d4 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d4",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d4 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d4",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d4 --detail raw --show-noise"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "expand_more",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "more_diagnostics"
+        ],
+        "args": [
+          "--detail",
+          "context",
+          "--limit",
+          "4",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail context --limit 4 --show-noise"
+      }
+    ]
+  }
+}
+=== detail=raw limit=1 show_noise=true ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 3,
+    "name": "raw"
+  },
+  "counts": {
+    "errors": 2,
+    "warnings": 2,
+    "other": 0,
+    "shown": 4,
+    "hidden_noise": 0,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 2
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0433",
+      "title": "cannot find type `Entry` in this scope",
+      "rustc_message": "cannot find type `Entry` in this scope",
+      "location": {
+        "role": "primary",
+        "label": "use of undeclared type `Entry`",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 32,
+          "end": 37,
+          "start_line": 1,
+          "start_column": 33,
+          "end_line": 1,
+          "end_column": 38
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 3,
+        "next": []
+      },
+      "snippet": [
+        {
+          "line": 1,
+          "text": "fn imp(x: i32) -> i32 { let e = Entry::Vacant; x }",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 33,
+              "end_line": 1,
+              "end_column": 38,
+              "marks": "exact",
+              "label": "use of undeclared type `Entry`"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `imp`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "imp",
+            "text": "fn imp(x: i32) -> i32 { let...",
+            "range": {
+              "start": 0,
+              "end": 50,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 1,
+              "end_column": 51
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ let e = Entry::Vacant; x }",
+            "range": {
+              "start": 22,
+              "end": 50,
+              "start_line": 1,
+              "start_column": 23,
+              "end_line": 1,
+              "end_column": 51
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 2,
+          "kind": "function_body",
+          "name": null,
+          "expr_index": 0
+        },
+        "via_macro": null
+      },
+      "related": [],
+      "notes": [
+        {
+          "level": "help",
+          "message": "consider importing one of these enums",
+          "depth": 0,
+          "location": null
+        }
+      ],
+      "suggestions": [
+        {
+          "message": "consider importing one of these enums",
+          "applicable": false,
+          "applicability": "MaybeIncorrect",
+          "alternatives": 2,
+          "parts": [
+            {
+              "range": null,
+              "old": null,
+              "replacement": "use std::collections::btree_map::Entry;\n\n"
+            },
+            {
+              "range": null,
+              "old": null,
+              "replacement": "use std::collections::hash_map::Entry;\n\n"
+            }
+          ]
+        }
+      ],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 3,
+        "column": 37,
+        "text": "Entry"
+      },
+      "rendered": "error[E0433]: cannot find type `Entry` in this scope\n --> src/gen.rs:3:37\n  |\n3 |     fn imp(x: i32) -> i32 { let e = Entry::Vacant; x }\n  |                                     ^^^^^ use of undeclared type `Entry`\n  |\nhelp: consider importing one of these enums\n --> src/main.rs:1:1\n  |\n1 + use std::collections::btree_map::Entry;\n  |\n1 + use std::collections::hash_map::Entry;\n  |\n\n"
+    },
+    {
+      "id": "d2",
+      "level": "error",
+      "code": "E0425",
+      "title": "cannot find type `Wrapping` in this scope",
+      "rustc_message": "cannot find type `Wrapping` in this scope",
+      "location": {
+        "role": "primary",
+        "label": "not found in this scope",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 83,
+          "end": 91,
+          "start_line": 2,
+          "start_column": 33,
+          "end_line": 2,
+          "end_column": 41
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d2 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d2 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d2 --detail raw --show-noise"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d3",
+      "level": "warning",
+      "code": "unused_imports",
+      "title": "unused import: `::marigold::marigold_impl::*`",
+      "rustc_message": "unused import: `::marigold::marigold_impl::*`",
+      "location": {
+        "role": "primary",
+        "label": null,
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 101,
+          "end": 119,
+          "start_line": 3,
+          "start_column": 1,
+          "end_line": 3,
+          "end_column": 19
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail raw --show-noise"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d4",
+      "level": "warning",
+      "code": "unused_mut",
+      "title": "variable does not need to be mutable",
+      "rustc_message": "variable does not need to be mutable",
+      "location": null,
+      "unmapped": "glue",
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d4",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d4 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d4",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d4 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d4",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d4 --detail raw --show-noise"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "expand_more",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "more_diagnostics"
+        ],
+        "args": [
+          "--detail",
+          "raw",
+          "--limit",
+          "4",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail raw --limit 4 --show-noise"
+      }
+    ]
+  }
+}
