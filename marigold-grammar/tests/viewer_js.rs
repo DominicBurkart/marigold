@@ -152,5 +152,16 @@ fn the_rust_corpus_walk_stays_inside_its_root_and_is_bounded() {
     assert_eq!(names, expected);
     assert_eq!(rust_corpus_files(&root, 1, 1 << 20).len(), 1, "file cap");
     assert_eq!(rust_corpus_files(&root, 100, 10).len(), 1, "byte cap");
+    assert_eq!(
+        rust_corpus_files(&root, 100, 18).len(),
+        2,
+        "two 9-byte files fit in 18 bytes"
+    );
+    assert_eq!(rust_corpus_files(&root, 100, 17).len(), 1, "but not in 17");
+    assert_eq!(
+        rust_corpus_files(&root, 2, 1 << 20).len(),
+        2,
+        "file cap fits"
+    );
     let _ = std::fs::remove_dir_all(&outer);
 }
