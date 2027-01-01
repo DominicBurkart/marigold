@@ -2655,3 +2655,25 @@ fn the_json_hints_of_a_program_on_stdin_name_a_placeholder_file() {
         "marigold build --format json FILE --only d1 --detail snippet"
     );
 }
+
+#[test]
+fn text_after_a_registry_index_directory_without_a_following_slash_is_kept() {
+    let case = Case::new("registry-tail", SRC);
+    let cargo_home = case.sb.path("cargo-home");
+    let mut error = case.undefined_var_error();
+    error["rendered"] = serde_json::json!(format!(
+        "error: cannot read {}/registry/src/index.crates.io-1949cf8c6b5b557f (permission denied) more words\n",
+        cargo_home.display()
+    ));
+    case.failing_stream(&[error]);
+    let mut c = case.shim.command(&case.sb);
+    c.env("CARGO_HOME", &cargo_home)
+        .args(["build", "--format", "json", "--detail", "raw", NAME]);
+    let out = guarded(c, None);
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let rendered = doc["diagnostics"][0]["rendered"].as_str().unwrap();
+    assert!(
+        rendered.contains("error: cannot read registry/ (permission denied) more words"),
+        "{rendered}"
+    );
+}

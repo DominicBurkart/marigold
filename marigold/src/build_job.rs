@@ -214,14 +214,20 @@ fn cargo_program() -> std::ffi::OsString {
 /// `word` as one shell word: unchanged when it only has characters that need no quoting, else in
 /// single quotes (double quotes on Windows) so that the hints of the report run as printed.
 pub fn shell_quote(word: &str) -> String {
+    quote_for(word, cfg!(windows))
+}
+
+/// [`shell_quote`] for the shell of `windows` or of Unix; a function of its arguments so that both
+/// shells are tested on every platform.
+fn quote_for(word: &str, windows: bool) -> String {
     let plain = !word.is_empty()
         && word
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "_-./:=+@%,".contains(c));
     if plain {
         word.to_string()
-    } else if cfg!(windows) {
-        format!("\"{word}\"")
+    } else if windows {
+        format!("\"{}\"", word.replace('"', "\\\""))
     } else {
         format!("'{}'", word.replace('\'', "'\\''"))
     }
@@ -320,8 +326,11 @@ impl PathRules {
             while let Some(at) = out.find(registry.as_str()) {
                 let after = at + registry.len();
                 let index_end = out[after..]
-                    .find(['/', '\\'])
-                    .map_or(out.len(), |i| after + i + 1);
+                    .find(|c: char| c == '/' || c == '\\' || c.is_whitespace())
+                    .map_or(out.len(), |i| {
+                        let separator = out[after + i..].starts_with(['/', '\\']);
+                        after + i + usize::from(separator)
+                    });
                 out.replace_range(at..index_end, "registry/");
             }
         }
@@ -726,18 +735,81 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
-    fn words_are_quoted_for_the_shell_only_when_they_need_it() {
-        assert_eq!(shell_quote("prog.marigold"), "prog.marigold");
+    fn words_are_quoted_for_the_unix_shell_only_when_they_need_it() {
+        let quote = |word: &str| quote_for(word, false);
+        assert_eq!(quote("prog.marigold"), "prog.marigold");
         assert_eq!(
-            shell_quote("dir/a-b_c+d=e@f%g,h:i.mg"),
+            quote("dir/a-b_c+d=e@f%g,h:i.mg"),
             "dir/a-b_c+d=e@f%g,h:i.mg"
         );
-        assert_eq!(shell_quote("my prog.mg"), "'my prog.mg'");
-        assert_eq!(shell_quote("it's.mg"), "'it'\\''s.mg'");
-        assert_eq!(shell_quote(""), "''");
-        assert_eq!(shell_quote("a$b"), "'a$b'");
-        assert_eq!(shell_quote("-dash"), "-dash");
+        assert_eq!(quote("my prog.mg"), "'my prog.mg'");
+        assert_eq!(quote("it's.mg"), "'it'\\''s.mg'");
+        assert_eq!(quote(""), "''");
+        assert_eq!(quote("-dash"), "-dash");
+        for special in "$~*?#;&|()<>[]{}!\\\"`^ \t\n".chars() {
+            let word = format!("a{special}b");
+            assert_eq!(quote(&word), format!("'{word}'"), "{special:?}");
+        }
+    }
+
+    #[test]
+    fn words_are_quoted_for_the_windows_shell_in_double_quotes() {
+        let quote = |word: &str| quote_for(word, true);
+        assert_eq!(quote("prog.marigold"), "prog.marigold");
+        assert_eq!(quote("my prog.mg"), "\"my prog.mg\"");
+        assert_eq!(quote(""), "\"\"");
+        assert_eq!(quote("a$b"), "\"a$b\"");
+        assert_eq!(quote("it's.mg"), "\"it's.mg\"");
+        assert_eq!(quote("say \"hi\".mg"), "\"say \\\"hi\\\".mg\"");
+    }
+
+    #[test]
+    fn text_after_a_registry_index_directory_is_kept() {
+        let rules = PathRules {
+            prefixes: Vec::new(),
+            registries: vec!["/cargo/registry/src/".to_string()],
+        };
+        assert_eq!(
+            rules.apply("cannot read /cargo/registry/src/index.crates.io-abc (denied) more"),
+            "cannot read registry/ (denied) more"
+        );
+        assert_eq!(
+            rules.apply("cannot read /cargo/registry/src/index.crates.io-abc"),
+            "cannot read registry/"
+        );
+        assert_eq!(
+            rules.apply("a /cargo/registry/src/i-1/x.rs b /cargo/registry/src/i-1\\y.rs"),
+            "a registry/x.rs b registry/y.rs"
+        );
+    }
+
+    #[test]
+    fn the_rules_know_the_canonical_project_directory_and_the_default_cargo_home() {
+        let scratch =
+            std::env::temp_dir().join(format!("marigold-pathrules-{}", std::process::id()));
+        let real = scratch.join("real");
+        let project = real.join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        #[cfg(unix)]
+        {
+            let link = scratch.join("link");
+            std::os::unix::fs::symlink(&real, &link).unwrap();
+            let through_link = link.join("project");
+            let rules = PathRules::new(&through_link);
+            let canonical = project.canonicalize().unwrap();
+            assert_eq!(
+                rules.apply(&format!("{}/src/gen.rs", canonical.display())),
+                "src/gen.rs",
+                "the canonical spelling of a symlinked directory is removed too"
+            );
+            assert_eq!(
+                rules.apply(&format!("{}/src/gen.rs", through_link.display())),
+                "src/gen.rs"
+            );
+        }
+        let rules = PathRules::new(&project);
+        assert_eq!(rules.apply(&format!("{}/a.rs", project.display())), "a.rs");
+        std::fs::remove_dir_all(&scratch).unwrap();
     }
 
     #[test]

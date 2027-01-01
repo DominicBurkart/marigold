@@ -331,3 +331,114 @@ fn nested_comments_do_not_change_node_ids_and_recovery_survives_them() {
     let diagnostics = marigold_check(broken);
     assert!(diagnostics.iter().any(|d| d.is_error()));
 }
+
+mod corners {
+    use marigold_grammar::{marigold_check, marigold_generate, marigold_symbols};
+
+    fn blank(src: &str) -> String {
+        let mut out = String::new();
+        let mut rest = src;
+        while let Some(at) = rest.find("/*") {
+            out.push_str(&rest[..at]);
+            let end = rest[at..].find("*/").unwrap() + at + 2;
+            out.push_str(&" ".repeat(end - at));
+            rest = &rest[end..];
+        }
+        out.push_str(rest);
+        out
+    }
+
+    #[test]
+    fn a_block_comment_after_the_last_token_of_a_declaration_is_trimmed_like_blanks() {
+        for commented in [
+            "x = range(0, 5) /* declared */\nx.return\n",
+            "x = range(0, 5)/**/\nx.return\n",
+            "x = range(0, 5).map(f) /* a */ /* b */\nx.return\n",
+            "enum E { A /* a */ }\nrange(0, 3).return\n",
+            "struct S { a: i32 /* a */ }\nrange(0, 3).return\n",
+        ] {
+            let blanked = blank(commented);
+            assert_eq!(commented.len(), blanked.len());
+            let a = marigold_generate(commented).unwrap();
+            let b = marigold_generate(&blanked).unwrap();
+            assert_eq!(a.rust, b.rust, "{commented:?}");
+            assert_eq!(a.map.segments(), b.map.segments(), "{commented:?}");
+            assert_eq!(
+                marigold_check(commented).len(),
+                marigold_check(&blanked).len()
+            );
+        }
+    }
+
+    #[test]
+    fn a_bare_carriage_return_does_not_end_a_line_comment() {
+        let src = "// a\rrange(0, 1).return\nrange(0, 3).return\n";
+        let program = marigold_generate(src).expect("the whole first line is a comment");
+        let twin = marigold_generate("// a\r                \nrange(0, 3).return\n").unwrap();
+        assert_eq!(program.rust, twin.rust);
+    }
+
+    #[test]
+    fn a_block_comment_that_starts_with_a_slash_after_the_star_is_one_comment() {
+        let commented = "/*/ \" */\nx = range(0, 5)\nrange(0, 1).retur\nx.return\n";
+        let blanked = "        \nx = range(0, 5)\nrange(0, 1).retur\nx.return\n";
+        assert_eq!(commented.len(), blanked.len());
+        let a = marigold_symbols(commented);
+        let b = marigold_symbols(blanked);
+        assert_eq!(a.declarations.len(), 1);
+        assert_eq!(
+            serde_json::to_value(&a.declarations).unwrap(),
+            serde_json::to_value(&b.declarations).unwrap()
+        );
+    }
+
+    #[test]
+    fn comment_markers_inside_a_string_are_content_for_the_node_hashes() {
+        use marigold_grammar::marigold_node_ids;
+        let hashes = |src: &str| -> Vec<String> {
+            marigold_node_ids(src, "p")
+                .iter()
+                .map(|n| n.content_hash.clone())
+                .collect()
+        };
+        assert_ne!(
+            hashes("range(0, 3).write_file(\"a//b.csv\", csv)"),
+            hashes("range(0, 3).write_file(\"a//c.csv\", csv)"),
+            "//b.csv must not be read as a comment"
+        );
+        assert_ne!(
+            hashes("range(0, 3).write_file(\"a/*b*/x.csv\", csv)"),
+            hashes("range(0, 3).write_file(\"a/*c*/x.csv\", csv)"),
+        );
+        assert_ne!(
+            hashes("range(0, 3).write_file(\"a//b.csv\", csv)"),
+            hashes("range(0, 3).write_file(\"a\", csv)"),
+        );
+    }
+
+    #[test]
+    fn nested_comments_keep_the_trailing_and_chunking_corners_right() {
+        let (first, second) = ("/* a /* b */ c */", "/*/ /* \" */ */");
+        let commented = format!("x = range(0, 5) {first}\n{second}\nx.return\n");
+        let blanked = format!(
+            "x = range(0, 5) {}\n{}\nx.return\n",
+            " ".repeat(first.len()),
+            " ".repeat(second.len())
+        );
+        assert_eq!(commented.len(), blanked.len());
+        assert_eq!(
+            marigold_generate(&commented).unwrap().rust,
+            marigold_generate(&blanked).unwrap().rust
+        );
+        let comment = "/* a /* b */ \" */";
+        let broken_commented = format!("{comment}\nx = range(0, 5)\nrange(0, 1).retur\nx.return\n");
+        let broken_blanked = format!(
+            "{}\nx = range(0, 5)\nrange(0, 1).retur\nx.return\n",
+            " ".repeat(comment.len())
+        );
+        assert_eq!(
+            serde_json::to_value(&marigold_symbols(&broken_commented).declarations).unwrap(),
+            serde_json::to_value(&marigold_symbols(&broken_blanked).declarations).unwrap()
+        );
+    }
+}
