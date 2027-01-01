@@ -1572,7 +1572,7 @@ fn is_constant_upper_bound(expression: &Symbolic) -> bool {
         Symbolic::Permutations { n, .. }
         | Symbolic::PermutationsWithReplacement { n, .. }
         | Symbolic::Combinations { n, .. } => is_constant_upper_bound(n),
-        Symbolic::Min(a, b) => is_constant_upper_bound(a) && is_constant_upper_bound(b),
+        Symbolic::Min(a, b) => is_constant_upper_bound(a) || is_constant_upper_bound(b),
         Symbolic::Sum(parts) | Symbolic::Product(parts) => {
             parts.iter().all(is_constant_upper_bound)
         }
@@ -2401,14 +2401,25 @@ mod tests {
                 "{cardinality}"
             );
         }
-        let open = Symbolic::Min(
-            Box::new(Symbolic::Filtered(Box::new(Symbolic::Unknown))),
-            Box::new(Symbolic::Constant(BigUint::from(5u64))),
-        );
-        assert_ne!(
-            step_work_class(&open, &StreamFunctionKind::Map),
-            ComplexityClass::O1
-        );
+        let five = || Symbolic::Constant(BigUint::from(5u64));
+        let open = || Symbolic::Filtered(Box::new(Symbolic::Unknown));
+        let size = || Symbolic::Param(SizeName::new("rows").unwrap());
+        for (a, b) in [(open(), five()), (size(), five()), (five(), size())] {
+            let capped = Symbolic::Min(Box::new(a), Box::new(b));
+            assert_eq!(
+                step_work_class(&capped, &StreamFunctionKind::Map),
+                ComplexityClass::O1,
+                "{capped}"
+            );
+        }
+        for (a, b) in [(open(), size()), (size(), size())] {
+            let uncapped = Symbolic::Min(Box::new(a), Box::new(b));
+            assert_ne!(
+                step_work_class(&uncapped, &StreamFunctionKind::Map),
+                ComplexityClass::O1,
+                "{uncapped}"
+            );
+        }
     }
 
     #[test]

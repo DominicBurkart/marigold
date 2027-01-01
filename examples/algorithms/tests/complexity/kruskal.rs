@@ -17,7 +17,7 @@ fn keep_first_n_is_charged_one_unit_per_item_not_a_sort() {
     );
     let stream = &program.streams[0];
     assert_eq!(stream.time_class, ComplexityClass::OCombinatorial(1));
-    assert_eq!(stream.exact_time.to_string(), "O(4C(n,1) + n)");
+    assert_eq!(stream.exact_time.to_string(), "O(3C(n,1) + n)");
     assert_eq!(stream.cardinality, Cardinality::from_str("1").unwrap());
     assert!(stream.collects_input);
 }

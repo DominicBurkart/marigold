@@ -54,9 +54,10 @@ Numbers such as #499 E8 or #502 S11 name a feature proposed in
 ## Analyzer
 
 With the number of edges named, the time class is `O(C(n,1))`, which is linear,
-and the exact time is `O(4C(n,1) + n)`. The analyzer charges `keep_first_n` one
-unit per item whatever its bound, so the canonical O(E log E) is not reported.
-No analyzer issue covers this
+and the exact time is `O(3C(n,1) + n)`. Stages after `keep_first_n` see at most
+65,536 items, so they add no term that grows with the input. The analyzer charges
+`keep_first_n` one unit per item whatever its bound, so the canonical O(E log E)
+is not reported. No analyzer issue covers this
 ([#498](https://github.com/DominicBurkart/marigold/issues/498)). The space of
 the sort's buffer is reported as the input's, and the forest held by the fold
 is not counted ([#501](https://github.com/DominicBurkart/marigold/issues/501)).
