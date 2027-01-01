@@ -6,6 +6,9 @@
 //! rows.
 //!
 //! Like the rest of Marigold's file IO, these functions must run on a Tokio runtime.
+//!
+//! This module does not exist on wasm targets, so a program that uses Vortex files does not
+//! compile there.
 
 use std::fmt;
 use std::path::Path;
@@ -108,7 +111,7 @@ where
 {
     let session = session();
     // `open_path` reports a missing file as a Vortex error; check first to keep the IO error.
-    tokio::fs::metadata(path.as_ref()).await?;
+    crate::tokio::fs::metadata(path.as_ref()).await?;
     let file = session.open_options().open_path(path).await?;
     match file.dtype() {
         DType::Struct(..) if !file.dtype().is_nullable() => {}
@@ -189,9 +192,9 @@ impl<T: Serialize + DeserializeOwned> Writer<T> {
 
         let path = path.as_ref();
         if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-            tokio::fs::create_dir_all(parent).await?;
+            crate::tokio::fs::create_dir_all(parent).await?;
         }
-        let file = tokio::fs::File::create(path).await?;
+        let file = crate::tokio::fs::File::create(path).await?;
         let file = session.write_options().writer(file, dtype);
         Ok(Self {
             session,
