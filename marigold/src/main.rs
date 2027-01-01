@@ -659,12 +659,29 @@ fn run_cargo_command(_args: Args) -> Result<()> {
     )
 }
 
-/// The directory that holds the generated projects (`~/.marigold`).
+/// The directory that holds the generated projects (`~/.marigold`), as an absolute path, or the
+/// message for a machine where the home directory is not known.
 #[cfg(all(feature = "cli", not(target_family = "wasm")))]
-fn marigold_cache_directory() -> std::path::PathBuf {
-    home::home_dir()
-        .expect("could not locate user's home directory for marigold cache")
-        .join(".marigold")
+fn marigold_cache_directory() -> std::result::Result<std::path::PathBuf, String> {
+    cache_directory_in(home::home_dir())
+}
+
+#[cfg(all(feature = "cli", not(target_family = "wasm")))]
+fn cache_directory_in(
+    home: Option<std::path::PathBuf>,
+) -> std::result::Result<std::path::PathBuf, String> {
+    let home = home.filter(|h| !h.as_os_str().is_empty()).ok_or_else(|| {
+        "error: could not locate your home directory (set HOME); marigold keeps the projects it \
+         builds in ~/.marigold\n"
+            .to_string()
+    })?;
+    let home = std::path::absolute(&home).map_err(|e| {
+        format!(
+            "error: could not make the home directory {} absolute: {e}\n",
+            home.display()
+        )
+    })?;
+    Ok(home.join(".marigold"))
 }
 
 /// The name of the cargo package (and of its directory in the cache) that a program is built as:
@@ -743,9 +760,14 @@ fn run_cargo_command(args: Args) -> Result<()> {
 
     use std::io;
     use std::io::Read;
-    use std::process::Command;
 
-    let marigold_cache_directory = marigold_cache_directory();
+    let marigold_cache_directory = match marigold_cache_directory() {
+        Ok(directory) => directory,
+        Err(message) => {
+            eprint!("{message}");
+            std::process::exit(2);
+        }
+    };
 
     let file_name_argument = get_file_name_argument(&args);
     let program_name = program_name(file_name_argument.as_deref());
@@ -792,12 +814,13 @@ fn run_cargo_command(args: Args) -> Result<()> {
             Run { .. } | Build { .. } => unreachable!("handled above"),
             Install { file: _ } => "install",
             Uninstall { file: _ } => std::process::exit(
-                Command::new("cargo")
-                    .args(["uninstall", &program_name])
-                    .spawn()?
-                    .wait()?
-                    .code()
-                    .unwrap_or(0),
+                match build_job::run_cargo_to_completion(&["uninstall", &program_name]) {
+                    Ok(status) => status.code().unwrap_or(0),
+                    Err(message) => {
+                        eprint!("{message}");
+                        2
+                    }
+                },
             ),
             Clean { file: _ } => {
                 std::fs::remove_dir_all(&program_project_dir)?;
@@ -840,16 +863,19 @@ fn run_cargo_command(args: Args) -> Result<()> {
         manifest_source(&program_name, &marigold_dependency_line()),
     )?;
 
-    let exit_status = Command::new("cargo")
-        .args([
-            command,
-            "--path",
-            program_project_dir
-                .to_str()
-                .expect("Marigold could not parse cache manifest path as utf-8"),
-        ])
-        .spawn()?
-        .wait()?;
+    let exit_status = match build_job::run_cargo_to_completion(&[
+        command,
+        "--path",
+        program_project_dir
+            .to_str()
+            .expect("Marigold could not parse cache manifest path as utf-8"),
+    ]) {
+        Ok(status) => status,
+        Err(message) => {
+            eprint!("{message}");
+            std::process::exit(2);
+        }
+    };
 
     std::process::exit(exit_status.code().unwrap_or(0));
 }
@@ -1309,5 +1335,39 @@ mod manifest_dependency {
             marigold_dependency(None, "1.2.3"),
             r#"marigold = { version = "=1.2.3", features = ["tokio", "io"]}"#
         );
+    }
+}
+
+#[cfg(all(test, feature = "cli", not(target_family = "wasm")))]
+mod cache_directory_tests {
+    use super::cache_directory_in;
+    use std::path::PathBuf;
+
+    #[test]
+    fn the_cache_is_dot_marigold_in_the_home_directory() {
+        let home = std::env::temp_dir();
+        assert_eq!(
+            cache_directory_in(Some(home.clone())),
+            Ok(home.join(".marigold"))
+        );
+    }
+
+    #[test]
+    fn a_relative_home_becomes_absolute() {
+        let cache = cache_directory_in(Some(PathBuf::from("relative/home"))).unwrap();
+        assert!(cache.is_absolute(), "{}", cache.display());
+        assert!(cache.ends_with("relative/home/.marigold"));
+    }
+
+    #[test]
+    fn an_unknown_home_is_an_error_message_not_a_panic() {
+        for home in [None, Some(PathBuf::new())] {
+            let message = cache_directory_in(home).unwrap_err();
+            assert!(
+                message.starts_with("error: could not locate your home directory"),
+                "{message}"
+            );
+            assert!(message.ends_with('\n'));
+        }
     }
 }

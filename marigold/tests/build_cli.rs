@@ -284,7 +284,7 @@ fn the_cargo_variable_selects_the_cargo_program_and_a_missing_one_is_exit_two() 
     assert_eq!(code(&out), 2, "{}", text(&out.stderr));
     assert_eq!(text(&out.stdout), "");
     assert!(
-        text(&out.stderr).contains("could not run cargo"),
+        text(&out.stderr).contains("could not run `"),
         "{}",
         text(&out.stderr)
     );
@@ -2676,4 +2676,71 @@ fn text_after_a_registry_index_directory_without_a_following_slash_is_kept() {
         rendered.contains("error: cannot read registry/ (permission denied) more words"),
         "{rendered}"
     );
+}
+
+#[test]
+fn install_and_uninstall_use_the_cargo_program_too_and_name_a_missing_one() {
+    let case = Case::new("install-cargo", GOOD);
+    case.succeeding_stream(&[], None);
+    for subcommand in ["install", "uninstall"] {
+        let out = case.run(subcommand, &[]);
+        assert_eq!(code(&out), 0, "{subcommand}: {}", text(&out.stderr));
+    }
+    let calls = case.shim.invocations();
+    assert_eq!(calls.len(), 2, "both went through $CARGO: {calls:?}");
+    assert_eq!(calls[0][0], "arg=install");
+    assert_eq!(calls[1][0], "arg=uninstall");
+    assert_eq!(calls[1][1], "arg=prog");
+    let missing = case.sb.path("nope/cargo");
+    for subcommand in ["install", "uninstall"] {
+        let mut c = case.command(subcommand, &[]);
+        c.env("CARGO", &missing);
+        let out = guarded(c, None);
+        assert_eq!(code(&out), 2, "{subcommand}: {}", text(&out.stderr));
+        assert!(
+            text(&out.stderr).contains(&format!(
+                "error: could not run `{}` (from $CARGO): ",
+                missing.display()
+            )),
+            "{subcommand}: {}",
+            text(&out.stderr)
+        );
+    }
+}
+
+#[test]
+fn a_missing_cargo_is_named_with_the_variable_it_came_from() {
+    let case = Case::new("nocargo-name", GOOD);
+    let missing = case.sb.path("nope/cargo");
+    let mut c = case.command("build", &[]);
+    c.env("CARGO", &missing);
+    let out = guarded(c, None);
+    assert!(
+        text(&out.stderr).contains(&format!(
+            "error: could not run `{}` (from $CARGO): ",
+            missing.display()
+        )),
+        "{}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
+fn a_relative_home_still_maps_and_finds_the_project() {
+    let case = Case::new("relative-home", SRC);
+    case.failing_stream(&[case.undefined_var_error()]);
+    let mut c = case.command("build", &["--format", "json"]);
+    c.env("HOME", "relhome").env("USERPROFILE", "relhome");
+    let out = guarded(c, None);
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        doc["diagnostics"][0]["location"]["precision"], "exact",
+        "{doc}"
+    );
+    assert!(case
+        .sb
+        .root
+        .join("relhome/.marigold/prog/src/gen.rs")
+        .exists());
 }

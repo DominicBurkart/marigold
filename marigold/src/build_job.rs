@@ -205,10 +205,33 @@ fn write_project(dir: &Path, program_name: &str, rust: &str) -> std::io::Result<
 
 /// The cargo to run: `$CARGO` (which cargo itself sets for the programs it starts, so
 /// `cargo run -- build x.marigold` uses the same cargo) or `cargo`.
-fn cargo_program() -> std::ffi::OsString {
+pub fn cargo_program() -> std::ffi::OsString {
     std::env::var_os("CARGO")
         .filter(|c| !c.is_empty())
         .unwrap_or_else(|| "cargo".into())
+}
+
+/// The message for a cargo that could not be started, which names the program that was tried and
+/// where the choice came from.
+pub fn could_not_run_cargo(error: &std::io::Error) -> String {
+    let program = cargo_program();
+    let origin = match std::env::var_os("CARGO") {
+        Some(set) if !set.is_empty() => " (from $CARGO)",
+        _ => "",
+    };
+    format!(
+        "error: could not run `{}`{origin}: {error}\n",
+        program.to_string_lossy()
+    )
+}
+
+/// Starts `cargo` (see [`cargo_program`]) with `args` and waits; the error says why it could not
+/// be run.
+pub fn run_cargo_to_completion(args: &[&str]) -> Result<std::process::ExitStatus, String> {
+    Command::new(cargo_program())
+        .args(args)
+        .status()
+        .map_err(|e| could_not_run_cargo(&e))
 }
 
 /// `word` as one shell word: unchanged when it only has characters that need no quoting, else in
@@ -517,7 +540,13 @@ pub fn execute(job: &Job) -> i32 {
     };
 
     let program_name = crate::program_name(job.file);
-    let dir = crate::marigold_cache_directory().join(&program_name);
+    let dir = match crate::marigold_cache_directory() {
+        Ok(cache) => cache.join(&program_name),
+        Err(message) => {
+            write_stderr(&message);
+            return EXIT_TOOL_FAILURE;
+        }
+    };
     let project = match write_project(&dir, &program_name, &program.rust) {
         Ok(project) => project,
         Err(e) => {
@@ -542,7 +571,7 @@ pub fn execute(job: &Job) -> i32 {
     let output = match cargo.output() {
         Ok(output) => output,
         Err(e) => {
-            write_stderr(&format!("error: could not run cargo: {e}\n"));
+            write_stderr(&could_not_run_cargo(&e));
             return EXIT_TOOL_FAILURE;
         }
     };
