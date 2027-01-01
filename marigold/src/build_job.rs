@@ -287,20 +287,30 @@ pub fn decide_width(columns: Option<&str>) -> usize {
         .unwrap_or(marigold_grammar::report::DEFAULT_WIDTH)
 }
 
-/// Writes `text` to stderr; a closed stderr is not an error worth dying for.
 /// The cache directory, or the exit status of a run that cannot have one (the message for the
 /// machine with no home directory is printed): a failure of the tool, not of the program.
 pub fn cache_directory_or_exit_code(cache: Result<PathBuf, String>) -> Result<PathBuf, i32> {
+    cache_directory_or_exit_code_to(cache, &mut std::io::stderr().lock())
+}
+
+fn cache_directory_or_exit_code_to(
+    cache: Result<PathBuf, String>,
+    stderr: &mut impl Write,
+) -> Result<PathBuf, i32> {
     cache.map_err(|message| {
-        write_stderr(&message);
+        write_to(stderr, &message);
         EXIT_TOOL_FAILURE
     })
 }
 
+/// Writes `text` to stderr; a closed stderr is not an error worth dying for.
 fn write_stderr(text: &str) {
-    let mut stderr = std::io::stderr().lock();
-    let _ = stderr.write_all(text.as_bytes());
-    let _ = stderr.flush();
+    write_to(&mut std::io::stderr().lock(), text);
+}
+
+fn write_to(out: &mut impl Write, text: &str) {
+    let _ = out.write_all(text.as_bytes());
+    let _ = out.flush();
 }
 
 /// Whether the manifest path cargo printed names `manifest`, whichever way it spells the
@@ -1032,16 +1042,20 @@ mod tests {
 
     #[test]
     fn a_machine_without_a_home_directory_is_a_tool_failure_with_status_2() {
+        let mut stderr = Vec::new();
         assert_eq!(
-            cache_directory_or_exit_code(Err("error: no home\n".to_string())),
+            cache_directory_or_exit_code_to(Err("error: no home\n".to_string()), &mut stderr),
             Err(2)
         );
+        assert_eq!(stderr, b"error: no home\n");
         assert_eq!(EXIT_TOOL_FAILURE, 2);
         assert_ne!(EXIT_PROGRAM_ERRORS, EXIT_TOOL_FAILURE);
+        let mut quiet = Vec::new();
         assert_eq!(
-            cache_directory_or_exit_code(Ok(PathBuf::from("/h/.marigold"))),
+            cache_directory_or_exit_code_to(Ok(PathBuf::from("/h/.marigold")), &mut quiet),
             Ok(PathBuf::from("/h/.marigold"))
         );
+        assert!(quiet.is_empty());
     }
 
     #[test]

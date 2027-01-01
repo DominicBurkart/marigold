@@ -500,6 +500,12 @@ mod hardening {
     }
 
     #[test]
+    fn a_name_right_after_a_block_comment_in_a_fn_body_is_still_a_use() {
+        let text = "fn f(x: i32) -> i32 { x }\nfn g(x: i32) -> i32 { /* c */f(x) }\ny = range(0, 3).map(g)\ny.return";
+        assert!(rename(text, Position::new(0, 3), "h").is_err());
+    }
+
+    #[test]
     fn substring_of_longer_identifier_is_not_a_use() {
         let text = "fn double(x: i32) -> i32 { let doubled = x * 2; doubled }\ny = range(0, 3).map(double)\ny.return";
         assert!(rename(text, Position::new(0, 4), "triple").is_ok());

@@ -1130,6 +1130,43 @@ fn a_block_comment_that_is_never_closed_says_so() {
 }
 
 #[test]
+fn an_unclosed_block_comment_is_reported_wherever_pest_stops_before_it() {
+    let message = "this block comment is never closed (block comments nest, so every `/*` needs its own `*/`)";
+    for (src, at) in [
+        ("range(0, 3) /* oops\n.return", 12),
+        ("range(0, /* oops\n3).return", 9),
+        ("x = range(0, 3) /* a /* b */\nx.return", 16),
+        ("struct S { a: u8 /* open\n}", 17),
+        (
+            "fn f(x: i32) -> i32 { x } /* open\nrange(0, 3).map(f).return",
+            26,
+        ),
+        ("range(0, 3) // a /* in a line comment\n.retur", 0),
+    ] {
+        let diags = marigold_check(src);
+        let error = diags.iter().find(|d| d.code == "syntax-error").unwrap();
+        if at == 0 {
+            assert_ne!(error.message, message, "{src:?}");
+            continue;
+        }
+        assert_eq!(error.message, message, "{src:?}");
+        assert_eq!(
+            (error.range.start, error.range.end),
+            (at, at + 2),
+            "{src:?}"
+        );
+    }
+    for src in [
+        "range(0, 3) /* closed */ .retur",
+        "x = read_file(\"a/*b\", csv, struct=S).retur",
+    ] {
+        let diags = marigold_check(src);
+        let error = diags.iter().find(|d| d.code == "syntax-error").unwrap();
+        assert_ne!(error.message, message, "{src:?}");
+    }
+}
+
+#[test]
 fn an_input_cut_off_after_range_open_paren_names_the_number_or_name_once() {
     let diags = marigold_check("range(");
     let error = diags.iter().find(|d| d.code == "syntax-error").unwrap();

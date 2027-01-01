@@ -3169,5 +3169,13 @@ fn uninstall_of_a_cargo_killed_by_a_signal_is_not_success() {
     let case = Case::new("qa-uninstall-kill", GOOD);
     write_executable(&case.shim.script, "#!/bin/sh\nkill -9 $$\n");
     let out = case.run("uninstall", &[]);
-    assert_ne!(code(&out), 0, "{}", text(&out.stderr));
+    assert_eq!(code(&out), 137, "{}", text(&out.stderr));
+}
+
+#[test]
+fn install_of_a_cargo_killed_by_a_signal_exits_with_128_plus_the_signal() {
+    let case = Case::new("install-kill", GOOD);
+    write_executable(&case.shim.script, "#!/bin/sh\nkill -9 $$\n");
+    let out = case.run("install", &[]);
+    assert_eq!(code(&out), 137, "{}", text(&out.stderr));
 }

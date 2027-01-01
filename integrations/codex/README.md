@@ -43,6 +43,10 @@ Information: `undefined-stream-variable` for a name that is not declared,
 than 50 redeclaration or undefined-name diagnostics; only the first 50 of that
 kind are reported).
 
+An `undefined-fn` can be a Rust item in scope inside `m!()`, but
+`marigold build` fails on an undefined function either way, so `ok` does not
+mean the program builds.
+
 ## Prerequisites
 
 - The `marigold-lsp` binary on your `PATH`, built from a version that includes

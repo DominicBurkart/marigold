@@ -155,18 +155,20 @@ scope inside `m!()`), while a build needs every function to exist. Use `-u`
 minutes from scratch, an unoptimized one under one.
 
 Stdout belongs to the program, so both commands work in pipes: `run` prints only
-what the program prints (and ends quietly with status 0 when its reader stops
-early, as in `marigold run prog.marigold | head -2`), and `build --format json`
-prints exactly one JSON document, or nothing (if cargo failed without a
-diagnostic about your program, or if the program has a syntax error, which is
-reported on stderr as `marigold check` reports it with the source line and what
-was expected; no build starts). The report goes to stderr next to cargo's
-progress lines. Exit status 0 means the program compiled (and, for `run`, exited
-with 0), 1 that it does not compile, 2 that the input could not be read or cargo
-failed for another reason. `run` returns the program's own exit status,
-`128 + N` when it died from signal `N`, so a program that itself exits with 1 or
-2 is indistinguishable from the tool's statuses. A compile error used to exit
-with cargo's 101, which is also what a panicking program exits with.
+what the program prints (when its reader stops early, as in
+`marigold run prog.marigold | head -2`, the program ends at once with status 0
+and any other output of the same program, such as a `write_file`, is left
+incomplete), and `build --format json` prints exactly one JSON document, or
+nothing (if cargo failed without a diagnostic about your program, or if the
+program has a syntax error, which is reported on stderr as `marigold check`
+reports it with the source line and what was expected; no build starts). The
+report goes to stderr next to cargo's progress lines. Exit status 0 means the
+program compiled (and, for `run`, exited with 0), 1 that it does not compile, 2
+that the input could not be read or cargo failed for another reason. `run`
+returns the program's own exit status, `128 + N` when it died from signal `N`,
+so a program that itself exits with 1 or 2 is indistinguishable from the tool's
+statuses. A compile error used to exit with cargo's 101, which is also what a
+panicking program exits with.
 
 The built program is at `~/.marigold/<program>/target/debug/<program>`
 (`release` without `-u`), or under `CARGO_TARGET_DIR` when that is set;
@@ -189,9 +191,10 @@ were under `m!()`. Other lints, such as `unused_variables`, are shown.
 
 Comments work in every command: `// ...` to the end of the line and `/* ... */`
 (which nest, as in Rust) may stand wherever whitespace may, outside function
-bodies, where the comments are Rust's own. One limit: `marigold install` pastes
-the program into `m!()`, so a program whose last line ends in a `//` comment
-with no newline after it does not install; end the file with a newline.
+bodies, where the comments are Rust's own. Write the opening parenthesis of
+`range(`, `.map(` and the other stream functions right after the name: a space
+or a comment there (`range (0, 3)`) is a syntax error in every command, and
+`run` used to accept it because `m!()` re-spaces the tokens.
 
 Flags, for `build` and `run`: `--detail summary|snippet|context|raw` (or
 `0`-`3`), `--only d1,d3`, `--limit N`, `--show-noise` (also show diagnostics

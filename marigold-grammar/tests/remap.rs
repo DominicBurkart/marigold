@@ -677,6 +677,20 @@ fn g06_crlf_function_maps_exactly_and_offsets_count_the_carriage_return() {
 }
 
 #[test]
+fn a_multi_line_span_in_a_crlf_function_keeps_its_mapping() {
+    let src = "fn f(x: i32) -> String {\r\n    let y: String = foo(\r\n        x,\r\n    );\r\n    y\r\n}\r\nrange(0, 3).map(f).return";
+    let program = marigold_generate(src).unwrap();
+    let start = program.rust.find("foo(").unwrap();
+    let end = start + program.rust[start..].find(");").unwrap() + 1;
+    assert!(program.rust[start..end].contains("\r\n"));
+    let span = rustc_span("gen.rs", &program.rust, start, end, true);
+    let mapped = map_one(src, &program, "", &span);
+    assert_eq!(mapped.precision, Exact, "{mapped:?}");
+    assert_eq!(slice(src, &mapped), "foo(\r\n        x,\r\n    )");
+    assert_eq!(mapped.marigold.unwrap().start.line, 2);
+}
+
+#[test]
 fn g07_macro_expansion_in_a_library_file_follows_the_call_site_into_the_function() {
     let fx = load("f19_assert_macro_in_library_file");
     remapper!(fx, r);
@@ -1342,6 +1356,48 @@ fn an_unterminated_string_or_comment_in_a_function_body_maps_to_its_opening_deli
             "r#\"",
             "r",
             (1, 31),
+        ),
+        (
+            "fn f(x: i32) -> Vec<u8> { b\"abc }\nrange(0, 3).map(f).return",
+            "b\"",
+            "b",
+            (1, 27),
+        ),
+        (
+            "fn f(x: i32) -> Vec<u8> { br#\"abc }\nrange(0, 3).map(f).return",
+            "br#",
+            "b",
+            (1, 27),
+        ),
+        (
+            "fn f(x: i32) -> Vec<u8> { br\"abc }\nrange(0, 3).map(f).return",
+            "br\"",
+            "b",
+            (1, 27),
+        ),
+        (
+            "fn f(x: i32) -> i32 { c\"abc }\nrange(0, 3).map(f).return",
+            "c\"",
+            "c",
+            (1, 23),
+        ),
+        (
+            "fn f(x: i32) -> i32 { cr#\"abc }\nrange(0, 3).map(f).return",
+            "cr#",
+            "c",
+            (1, 23),
+        ),
+        (
+            "fn f(x: i32) -> i32 { cr\"abc }\nrange(0, 3).map(f).return",
+            "cr\"",
+            "c",
+            (1, 23),
+        ),
+        (
+            "fn f(x: i32) -> String { r\"abc }\nrange(0, 3).map(f).return",
+            "r\"",
+            "r",
+            (1, 26),
         ),
     ] {
         let program = marigold_generate(src).unwrap();

@@ -510,6 +510,17 @@ mod corners {
         }
     }
 
+    #[test]
+    fn overlapping_markers_inside_a_function_body_are_not_a_closed_comment_either() {
+        for body in ["/*//*/", "/*/*//", "/*{/*/"] {
+            let src = format!("fn f(x: i32) -> i32 {{ {body} }}\nrange(0, 3).map(f).return");
+            assert!(
+                marigold_generate(&src).is_err(),
+                "{src:?}: rustc: unterminated block comment"
+            );
+        }
+    }
+
     fn reference_accepts(text: &str, program: &str) -> bool {
         let bytes = text.as_bytes();
         let mut i = 0;

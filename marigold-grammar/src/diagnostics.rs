@@ -150,13 +150,11 @@ impl Diagnostic {
                 (start, floor_char_boundary(src, e).max(start))
             }
         };
-        if src[start..].starts_with("/*")
-            && crate::sub_spans::block_comment_len(&src[start..]).is_none()
-        {
+        if let Some(at) = first_unclosed_block_comment(src, start) {
             return Self::error(
                 ByteRange {
-                    start,
-                    end: start + 2,
+                    start: at,
+                    end: at + 2,
                 },
                 "syntax-error",
                 "this block comment is never closed (block comments nest, so every `/*` needs its own `*/`)"
@@ -368,6 +366,29 @@ fn rule_phrase(rule: &str) -> Option<&'static str> {
         "boolean_value" => "`true` or `false`",
         _ => return None,
     })
+}
+
+/// The offset of the first `/*` at or after `from` that never closes, skipping line comments and
+/// double-quoted strings (which the grammar reads without escapes). rustc reports such a comment
+/// as the error whatever else is wrong, and pest's own error sits at the token before it.
+fn first_unclosed_block_comment(src: &str, from: usize) -> Option<usize> {
+    let mut at = from;
+    while at < src.len() {
+        let rest = &src[at..];
+        if rest.starts_with("//") {
+            at += rest.find('\n').unwrap_or(rest.len());
+        } else if rest.starts_with("/*") {
+            match crate::sub_spans::block_comment_len(rest) {
+                Some(len) => at += len,
+                None => return Some(at),
+            }
+        } else if let Some(body) = rest.strip_prefix('"') {
+            at += 1 + body.find('"').map_or(body.len(), |i| i + 1);
+        } else {
+            at += rest.chars().next().map_or(1, char::len_utf8);
+        }
+    }
+    None
 }
 
 fn join_words(rules: &[String]) -> String {

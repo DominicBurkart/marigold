@@ -616,7 +616,7 @@ macro_rules! marigold_print_json {
 #[cfg(feature = "cli")]
 fn program_main_source(program_contents: &str) -> String {
     format!(
-        "{MAIN_PRELUDE}\n#[tokio::main] async fn main() {{ use ::marigold::marigold_impl::futures::StreamExt; let mut items = MarigoldFinish::items(marigold::m!({program_contents}).await); while let Some(item) = items.next().await {{ marigold_print_json!(item); }} }}"
+        "{MAIN_PRELUDE}\n#[tokio::main] async fn main() {{ use ::marigold::marigold_impl::futures::StreamExt; let mut items = MarigoldFinish::items(marigold::m!({program_contents}\n).await); while let Some(item) = items.next().await {{ marigold_print_json!(item); }} }}"
     )
 }
 
@@ -906,7 +906,7 @@ mod wrapper_tests {
         let finish_at = wrapper.find("MarigoldFinish::items(").unwrap();
         assert!(main_at < finish_at);
         assert!(wrapper.ends_with("marigold::m!("));
-        assert!(after.starts_with(").await"));
+        assert!(after.starts_with("\n).await"));
         assert!(after.trim_end().ends_with('}'));
         let outside = format!("{wrapper}{after}");
         assert_eq!(outside.matches('{').count(), outside.matches('}').count());
@@ -914,10 +914,23 @@ mod wrapper_tests {
     }
 
     #[test]
+    fn a_line_comment_on_the_last_line_cannot_swallow_the_closing_parenthesis() {
+        for program in [
+            "range(0, 2).return // trailing",
+            "range(0, 2).return\n// tail",
+            "range(0, 2).return // trailing\n",
+        ] {
+            let source = program_main_source(program);
+            let (_, after) = source.split_once(program).unwrap();
+            assert!(after.starts_with("\n).await"), "{program:?}: {after:?}");
+        }
+    }
+
+    #[test]
     fn braces_in_the_program_are_not_interpreted() {
         let program = "fn id(x: i32) -> i32 { let y = {x}; y }\nrange(0, 2).map(id).return";
         let source = program_main_source(program);
-        assert!(source.contains(&format!("marigold::m!({program}).await")));
+        assert!(source.contains(&format!("marigold::m!({program}\n).await")));
     }
 
     #[test]

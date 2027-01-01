@@ -28,7 +28,8 @@ Marigold language support for the [pi](https://pi.dev) coding agent.
 - `information`: `undefined-stream-variable` for a name that is not
   declared, `undefined-fn` and `undefined-struct`; fix them unless the name
   is a Rust item in scope inside `m!()` (a stream variable may be a Rust
-  binding with a `get()` method). `resolver-diagnostics-truncated`
+  binding with a `get()` method); `marigold build` fails on an undefined
+  function either way. `resolver-diagnostics-truncated`
   reports that more than 50 redeclaration or undefined-name diagnostics were
   found for a file and only the first 50 of that kind are reported.
 
