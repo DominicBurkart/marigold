@@ -600,6 +600,7 @@ enum Step {
     Data(u8),
     Padding(u8),
     PrefixOnly,
+    Implicit(u8),
 }
 
 const DATA_LINES: [&str; 5] = [
@@ -610,6 +611,13 @@ const DATA_LINES: [&str; 5] = [
     ".long 7",
 ];
 const PADDING_LINES: [&str; 4] = [".zero 4", ".p2align 4", ".skip 3", ".fill 0,1,0x90"];
+const IMPLICIT_SWITCHES: [&str; 5] = [
+    ".ident \"x\"",
+    ".lcomm lc, 4",
+    ".subsection 1",
+    ".rodata\n\t.text",
+    ".tdata\n\t.text",
+];
 const BAD_LOCS: [&str; 4] = [
     ".loc 1 -2 3",
     ".loc 1 2 -3",
@@ -628,6 +636,7 @@ fn arb_step() -> impl Strategy<Value = Step> {
         1 => (0u8..5).prop_map(Step::Data),
         1 => (0u8..4).prop_map(Step::Padding),
         1 => Just(Step::PrefixOnly),
+        1 => (0u8..5).prop_map(Step::Implicit),
     ]
 }
 
@@ -690,6 +699,13 @@ proptest! {
                 }
                 Step::Padding(i) => text.push_str(&format!("\t{}\n", PADDING_LINES[*i as usize])),
                 Step::PrefixOnly => text.push_str("\tdata16\n"),
+                Step::Implicit(i) => {
+                    text.push_str(&format!("\t{}\n", IMPLICIT_SWITCHES[*i as usize]));
+                    if *i >= 3 {
+                        section = 3;
+                    }
+                    pending = None;
+                }
             }
         }
         let listing = parse(&text);

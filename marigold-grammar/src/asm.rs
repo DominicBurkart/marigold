@@ -15,7 +15,9 @@
 //!   section until the next `.loc` that reaches it;
 //! * a `.loc` that is still waiting when the section really changes (a `.section`, `.text`,
 //!   `.pushsection`, ... that names a different section) is dropped, even if the text then
-//!   changes back; naming the section you are already in changes nothing;
+//!   changes back; naming the section you are already in changes nothing. `.ident`, `.lcomm`,
+//!   `.subsection`, `.rodata` and `.tdata` count as section changes too (LLVM switches to an
+//!   implicit section and back), although the subsections of one section are not told apart;
 //! * `.pushsection` / `.popsection` and `.previous` follow the assembler: each stack entry
 //!   remembers the section that was current *and* the one `.previous` would return to, so a
 //!   `.popsection` also restores the `.previous` of the entry it returns to;
@@ -63,10 +65,9 @@
 //! and clang, ELF, Mach-O, COFF/MSVC); see the fixtures. Other targets may work but
 //! nothing is claimed for them. The listings are kept in the repository
 //! (`marigold-grammar/tests/fixtures/asm`) and are not part of the published crate. A line
-//! that is none of label, directive, comment,
-//! instruction or assignment is counted in [`AsmStats::unrecognized_lines`] and noted
-//! ([`NoteKind::UnrecognizedLine`]) instead of being dropped without a word, so a listing in an
-//! unsupported syntax shows up as a high count.
+//! that is none of label, directive, comment, instruction or assignment is counted in
+//! [`AsmStats::unrecognized_lines`] and noted ([`NoteKind::UnrecognizedLine`]) instead of being
+//! dropped without a word, so a listing in an unsupported syntax shows up as a high count.
 //!
 //! * Prefix-only lines (`data16`, `addr32`, `rex64`, `rex.W`, and what rustc writes for inline
 //!   asm such as `lock`, `rep`, `repne`, `xacquire`, `xrelease`, `bnd`, `notrack` and the
@@ -129,7 +130,11 @@
 //!   noted and ignored); LLVM wraps the line and the column and accepts the discriminator;
 //! * a flag value such as `is_stmt 0b1` is not understood (a bad `.loc`; LLVM reads it as an
 //!   expression), and a column glued to a comment (`3#c`) is noted, not guessed;
-//! * a stray `.popsection` is ignored (LLVM reports an error).
+//! * a stray `.popsection` is ignored (LLVM reports an error);
+//! * `.end` is not interpreted (LLVM stops reading there); `.fill` with an expression as count
+//!   (`.fill 1-1,1`) is not evaluated, so it counts as data although LLVM sees padding; a data
+//!   directive without an operand (`.long` alone) counts as data although LLVM emits nothing.
+//!   Each of these is a hand-written-assembly shape that rustc and clang never write.
 
 use serde::Serialize;
 use std::collections::HashMap;
@@ -251,9 +256,12 @@ pub struct AsmSymbol {
     pub line: usize,
     /// Rows that belong to it.
     pub instructions: usize,
-    /// Index into [`AsmListing::rows`] of the first of them.
+    /// Index into [`AsmListing::rows`] of the first of them; `None` exactly when
+    /// [`instructions`](Self::instructions) is 0. Rows between `first_row` and `last_row` may
+    /// belong to other symbols (see [`AsmRow::symbol`]).
     pub first_row: Option<usize>,
-    /// Index into [`AsmListing::rows`] of the last of them.
+    /// Index into [`AsmListing::rows`] of the last of them; `None` exactly when
+    /// [`instructions`](Self::instructions) is 0.
     pub last_row: Option<usize>,
 }
 
@@ -286,7 +294,11 @@ pub enum NoteKind {
     ConflictingFile,
     /// A line that is not a label, directive, comment or instruction of any supported dialect.
     UnrecognizedLine,
-    /// The input was longer than [`MAX_INPUT_BYTES`]; the rest was not read.
+    /// The input was longer than [`MAX_INPUT_BYTES`]; the rest was not read. The note's line is
+    /// the first line of which something was not read: the line after the last one that was
+    /// kept whole, or, when no line fit (one huge line), the line the cut is in (line 1 for the
+    /// first). A CRLF line whose `\r` sits exactly at the cap is not whole yet and is cut with
+    /// its line.
     InputTruncated,
 }
 
@@ -992,6 +1004,8 @@ impl<'a> Parser<'a> {
             ".text" => self.switch_to(if self.macho { "__TEXT,__text" } else { ".text" }),
             ".data" => self.switch_to(if self.macho { "__DATA,__data" } else { ".data" }),
             ".bss" => self.switch_to(".bss"),
+            ".rodata" | ".tdata" => self.switch_to(head),
+            ".ident" | ".lcomm" | ".subsection" => self.pending = None,
             ".pushsection" => {
                 let key = section_key(c.rest(), self.macho);
                 self.pushed.push((self.current, self.previous));
@@ -1390,6 +1404,18 @@ mod tests {
         assert_eq!(listing.rows[0].text, "nop");
         let listing = parse_capped("nop\u{1f642}x", 7);
         assert_eq!(listing.rows[0].text, "nop\u{1f642}");
+    }
+
+    #[test]
+    fn a_crlf_line_cut_between_its_cr_and_its_lf_is_cut_whole() {
+        let listing = parse_capped("nop\r\nnoop\r\nx", 9);
+        let texts: Vec<&str> = listing.rows.iter().map(|r| r.text).collect();
+        assert_eq!(texts, ["nop"]);
+        assert!(listing.stats.truncated);
+        assert_eq!(listing.notes[0].line, 2);
+        let listing = parse_capped("nop\r\nnoop\r\nx", 10);
+        assert_eq!(listing.rows.len(), 2);
+        assert_eq!(listing.notes[0].line, 3);
     }
 
     #[test]

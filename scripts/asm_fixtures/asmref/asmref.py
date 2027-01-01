@@ -319,7 +319,7 @@ def parse(text: str):
                 switch(section_key(s[len(head):]))
             elif head in (".ident", ".lcomm", ".subsection"):
                 pending = None
-            elif head in (".rodata", ".tdata") and not macho:
+            elif head in (".rodata", ".tdata"):
                 switch(head)
             elif head in (".text", ".data", ".bss"):
                 switch({".text": "__TEXT,__text", ".data": "__DATA,__data"}.get(head, head) if macho else head)

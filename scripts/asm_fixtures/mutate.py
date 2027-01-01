@@ -217,6 +217,14 @@ m("S01 symbol first_row not kept", ASM, "            entry.first_row.get_or_inse
 m("S02 symbol first_row always the latest", ASM, "            entry.first_row.get_or_insert(self.rows.len());\n", "            entry.first_row = Some(self.rows.len());\n")
 m("S03 symbol last_row not kept", ASM, "            entry.last_row = Some(self.rows.len());\n", "")
 m("S04 symbol last_row is the first", ASM, "            entry.last_row = Some(self.rows.len());\n", "            entry.last_row = entry.first_row;\n")
+m("I01 .ident keeps a waiting loc", ASM, '".ident" | ".lcomm" | ".subsection" => self.pending = None,', '".lcomm" | ".subsection" => self.pending = None,')
+m("I02 .lcomm keeps a waiting loc", ASM, '".ident" | ".lcomm" | ".subsection" => self.pending = None,', '".ident" | ".subsection" => self.pending = None,')
+m("I03 .subsection keeps a waiting loc", ASM, '".ident" | ".lcomm" | ".subsection" => self.pending = None,', '".ident" | ".lcomm" => self.pending = None,')
+m("I04 .rodata keeps a waiting loc", ASM, '".rodata" | ".tdata" => self.switch_to(head),', '".tdata" => self.switch_to(head),')
+m("I05 .tdata keeps a waiting loc", ASM, '".rodata" | ".tdata" => self.switch_to(head),', '".rodata" => self.switch_to(head),')
+m("I06 .rodata is .text", ASM, '".rodata" | ".tdata" => self.switch_to(head),', '".rodata" | ".tdata" => self.switch_to(".text"),')
+m("I07 an implicit switch drops the settled loc too", ASM, '".ident" | ".lcomm" | ".subsection" => self.pending = None,', '".ident" | ".lcomm" | ".subsection" => { self.pending = None; self.sections[self.current].loc = None; }')
+m("I08 CRLF cut keeps the half line", ASM, "            text[..end].rfind('\\n').map_or(end, |i| i + 1)", "            text[..end].rfind('\\n').map_or(end, |i| i + 1).max(text[..end].trim_end_matches('\\r').len())")
 
 TESTS = [
     "cargo test --no-fail-fast -p marigold-grammar --test asm_parse",
