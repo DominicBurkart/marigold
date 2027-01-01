@@ -85,3 +85,68 @@ fn unknown_cardinality_is_not_estimated() {
     let shown = hover_text(text, Position::new(0, 0));
     assert!(!shown.contains("time: O(1)"), "{shown}");
 }
+
+const DOUBLE: &str = "fn double(x: i32) -> i32 { x * 2 }\n";
+
+fn hover_at(text: &str, needle: &str) -> String {
+    let index = marigold_lsp::position::LineIndex::new(text);
+    hover_text(text, index.position(text.rfind(needle).unwrap()))
+}
+
+#[test]
+fn variable_calling_a_user_function_is_not_estimated() {
+    let text = format!("{DOUBLE}x = range(0, 5).map(double)\nx.return");
+    for needle in ["x.return", "return"] {
+        let shown = hover_at(&text, needle);
+        assert!(
+            shown.contains("time: not estimated (calls user functions)"),
+            "{needle}: {shown}"
+        );
+    }
+}
+
+#[test]
+fn user_function_follows_a_chain_of_variables() {
+    let text = format!("{DOUBLE}x = range(0, 5).map(double)\ny = x\ny.return");
+    for needle in ["y = x", "y.return", "return"] {
+        let shown = hover_at(&text, needle);
+        assert!(
+            shown.contains("time: not estimated (calls user functions)"),
+            "{needle}: {shown}"
+        );
+    }
+}
+
+#[test]
+fn a_later_use_of_a_function_does_not_taint_the_source_variable() {
+    let text = format!("{DOUBLE}x = range(0, 5)\nx.map(double).return\nx.return");
+    let shown = hover_at(&text, "return");
+    assert!(shown.contains("time: O(1) per whole stream"), "{shown}");
+}
+
+proptest::proptest! {
+    #[test]
+    fn time_is_refused_exactly_when_some_ancestor_calls_a_function(
+        steps in proptest::collection::vec((proptest::bool::ANY, proptest::option::of(0usize..8)), 1..8),
+    ) {
+        let mut text = String::from(DOUBLE);
+        let mut calls: Vec<bool> = Vec::new();
+        for (i, (maps, parent)) in steps.iter().enumerate() {
+            let parent = parent.filter(|_| i > 0).map(|p| p % i);
+            let source = parent.map_or("range(0, 5)".to_string(), |p| format!("v{p}"));
+            let stage = if *maps { ".map(double)" } else { "" };
+            text.push_str(&format!("v{i} = {source}{stage}\n"));
+            calls.push(*maps || parent.is_some_and(|p| calls[p]));
+        }
+        for i in 0..steps.len() {
+            text.push_str(&format!("v{i}.return\n"));
+        }
+        let uses = marigold_lsp::hover::function_use_ranges(&text);
+        let nodes = marigold_grammar::marigold_stream_complexities(&text).unwrap();
+        proptest::prop_assert_eq!(nodes.len(), 2 * steps.len());
+        for (i, node) in nodes.iter().enumerate() {
+            let refused = marigold_lsp::hover::time_estimate(node, &uses) == Err("calls user functions");
+            proptest::prop_assert_eq!(refused, calls[i % steps.len()], "{}", text);
+        }
+    }
+}

@@ -554,6 +554,21 @@ fn complexity_does_not_claim_time_for_huge_or_user_function_streams() {
 }
 
 #[test]
+fn complexity_does_not_claim_time_through_a_variable() {
+    let dir = Dir::new();
+    let path = dir.write(
+        "p.marigold",
+        "fn double(x: i32) -> i32 { x * 2 }\nx = range(0, 5).map(double)\nx.return",
+    );
+    let result = call("marigold_complexity", json!({"path": path}));
+    let streams = result["structuredContent"]["streams"].as_array().unwrap();
+    assert_eq!(streams[0]["time"], "not estimated");
+    assert_eq!(streams[1]["time"], "not estimated");
+    let text = text_of(&result);
+    assert!(!text.contains("time: O(1)"), "{text}");
+}
+
+#[test]
 fn complexity_of_unparseable_program_is_tool_error() {
     let dir = Dir::new();
     let path = dir.write("p.marigold", "range(0,");
