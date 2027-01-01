@@ -1816,3 +1816,225 @@ fn a_program_piped_in_and_its_output_piped_on_works_without_a_file() {
     );
     assert_eq!(text(&piped.stdout), "a\nb\nc\n");
 }
+
+fn noise_warning(case: &Case) -> Value {
+    diagnostic(
+        "warning",
+        Some("unused_mut"),
+        "variable does not need to be mutable",
+        vec![span_of(
+            "src/gen.rs",
+            &case.rust,
+            "mut all_streams",
+            true,
+            None,
+        )],
+    )
+}
+
+#[test]
+fn a_failed_build_still_reports_the_diagnostics_it_hides_and_names_the_file_only_for_own_ones() {
+    let case = Case::new("hidden-on-failure", SRC);
+    let m = case.manifest();
+    let dependency = serde_json::json!({
+        "reason": "compiler-message", "package_id": "other 0.1.0", "manifest_path": "/elsewhere/Cargo.toml",
+        "target": {"kind": ["lib"], "name": "other"},
+        "message": diagnostic("error", Some("E0432"), "unresolved import `x`", vec![]),
+    });
+    case.shim.stdout_template(&[
+        message_line(&m, &noise_warning(&case)),
+        dependency.to_string(),
+        finished_line(false),
+    ]);
+    case.shim.exit_with(101);
+    let out = case.run("build", &[]);
+    assert_eq!(code(&out), 2);
+    assert!(
+        text(&out.stderr).contains("hidden: 1 warning from generated code"),
+        "the report says what it left out even when cargo failed: {}",
+        text(&out.stderr)
+    );
+
+    case.shim
+        .stdout_template(&[dependency.to_string(), finished_line(false)]);
+    let out = case.run("build", &["--detail", "context"]);
+    assert_eq!(code(&out), 2);
+    assert!(
+        !text(&out.stderr).contains("generated Rust:"),
+        "no diagnostic of the program, no generated file to look at: {}",
+        text(&out.stderr)
+    );
+
+    case.failing_stream(&[case.undefined_var_error()]);
+    let out = case.run("build", &["--detail", "context"]);
+    assert_eq!(code(&out), 1);
+    assert!(
+        text(&out.stderr).contains("generated Rust: "),
+        "{}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
+fn a_successful_build_with_only_notes_still_shows_them() {
+    let case = Case::new("notes-only", GOOD);
+    let note = diagnostic(
+        "note",
+        None,
+        "a standalone note about the build",
+        vec![span_of("src/gen.rs", &case.rust, "all_streams", true, None)],
+    );
+    case.succeeding_stream(&[note], None);
+    let out = case.run("build", &[]);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains("a standalone note about the build"),
+        "{}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
+fn exactly_five_unreadable_lines_are_all_quoted_and_a_long_line_is_cut() {
+    let case = Case::new("damaged-five", GOOD);
+    let mut text_out = format!("{}\n", "x".repeat(500));
+    for n in 0..4 {
+        text_out.push_str(&format!("garbage {n}\n"));
+    }
+    text_out.push_str("garbage 4\ngarbage 5\n");
+    text_out.push_str(&format!("{}\n", finished_line(true)));
+    case.shim.raw_stdout_template(&text_out);
+    let out = case.run("build", &[]);
+    assert_eq!(code(&out), 2);
+    let err = text(&out.stderr);
+    assert_eq!(err.matches("could not read line").count(), 5, "{err}");
+    assert!(
+        err.contains("garbage 3") && !err.contains("garbage 4"),
+        "{err}"
+    );
+    assert!(
+        err.contains("and 2 more lines of cargo's output could not be read"),
+        "{err}"
+    );
+    assert!(err.contains("7 line(s) of cargo's output"), "{err}");
+    assert!(err.contains("..."), "{err}");
+    assert!(!err.contains(&"x".repeat(250)), "a long line is cut: {err}");
+
+    let mut exactly_five = String::new();
+    for n in 0..5 {
+        exactly_five.push_str(&format!("garbage {n}\n"));
+    }
+    exactly_five.push_str(&format!("{}\n", finished_line(true)));
+    case.shim.raw_stdout_template(&exactly_five);
+    let out = case.run("build", &[]);
+    assert_eq!(code(&out), 2);
+    assert!(
+        !text(&out.stderr).contains("more lines"),
+        "nothing is left out, so nothing is counted: {}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
+fn run_starts_the_executable_of_the_program_and_not_another_artifact() {
+    let case = Case::new("which-exe", GOOD);
+    let m = case.manifest();
+    let first = exe_script(&case, "echo first");
+    let second = case.sb.path("second-program");
+    write_executable(&second, "#!/bin/sh\necho second\n");
+    let example = case.sb.path("example-program");
+    write_executable(&example, "#!/bin/sh\necho example\n");
+    let other = case.sb.path("other-program");
+    write_executable(&other, "#!/bin/sh\necho other\n");
+
+    let example_artifact = serde_json::json!({
+        "reason": "compiler-artifact", "package_id": "x", "manifest_path": m,
+        "target": {"kind": ["example"], "crate_types": ["bin"], "name": "e"},
+        "executable": example.to_str().unwrap(), "fresh": false,
+    })
+    .to_string();
+    let other_artifact = serde_json::json!({
+        "reason": "compiler-artifact", "package_id": "y", "manifest_path": "/elsewhere/Cargo.toml",
+        "target": {"kind": ["bin"], "crate_types": ["bin"], "name": "o"},
+        "executable": other.to_str().unwrap(), "fresh": false,
+    })
+    .to_string();
+    case.shim.stdout_template(&[
+        artifact_line(&m, Some(&first)),
+        artifact_line(&m, Some(&second)),
+        example_artifact,
+        other_artifact,
+        finished_line(true),
+    ]);
+    let out = case.run("run", &[]);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    assert_eq!(
+        text(&out.stdout),
+        "second\n",
+        "the last binary of the program, not a library, an example or another package's binary"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_json_document_that_cannot_be_written_is_a_tool_failure() {
+    let case = Case::new("full-disk", SRC);
+    case.failing_stream(&[case.undefined_var_error()]);
+    let piped = pipeline(
+        &case,
+        &format!("\"$MG\" build --format json {NAME} >/dev/full 2>err.txt; echo \"status=$?\""),
+    );
+    assert_eq!(text(&piped.stdout).trim(), "status=2");
+    let err = std::fs::read_to_string(case.sb.path("err.txt")).unwrap();
+    assert!(err.contains("error: could not write to stdout"), "{err}");
+}
+
+#[test]
+fn json_documents_and_reports_do_not_carry_colour_or_absolute_paths_in_labels_and_expansions() {
+    let case = Case::new("abspaths-labels", SRC);
+    let project = case.sb.project("prog");
+    std::fs::create_dir_all(&project).unwrap();
+    let given = project.display().to_string();
+    let mut error = case.undefined_var_error();
+    error["spans"][0]["label"] = serde_json::json!(format!("see {given}/src/main.rs"));
+    error["spans"][0]["expansion"] = serde_json::json!({
+        "span": span_of(&format!("{given}/src/main.rs"), "fn main() {}\n", "main", true, None),
+        "macro_decl_name": "include!",
+        "def_site_span": null,
+    });
+    error["message"] = serde_json::json!(format!("cannot find value in {given}/src/gen.rs"));
+    case.failing_stream(&[error]);
+    let out = case.run(
+        "build",
+        &["--format", "json", "--detail", "raw", "--color", "always"],
+    );
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+    let document = text(&out.stdout);
+    assert!(!document.contains('\u{1b}'), "no colour in a document");
+    assert!(!document.contains(&given), "{document}");
+    assert!(document.contains("see src/main.rs"), "{document}");
+}
+
+#[test]
+fn the_generated_position_of_a_diagnostic_is_its_line_in_the_file_on_disk() {
+    let case = Case::new("generated-line", SRC);
+    case.failing_stream(&[case.undefined_var_error()]);
+    let out = case.run("build", &["--format", "json", "--detail", "context"]);
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let generated = &doc["diagnostics"][0]["generated"];
+    let (line, column) = line_col(&case.rust, "undefined_var");
+    assert_eq!(generated["file"], "src/gen.rs", "{generated}");
+    assert_eq!(generated["line"], line, "{generated}");
+    assert_eq!(generated["column"], column, "{generated}");
+    let on_disk = std::fs::read_to_string(case.sb.project("prog").join("src/gen.rs")).unwrap();
+    assert_eq!(on_disk, case.rust);
+    assert!(
+        on_disk
+            .lines()
+            .nth(line - 1)
+            .unwrap()
+            .contains(generated["text"].as_str().unwrap()),
+        "{generated}"
+    );
+}

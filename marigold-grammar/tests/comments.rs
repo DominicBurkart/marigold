@@ -80,6 +80,14 @@ const CASES: &[(&str, &str)] = &[
         "\u{1}// one\u{2}\r\nrange(0, 3) \u{1}// two\u{2}\r\n    .return\r\n\u{1}// three\u{2}\r\n",
     ),
     (
+        "line comment before a closing parenthesis",
+        "range(0, 3 \u{1}// to\u{2}\n).return\n",
+    ),
+    (
+        "line comment before a closing brace of a function",
+        "fn f(x: i32) -> i32 {\n    x\n}\nrange(0, 3).map(f \u{1}// the fn\u{2}\n).return\n",
+    ),
+    (
         "comment only",
         "\u{1}// nothing to run\u{2}\n",
     ),
