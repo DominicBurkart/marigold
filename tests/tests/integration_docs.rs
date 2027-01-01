@@ -21,6 +21,11 @@ const NOT_DIAGNOSTIC_CODES: &[&str] = &[
     "future-level",
     "site-a",
     "site-b",
+    "stage-function-argument-count",
+    "stage-function-argument-type",
+    "stage-function-return-type",
+    "stream-variable-item-not-copy",
+    "undefined-function",
 ];
 
 fn root() -> PathBuf {

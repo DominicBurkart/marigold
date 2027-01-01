@@ -1,0 +1,1565 @@
+=== detail=summary limit=2 show_noise=true ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 0,
+    "name": "summary"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 3,
+    "hidden_noise": 0,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0382",
+      "title": "borrow of moved value: `s`",
+      "rustc_message": "borrow of moved value: `s`",
+      "location": {
+        "role": "primary",
+        "label": "value borrowed here after move",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 77,
+          "end": 78,
+          "start_line": 4,
+          "start_column": 5,
+          "end_line": 4,
+          "end_column": 6
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d1 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d1 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d1 --detail raw --show-noise"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d2",
+      "level": "warning",
+      "code": "unused_mut",
+      "title": "variable does not need to be mutable",
+      "rustc_message": "variable does not need to be mutable",
+      "location": {
+        "role": "primary",
+        "label": null,
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 131,
+          "end": 155,
+          "start_line": 6,
+          "start_column": 22,
+          "end_line": 6,
+          "end_column": 46
+        }
+      },
+      "unmapped": null,
+      "repeats": 2,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d2 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d2 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d2 --detail raw --show-noise"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d3",
+      "level": "warning",
+      "code": "unused_mut",
+      "title": "variable does not need to be mutable",
+      "rustc_message": "variable does not need to be mutable",
+      "location": null,
+      "unmapped": "glue",
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail raw --show-noise"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": []
+  }
+}
+=== detail=snippet limit=2 show_noise=true ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 1,
+    "name": "snippet"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 3,
+    "hidden_noise": 0,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0382",
+      "title": "borrow of moved value: `s`",
+      "rustc_message": "borrow of moved value: `s`",
+      "location": {
+        "role": "primary",
+        "label": "value borrowed here after move",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 77,
+          "end": 78,
+          "start_line": 4,
+          "start_column": 5,
+          "end_line": 4,
+          "end_column": 6
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 1,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d1 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d1 --detail raw --show-noise"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 2,
+          "text": "    let s = String::from(\"é\");",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 9,
+              "end_line": 2,
+              "end_column": 10,
+              "marks": "exact",
+              "label": "move occurs because `s` has type `String`, which does not implement the `Copy` trait"
+            }
+          ]
+        },
+        {
+          "line": 3,
+          "text": "    let t = s;",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 13,
+              "end_line": 3,
+              "end_column": 14,
+              "marks": "exact",
+              "label": "value moved here"
+            }
+          ]
+        },
+        {
+          "line": 4,
+          "text": "    s.len() + t.len() + x as usize",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 5,
+              "end_line": 4,
+              "end_column": 6,
+              "marks": "exact",
+              "label": "value borrowed here after move"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `dup`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "dup",
+            "text": "fn dup(x: i32) -> usize { l...",
+            "range": {
+              "start": 0,
+              "end": 109,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 5,
+              "end_column": 2
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ let s = String::from(\"é\")...",
+            "range": {
+              "start": 24,
+              "end": 109,
+              "start_line": 1,
+              "start_column": 25,
+              "end_line": 5,
+              "end_column": 2
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null
+    },
+    {
+      "id": "d2",
+      "level": "warning",
+      "code": "unused_mut",
+      "title": "variable does not need to be mutable",
+      "rustc_message": "variable does not need to be mutable",
+      "location": {
+        "role": "primary",
+        "label": null,
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 131,
+          "end": 155,
+          "start_line": 6,
+          "start_column": 22,
+          "end_line": 6,
+          "end_column": 46
+        }
+      },
+      "unmapped": null,
+      "repeats": 2,
+      "disclosure": {
+        "level": 1,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d2 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d2 --detail raw --show-noise"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 6,
+          "text": "range(0, 3).map(dup).write_file(\"o.csv\", csv)",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 22,
+              "end_line": 6,
+              "end_column": 46,
+              "marks": "approximate",
+              "label": null
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in `.write_file(\"o.csv\", csv)` of the output stream at 6:1",
+        "path": [
+          {
+            "kind": "non_returning_stream",
+            "name": null,
+            "text": "range(0, 3).map(dup).write_...",
+            "range": {
+              "start": 110,
+              "end": 155,
+              "start_line": 6,
+              "start_column": 1,
+              "end_line": 6,
+              "end_column": 46
+            }
+          },
+          {
+            "kind": "output_write_file",
+            "name": null,
+            "text": "write_file(\"o.csv\", csv)",
+            "range": {
+              "start": 131,
+              "end": 155,
+              "start_line": 6,
+              "start_column": 22,
+              "end_line": 6,
+              "end_column": 46
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null
+    },
+    {
+      "id": "d3",
+      "level": "warning",
+      "code": "unused_mut",
+      "title": "variable does not need to be mutable",
+      "rustc_message": "variable does not need to be mutable",
+      "location": null,
+      "unmapped": "glue",
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail raw --show-noise"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "expand_more",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "more_diagnostics"
+        ],
+        "args": [
+          "--limit",
+          "5",
+          "--show-noise"
+        ],
+        "command": "marigold build --limit 5 --show-noise"
+      }
+    ]
+  }
+}
+=== detail=context limit=2 show_noise=true ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 2,
+    "name": "context"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 3,
+    "hidden_noise": 0,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0382",
+      "title": "borrow of moved value: `s`",
+      "rustc_message": "borrow of moved value: `s`",
+      "location": {
+        "role": "primary",
+        "label": "value borrowed here after move",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 77,
+          "end": 78,
+          "start_line": 4,
+          "start_column": 5,
+          "end_line": 4,
+          "end_column": 6
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 2,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d1",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d1 --detail raw --show-noise"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 2,
+          "text": "    let s = String::from(\"é\");",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 9,
+              "end_line": 2,
+              "end_column": 10,
+              "marks": "exact",
+              "label": "move occurs because `s` has type `String`, which does not implement the `Copy` trait"
+            }
+          ]
+        },
+        {
+          "line": 3,
+          "text": "    let t = s;",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 13,
+              "end_line": 3,
+              "end_column": 14,
+              "marks": "exact",
+              "label": "value moved here"
+            }
+          ]
+        },
+        {
+          "line": 4,
+          "text": "    s.len() + t.len() + x as usize",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 5,
+              "end_line": 4,
+              "end_column": 6,
+              "marks": "exact",
+              "label": "value borrowed here after move"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `dup`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "dup",
+            "text": "fn dup(x: i32) -> usize { l...",
+            "range": {
+              "start": 0,
+              "end": 109,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 5,
+              "end_column": 2
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ let s = String::from(\"é\")...",
+            "range": {
+              "start": 24,
+              "end": 109,
+              "start_line": 1,
+              "start_column": 25,
+              "end_line": 5,
+              "end_column": 2
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 2,
+          "kind": "function_body",
+          "name": null,
+          "expr_index": 0
+        },
+        "via_macro": null
+      },
+      "related": [
+        {
+          "role": "secondary",
+          "label": "value moved here",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 70,
+            "end": 71,
+            "start_line": 3,
+            "start_column": 13,
+            "end_line": 3,
+            "end_column": 14
+          }
+        },
+        {
+          "role": "secondary",
+          "label": "move occurs because `s` has type `String`, which does not implement the `Copy` trait",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 34,
+            "end": 35,
+            "start_line": 2,
+            "start_column": 9,
+            "end_line": 2,
+            "end_column": 10
+          }
+        }
+      ],
+      "notes": [
+        {
+          "level": "help",
+          "message": "consider cloning the value if the performance cost is acceptable",
+          "depth": 0,
+          "location": {
+            "role": "primary",
+            "label": null,
+            "precision": "exact",
+            "approximate": false,
+            "range": {
+              "start": 71,
+              "end": 71,
+              "start_line": 3,
+              "start_column": 14,
+              "end_line": 3,
+              "end_column": 14
+            }
+          }
+        }
+      ],
+      "suggestions": [
+        {
+          "message": "consider cloning the value if the performance cost is acceptable",
+          "applicable": true,
+          "applicability": "MachineApplicable",
+          "alternatives": 1,
+          "parts": [
+            {
+              "range": {
+                "start": 71,
+                "end": 71,
+                "start_line": 3,
+                "start_column": 14,
+                "end_line": 3,
+                "end_column": 14
+              },
+              "old": "",
+              "replacement": ".clone()"
+            }
+          ]
+        }
+      ],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 6,
+        "column": 5,
+        "text": "s"
+      }
+    },
+    {
+      "id": "d2",
+      "level": "warning",
+      "code": "unused_mut",
+      "title": "variable does not need to be mutable",
+      "rustc_message": "variable does not need to be mutable",
+      "location": {
+        "role": "primary",
+        "label": null,
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 131,
+          "end": 155,
+          "start_line": 6,
+          "start_column": 22,
+          "end_line": 6,
+          "end_column": 46
+        }
+      },
+      "unmapped": null,
+      "repeats": 2,
+      "disclosure": {
+        "level": 2,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d2",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d2 --detail raw --show-noise"
+          }
+        ]
+      },
+      "snippet": [
+        {
+          "line": 6,
+          "text": "range(0, 3).map(dup).write_file(\"o.csv\", csv)",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 22,
+              "end_line": 6,
+              "end_column": 46,
+              "marks": "approximate",
+              "label": null
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in `.write_file(\"o.csv\", csv)` of the output stream at 6:1",
+        "path": [
+          {
+            "kind": "non_returning_stream",
+            "name": null,
+            "text": "range(0, 3).map(dup).write_...",
+            "range": {
+              "start": 110,
+              "end": 155,
+              "start_line": 6,
+              "start_column": 1,
+              "end_line": 6,
+              "end_column": 46
+            }
+          },
+          {
+            "kind": "output_write_file",
+            "name": null,
+            "text": "write_file(\"o.csv\", csv)",
+            "range": {
+              "start": 131,
+              "end": 155,
+              "start_line": 6,
+              "start_column": 22,
+              "end_line": 6,
+              "end_column": 46
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
+      "provenance": {
+        "precision": "segment",
+        "reason": null,
+        "segment": {
+          "index": 7,
+          "kind": "output_write_file",
+          "name": null,
+          "expr_index": 1
+        },
+        "via_macro": null
+      },
+      "related": [],
+      "notes": [
+        {
+          "level": "help",
+          "message": "remove this `mut`",
+          "depth": 0,
+          "location": {
+            "role": "primary",
+            "label": null,
+            "precision": "segment",
+            "approximate": true,
+            "range": {
+              "start": 131,
+              "end": 155,
+              "start_line": 6,
+              "start_column": 22,
+              "end_line": 6,
+              "end_column": 46
+            }
+          }
+        }
+      ],
+      "suggestions": [
+        {
+          "message": "remove this `mut`",
+          "applicable": false,
+          "applicability": "MachineApplicable",
+          "alternatives": 1,
+          "parts": [
+            {
+              "range": null,
+              "old": null,
+              "replacement": ""
+            }
+          ]
+        }
+      ],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 64,
+        "column": 27,
+        "text": "mut serializer"
+      }
+    },
+    {
+      "id": "d3",
+      "level": "warning",
+      "code": "unused_mut",
+      "title": "variable does not need to be mutable",
+      "rustc_message": "variable does not need to be mutable",
+      "location": null,
+      "unmapped": "glue",
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail raw --show-noise"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "expand_more",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "more_diagnostics"
+        ],
+        "args": [
+          "--detail",
+          "context",
+          "--limit",
+          "5",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail context --limit 5 --show-noise"
+      }
+    ]
+  }
+}
+=== detail=raw limit=2 show_noise=true ===
+{
+  "version": 1,
+  "file": "prog.marigold",
+  "detail": {
+    "level": 3,
+    "name": "raw"
+  },
+  "counts": {
+    "errors": 1,
+    "warnings": 3,
+    "other": 0,
+    "shown": 3,
+    "hidden_noise": 0,
+    "hidden_echo": 0,
+    "omitted": 0,
+    "filtered": 0,
+    "meta": 1
+  },
+  "diagnostics": [
+    {
+      "id": "d1",
+      "level": "error",
+      "code": "E0382",
+      "title": "borrow of moved value: `s`",
+      "rustc_message": "borrow of moved value: `s`",
+      "location": {
+        "role": "primary",
+        "label": "value borrowed here after move",
+        "precision": "exact",
+        "approximate": false,
+        "range": {
+          "start": 77,
+          "end": 78,
+          "start_line": 4,
+          "start_column": 5,
+          "end_line": 4,
+          "end_column": 6
+        }
+      },
+      "unmapped": null,
+      "repeats": 1,
+      "disclosure": {
+        "level": 3,
+        "next": []
+      },
+      "snippet": [
+        {
+          "line": 2,
+          "text": "    let s = String::from(\"é\");",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 9,
+              "end_line": 2,
+              "end_column": 10,
+              "marks": "exact",
+              "label": "move occurs because `s` has type `String`, which does not implement the `Copy` trait"
+            }
+          ]
+        },
+        {
+          "line": 3,
+          "text": "    let t = s;",
+          "annotations": [
+            {
+              "role": "secondary",
+              "start_column": 13,
+              "end_line": 3,
+              "end_column": 14,
+              "marks": "exact",
+              "label": "value moved here"
+            }
+          ]
+        },
+        {
+          "line": 4,
+          "text": "    s.len() + t.len() + x as usize",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 5,
+              "end_line": 4,
+              "end_column": 6,
+              "marks": "exact",
+              "label": "value borrowed here after move"
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in the body of fn `dup`",
+        "path": [
+          {
+            "kind": "function",
+            "name": "dup",
+            "text": "fn dup(x: i32) -> usize { l...",
+            "range": {
+              "start": 0,
+              "end": 109,
+              "start_line": 1,
+              "start_column": 1,
+              "end_line": 5,
+              "end_column": 2
+            }
+          },
+          {
+            "kind": "function_body",
+            "name": null,
+            "text": "{ let s = String::from(\"é\")...",
+            "range": {
+              "start": 24,
+              "end": 109,
+              "start_line": 1,
+              "start_column": 25,
+              "end_line": 5,
+              "end_column": 2
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
+      "provenance": {
+        "precision": "exact",
+        "reason": null,
+        "segment": {
+          "index": 2,
+          "kind": "function_body",
+          "name": null,
+          "expr_index": 0
+        },
+        "via_macro": null
+      },
+      "related": [
+        {
+          "role": "secondary",
+          "label": "value moved here",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 70,
+            "end": 71,
+            "start_line": 3,
+            "start_column": 13,
+            "end_line": 3,
+            "end_column": 14
+          }
+        },
+        {
+          "role": "secondary",
+          "label": "move occurs because `s` has type `String`, which does not implement the `Copy` trait",
+          "precision": "exact",
+          "approximate": false,
+          "range": {
+            "start": 34,
+            "end": 35,
+            "start_line": 2,
+            "start_column": 9,
+            "end_line": 2,
+            "end_column": 10
+          }
+        }
+      ],
+      "notes": [
+        {
+          "level": "help",
+          "message": "consider cloning the value if the performance cost is acceptable",
+          "depth": 0,
+          "location": {
+            "role": "primary",
+            "label": null,
+            "precision": "exact",
+            "approximate": false,
+            "range": {
+              "start": 71,
+              "end": 71,
+              "start_line": 3,
+              "start_column": 14,
+              "end_line": 3,
+              "end_column": 14
+            }
+          }
+        }
+      ],
+      "suggestions": [
+        {
+          "message": "consider cloning the value if the performance cost is acceptable",
+          "applicable": true,
+          "applicability": "MachineApplicable",
+          "alternatives": 1,
+          "parts": [
+            {
+              "range": {
+                "start": 71,
+                "end": 71,
+                "start_line": 3,
+                "start_column": 14,
+                "end_line": 3,
+                "end_column": 14
+              },
+              "old": "",
+              "replacement": ".clone()"
+            }
+          ]
+        }
+      ],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 6,
+        "column": 5,
+        "text": "s"
+      },
+      "rendered": "error[E0382]: borrow of moved value: `s`\n --> src/gen.rs:6:5\n  |\n4 |     let s = String::from(\"é\");\n  |         - move occurs because `s` has type `String`, which does not implement the `Copy` trait\n5 |     let t = s;\n  |             - value moved here\n6 |     s.len() + t.len() + x as usize\n  |     ^ value borrowed here after move\n  |\nhelp: consider cloning the value if the performance cost is acceptable\n  |\n5 |     let t = s.clone();\n  |              ++++++++\n\n"
+    },
+    {
+      "id": "d2",
+      "level": "warning",
+      "code": "unused_mut",
+      "title": "variable does not need to be mutable",
+      "rustc_message": "variable does not need to be mutable",
+      "location": {
+        "role": "primary",
+        "label": null,
+        "precision": "segment",
+        "approximate": true,
+        "range": {
+          "start": 131,
+          "end": 155,
+          "start_line": 6,
+          "start_column": 22,
+          "end_line": 6,
+          "end_column": 46
+        }
+      },
+      "unmapped": null,
+      "repeats": 2,
+      "disclosure": {
+        "level": 3,
+        "next": []
+      },
+      "snippet": [
+        {
+          "line": 6,
+          "text": "range(0, 3).map(dup).write_file(\"o.csv\", csv)",
+          "annotations": [
+            {
+              "role": "primary",
+              "start_column": 22,
+              "end_line": 6,
+              "end_column": 46,
+              "marks": "approximate",
+              "label": null
+            }
+          ]
+        }
+      ],
+      "construct": {
+        "sentence": "in `.write_file(\"o.csv\", csv)` of the output stream at 6:1",
+        "path": [
+          {
+            "kind": "non_returning_stream",
+            "name": null,
+            "text": "range(0, 3).map(dup).write_...",
+            "range": {
+              "start": 110,
+              "end": 155,
+              "start_line": 6,
+              "start_column": 1,
+              "end_line": 6,
+              "end_column": 46
+            }
+          },
+          {
+            "kind": "output_write_file",
+            "name": null,
+            "text": "write_file(\"o.csv\", csv)",
+            "range": {
+              "start": 131,
+              "end": 155,
+              "start_line": 6,
+              "start_column": 22,
+              "end_line": 6,
+              "end_column": 46
+            }
+          }
+        ]
+      },
+      "explanation": null,
+      "same_cause_as": null,
+      "echoes": 0,
+      "echo_of": null,
+      "provenance": {
+        "precision": "segment",
+        "reason": null,
+        "segment": {
+          "index": 7,
+          "kind": "output_write_file",
+          "name": null,
+          "expr_index": 1
+        },
+        "via_macro": null
+      },
+      "related": [],
+      "notes": [
+        {
+          "level": "help",
+          "message": "remove this `mut`",
+          "depth": 0,
+          "location": {
+            "role": "primary",
+            "label": null,
+            "precision": "segment",
+            "approximate": true,
+            "range": {
+              "start": 131,
+              "end": 155,
+              "start_line": 6,
+              "start_column": 22,
+              "end_line": 6,
+              "end_column": 46
+            }
+          }
+        }
+      ],
+      "suggestions": [
+        {
+          "message": "remove this `mut`",
+          "applicable": false,
+          "applicability": "MachineApplicable",
+          "alternatives": 1,
+          "parts": [
+            {
+              "range": null,
+              "old": null,
+              "replacement": ""
+            }
+          ]
+        }
+      ],
+      "generated": {
+        "file": "src/gen.rs",
+        "line": 64,
+        "column": 27,
+        "text": "mut serializer"
+      },
+      "rendered": "warning: variable does not need to be mutable\n  --> src/gen.rs:64:27\n   |\n64 |                       let mut serializer = std::mem::replace(\n   |                           ----^^^^^^^^^^\n   |                           |\n   |                           help: remove this `mut`\n   |\n   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default\n\n"
+    },
+    {
+      "id": "d3",
+      "level": "warning",
+      "code": "unused_mut",
+      "title": "variable does not need to be mutable",
+      "rustc_message": "variable does not need to be mutable",
+      "location": null,
+      "unmapped": "glue",
+      "repeats": 1,
+      "disclosure": {
+        "level": 0,
+        "next": [
+          {
+            "why": "expand",
+            "detail": 1,
+            "detail_name": "snippet",
+            "adds": [
+              "snippet",
+              "construct",
+              "explanation",
+              "same_cause_as",
+              "echoes",
+              "echo_of"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "snippet",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail snippet --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 2,
+            "detail_name": "context",
+            "adds": [
+              "generated",
+              "provenance",
+              "related",
+              "notes",
+              "suggestions"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "context",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail context --show-noise"
+          },
+          {
+            "why": "expand",
+            "detail": 3,
+            "detail_name": "raw",
+            "adds": [
+              "rendered"
+            ],
+            "args": [
+              "--only",
+              "d3",
+              "--detail",
+              "raw",
+              "--show-noise"
+            ],
+            "command": "marigold build --only d3 --detail raw --show-noise"
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": [],
+  "unknown_ids": [],
+  "disclosure": {
+    "next": [
+      {
+        "why": "expand_more",
+        "detail": null,
+        "detail_name": null,
+        "adds": [
+          "more_diagnostics"
+        ],
+        "args": [
+          "--detail",
+          "raw",
+          "--limit",
+          "5",
+          "--show-noise"
+        ],
+        "command": "marigold build --detail raw --limit 5 --show-noise"
+      }
+    ]
+  }
+}

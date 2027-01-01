@@ -1054,7 +1054,14 @@ async function main() {
   });
 
   await t('print: the dark theme, from the button or the system, still prints dark text on white paper with the light highlight colors', async () => {
-    const doc = textDoc('// note\nfn f(x: i32) -> i32 { x + 1 }\nrange(0, 3).map(f).return\n', 'fn g<\'a>(x: &\'a str) -> u8 { /* c */ let s = "a"; println!("{}", 1u8) } #[attr] // r\n', [seg(8, 40, 0, 20)]);
+    const doc = textDoc('// note\u0001\nfn f(x: i32) -> i32 { x + 1 }\nrange(0, 3).map(f).return\n', 'fn g<\'a>(x: &\'a str) -> u8 { /* c */ let s = "a"; println!("{}", 1u8) } #[attr] // r\n', [seg(8, 40, 0, 20)]);
+    const allPrintVariables = async (page, how) => {
+      const names = Object.keys(themeVars.light);
+      assert.equal(names.length, 24, 'the palette has 24 custom properties');
+      assert.deepEqual(Object.keys(themeVars.dark), names, 'the dark palette names the same properties');
+      const got = await page.eval(`${JSON.stringify(names)}.map((n) => getComputedStyle(document.documentElement).getPropertyValue('--' + n).trim().toLowerCase())`);
+      assert.deepEqual(got, names.map((n) => themeVars.light[n]), `${how}: every color variable is the light value on paper`);
+    };
     const classes = ['keyword', 'function', 'type', 'number', 'string', 'comment', 'operator', 'variable', 'punctuation', 'lifetime', 'macro', 'attribute'];
     for (const how of ['button', 'system', 'button and system']) {
       const page = await open(synth('print_dark', doc), { scheme: how === 'button' ? 'light' : 'dark', hash: '#seg=0' });
@@ -1073,7 +1080,18 @@ async function main() {
       }
       const marks = await page.eval(`(() => { const e = document.querySelector('.mv-pri'); const n = getComputedStyle(document.querySelector('#mv-source .mv-l'), '::before'); return [getComputedStyle(e).backgroundColor, n.color]; })()`);
       assert.deepEqual(marks, [rgbOf(themeVars.light.pri), rgbOf(themeVars.light.muted)], `${how}: printed highlight and line number colors`);
+      const chip = await page.eval(`(() => { const e = document.querySelector('.mv-ctl'); const s = getComputedStyle(e); return [s.color, s.backgroundColor]; })()`);
+      assert.deepEqual(chip, [rgbOf(themeVars.light.muted), rgbOf(themeVars.light.chip)], `${how}: a printed chip is light`);
+      assert.equal(await page.eval(`getComputedStyle(document.querySelector('.mv-status')).color`), rgbOf(themeVars.light.fg), `${how}: the printed status line`);
+      await allPrintVariables(page, how);
       await page.close();
+      const rich = await open('g04_var_named_nonreturning', { scheme: how === 'button' ? 'light' : 'dark', hash: '#seg=4' });
+      if (how !== 'system') { await rich.eval(`document.getElementById('mv-theme').click()`); }
+      await rich.call('Emulation.setEmulatedMedia', { media: 'print', features: [{ name: 'prefers-color-scheme', value: how === 'button' ? 'light' : 'dark' }] });
+      const around = await rich.eval(`(() => { const bg = (q) => { const e = document.querySelector(q); return e ? getComputedStyle(e).backgroundColor : null; }; return [bg('#mv-rust .mv-twin:not(.mv-pri)'), bg('.mv-l.mv-ctx'), bg('.mv-pane'), bg('.mv-pri')]; })()`);
+      assert.deepEqual(around, [rgbOf(themeVars.light.twin), rgbOf(themeVars.light.ctx), around[2], rgbOf(themeVars.light.pri)], `${how}: printed twin, context and primary backgrounds`);
+      await allPrintVariables(rich, how);
+      await rich.close();
     }
   });
 
@@ -1098,10 +1116,27 @@ async function main() {
     const rows = Array.from({ length: 600 }, (_, i) => `row ${String(i).padStart(3, '0')} text`);
     const text = rows.join('\n') + '\n';
     const at = (row) => rows.slice(0, row).join('\n').length + (row ? 1 : 0);
-    const tall = await open(synth('tall_phone', textDoc(text, text, [seg(at(0), at(0) + 5, at(0), at(0) + 5), seg(at(400), at(400) + 9, at(400), at(400) + 9)])), { width: 375, height: 667, mobile: true, reduced: false, hash: '#seg=1' });
+    const phoneDoc = textDoc(text, text, [seg(at(0), at(0) + 5, at(0), at(0) + 5), seg(at(250), at(300) + 9, at(250), at(300) + 9), seg(at(400), at(400) + 9, at(400), at(400) + 9), seg(at(555), at(598) + 9, at(555), at(598) + 9)]);
+    const tall = await open(synth('tall_phone', phoneDoc), { width: 375, height: 667, mobile: true, reduced: false, hash: '#seg=2' });
     await settle(tall);
     const deep = await inViewport(tall, 'mv-source');
     assert.ok(deep[1] > 0 && deep[0], `the marked line is in the middle of the window, not at its edge: ${deep}`);
+    const [tx, ty] = await tall.eval(`(() => { const r = document.querySelector('#mv-source .mv-pri').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    await tall.click(tx, ty);
+    await settle(tall);
+    assert.equal(await tall.eval('Math.round(scrollY)'), deep[1], 'tapping code pins it without moving the page');
+    await tall.eval('window.scrollTo(0, 0)');
+    await hashTo(tall, `#src=${at(400)}-${at(400) + 9}`);
+    const viaSrc = await inViewport(tall, 'mv-source');
+    assert.ok(viaSrc[1] > 0 && viaSrc[0], `a source range link brings the range to the middle of the window: ${viaSrc}`);
+    await tall.eval('window.scrollTo(0, 0)');
+    await hashTo(tall, '#seg=1');
+    const long = await inViewport(tall, 'mv-source');
+    assert.ok(long[1] > 0 && long[0], `a segment of fifty lines is centered on its first line: ${long}`);
+    await tall.eval('window.scrollTo(0, 0)');
+    await hashTo(tall, '#seg=3');
+    const tail = await inViewport(tall, 'mv-source');
+    assert.ok(tail[1] > 0 && tail[0], `a segment that ends with the text is centered on its first line, not its last: ${tail}`);
     await tall.close();
     const wide = await open('g25_corpus_multi_consumer', { width: 1400, height: 900, hash: '#seg=10' });
     await settle(wide);
@@ -1505,7 +1540,7 @@ async function main() {
     await page.close();
   });
 
-  await t('a layout change up to three frames after the scroll is still corrected, and later ones are left alone', async () => {
+  await t('a layout change up to three frames after the scroll is still corrected, and one in the fourth is left alone', async () => {
     const rows = Array.from({ length: 600 }, (_, i) => `row ${String(i).padStart(3, '0')} text`);
     const text = rows.join('\n') + '\n';
     const at = (row) => rows.slice(0, row).join('\n').length + (row ? 1 : 0);
@@ -1532,7 +1567,7 @@ async function main() {
     await late.eval(`new Promise((done) => requestAnimationFrame(() => {
       const app = MarigoldViewer.app;
       app.pin(app.focusFromSegment(app.ix, 1), true);
-      let left = 12;
+      let left = 4;
       const later = () => {
         if (--left > 0) { requestAnimationFrame(later); return; }
         for (const id of ['mv-source', 'mv-rust']) { document.getElementById(id).firstChild.style.paddingTop = '400px'; }
@@ -1542,7 +1577,7 @@ async function main() {
     }))`);
     await settle(late);
     const off = await late.eval(`['mv-source', 'mv-rust'].map((id) => { const h = document.getElementById(id); const a = h.querySelector('.mv-pri').getBoundingClientRect(); const b = h.getBoundingClientRect(); return Math.abs((a.top + a.height / 2) - (b.top + b.height / 2)) > 0.1 * b.height; })`);
-    assert.deepEqual(off, [true, true], 'the re-aiming stops after a few frames; a much later layout change is not chased');
+    assert.deepEqual(off, [true, true], 'the re-aiming stops after four frames: a layout change in the fourth frame is not chased');
     assert.deepEqual(late.errors, []);
     await late.close();
   });
@@ -1618,10 +1653,12 @@ async function main() {
     await stubClipboard(ranged);
     const rangedBase = (await ranged.eval('location.href')).split('#')[0];
     assert.deepEqual(await copiedAfterClick(ranged), [`${rangedBase}#src=6-10`], 'a range link copies as the same range, not as the segment it covers');
+    await ranged.eval(`__t.select('mv-source', 0, 5); __t.frame()`);
+    assert.deepEqual((await copiedAfterClick(ranged)).slice(1), [`${rangedBase}#src=0-5`], 'a text selection made after a range link is the link that is copied');
     await hashTo(ranged, `#gen=${b(head)}-${b(head) + 9}`);
-    assert.deepEqual((await copiedAfterClick(ranged)).slice(1), [`${rangedBase}#gen=${b(head)}-${b(head) + 9}`], 'a generated-code range link keeps its byte range');
+    assert.deepEqual((await copiedAfterClick(ranged)).slice(2), [`${rangedBase}#gen=${b(head)}-${b(head) + 9}`], 'a generated-code range link keeps its byte range');
     await hashTo(ranged, '#seg=1');
-    assert.deepEqual((await copiedAfterClick(ranged)).slice(2), [`${rangedBase}#seg=1`], 'a segment link after a range link copies the segment');
+    assert.deepEqual((await copiedAfterClick(ranged)).slice(3), [`${rangedBase}#seg=1`], 'a segment link after a range link copies the segment');
     await ranged.close();
   });
 
