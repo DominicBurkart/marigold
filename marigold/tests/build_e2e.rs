@@ -199,7 +199,12 @@ fn every_stage_kind_runs_whichever_variant_of_the_generated_code_the_cli_was_bui
         (
             "keep_first_n",
             "range(0, 5).keep_first_n(2, cmp).return",
-            "0\n1\n",
+            "3\n4\n",
+        ),
+        (
+            "variable_filter_map",
+            "odds = range(0, 6).filter_map(half)\nodds.map(dbl).return",
+            "0\n2\n4\n",
         ),
         (
             "variable",

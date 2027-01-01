@@ -1,6 +1,6 @@
 async {
     use ::marigold::marigold_impl::*;
-    let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..100).map(|v| async move { if is_even(v) { Some(v) } else { None } }).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)).filter_map(|v| v).keep_first_n(5, compare).await});
+    let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..100).map(|v| async move { if is_even(v) { Some(v) } else { None } }).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)).filter_map(|v| ::marigold::marigold_impl::futures::future::ready(v)).keep_first_n(5, compare).await});
 
         /// silly function that uses generics to infer the output type (StreamItem) via generics, so that
         /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.
