@@ -84,7 +84,9 @@ fn children(expression: &Symbolic) -> Vec<&Symbolic> {
         Symbolic::Filtered(n)
         | Symbolic::Permutations { n, .. }
         | Symbolic::PermutationsWithReplacement { n, .. }
-        | Symbolic::Combinations { n, .. } => vec![n],
+        | Symbolic::Combinations { n, .. }
+        | Symbolic::Exponential { exponent: n, .. }
+        | Symbolic::Factorial(n) => vec![n],
         Symbolic::Min(a, b) => vec![a, b],
         Symbolic::Sum(parts) | Symbolic::Product(parts) => parts.iter().collect(),
         _ => panic!("a new Symbolic variant needs a rule in children"),
@@ -99,8 +101,34 @@ fn node_cost(expression: &Symbolic) -> usize {
     }
 }
 
+fn filters_an_exponential(expression: &Symbolic) -> bool {
+    match expression {
+        Symbolic::Filtered(inner) => {
+            matches!(**inner, Symbolic::Exponential { .. }) || filters_an_exponential(inner)
+        }
+        _ => false,
+    }
+}
+
 fn printed_parenthesis_cost(parent: &Symbolic, child: &Symbolic) -> usize {
-    let printed = matches!(
+    let bare = matches!(
+        child,
+        Symbolic::Param(_)
+            | Symbolic::Unknown
+            | Symbolic::Permutations { .. }
+            | Symbolic::Combinations { .. }
+            | Symbolic::Min(..)
+    );
+    let printed = match parent {
+        Symbolic::Exponential { .. } => !bare,
+        Symbolic::Factorial(_) => !bare && !matches!(child, Symbolic::Constant(_)),
+        Symbolic::PermutationsWithReplacement { .. }
+            if matches!(child, Symbolic::Exponential { .. }) || filters_an_exponential(child) =>
+        {
+            true
+        }
+        _ => false,
+    } || matches!(
         (parent, child),
         (
             Symbolic::Product(_),
@@ -213,6 +241,16 @@ fn shapes(depth: usize) -> Vec<(&'static str, usize, String)> {
             "filtered product",
             15,
             format!("{}$n{}", "\u{2264}(".repeat(depth), " * 2)".repeat(depth)),
+        ),
+        (
+            "exponential tower",
+            20,
+            format!("{}2^$n{}", "2^(".repeat(depth), ")".repeat(depth)),
+        ),
+        (
+            "factorial tower",
+            20,
+            format!("{}$n!{}", "(".repeat(depth), ")!".repeat(depth)),
         ),
         (
             "product of powers",
@@ -438,8 +476,16 @@ fn leaf() -> BoxedStrategy<Symbolic> {
 }
 
 fn wrap(inner: Symbolic, step: u8, other: Symbolic) -> Symbolic {
-    let ambiguous_base = matches!(inner, Symbolic::Filtered(_));
+    let ambiguous_base = matches!(inner, Symbolic::Filtered(_)) && !filters_an_exponential(&inner);
     match step % 8 {
+        5 if step >= 128 => Symbolic::Factorial(Box::new(Symbolic::Min(
+            Box::new(Symbolic::Constant(BigUint::from(4u32))),
+            Box::new(inner),
+        ))),
+        7 if step >= 128 => Symbolic::Exponential {
+            base: std::num::NonZeroU64::new(2).unwrap(),
+            exponent: Box::new(inner),
+        },
         6 => Symbolic::Product(vec![inner, other]),
         7 => Symbolic::Product(vec![other, inner]),
         0 => Symbolic::Filtered(Box::new(inner)),
@@ -489,6 +535,10 @@ const TOKENS: &[&str] = &[
     " * ",
     "(",
     "((",
+    "2^(",
+    "2^",
+    "!",
+    ")!",
     "\u{2264}(",
     " * (",
     ") * ",

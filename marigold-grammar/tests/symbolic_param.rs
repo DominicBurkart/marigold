@@ -274,12 +274,25 @@ fn replacement_base(inner: BoxedStrategy<Symbolic>) -> BoxedStrategy<Symbolic> {
     .boxed()
 }
 
+fn exponential(base: u64, exponent: Symbolic) -> Symbolic {
+    Symbolic::Exponential {
+        base: std::num::NonZeroU64::new(base).unwrap(),
+        exponent: Box::new(exponent),
+    }
+}
+
+fn factorial(operand: Symbolic) -> Symbolic {
+    Symbolic::Factorial(Box::new(operand))
+}
+
 fn atom(inner: BoxedStrategy<Symbolic>) -> BoxedStrategy<Symbolic> {
     prop_oneof![
         leaf(),
         (replacement_base(inner.clone()), 0u64..5).prop_map(|(n, k)| with_replacement(n, k)),
         (inner.clone(), 0u64..5).prop_map(|(n, k)| permutations(n, k)),
         (inner.clone(), 0u64..5).prop_map(|(n, k)| combinations(n, k)),
+        (1u64..4, inner.clone()).prop_map(|(base, e)| exponential(base, e)),
+        inner.clone().prop_map(|n| factorial(min(constant(4), n))),
         (inner.clone(), inner).prop_map(|(a, b)| min(a, b)),
     ]
     .boxed()
@@ -319,6 +332,10 @@ fn substitute(expression: &Symbolic, bindings: &SizeBindings) -> Symbolic {
             with_replacement(substitute(n, bindings), *k)
         }
         Symbolic::Combinations { n, k } => combinations(substitute(n, bindings), *k),
+        Symbolic::Exponential { base, exponent } => {
+            exponential(base.get(), substitute(exponent, bindings))
+        }
+        Symbolic::Factorial(n) => factorial(substitute(n, bindings)),
         Symbolic::Min(a, b) => min(substitute(a, bindings), substitute(b, bindings)),
         Symbolic::Sum(parts) => {
             Symbolic::Sum(parts.iter().map(|p| substitute(p, bindings)).collect())

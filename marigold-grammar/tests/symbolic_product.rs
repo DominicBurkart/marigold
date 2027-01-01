@@ -47,6 +47,17 @@ fn filtered(inner: Symbolic) -> Symbolic {
     Symbolic::Filtered(Box::new(inner))
 }
 
+fn exponential(base: u64, exponent: Symbolic) -> Symbolic {
+    Symbolic::Exponential {
+        base: std::num::NonZeroU64::new(base).unwrap(),
+        exponent: Box::new(exponent),
+    }
+}
+
+fn factorial(operand: Symbolic) -> Symbolic {
+    Symbolic::Factorial(Box::new(operand))
+}
+
 fn product(parts: &[Symbolic]) -> Symbolic {
     Symbolic::Product(parts.to_vec())
 }
@@ -482,6 +493,8 @@ fn any_tree() -> BoxedStrategy<Symbolic> {
                 1 => (inner.clone(), 0u64..3).prop_map(|(n, k)| permutations(n, k)),
                 1 => (inner.clone(), 0u64..3).prop_map(|(n, k)| power(n, k)),
                 1 => (inner.clone(), 0u64..3).prop_map(|(n, k)| combinations(n, k)),
+                1 => (1u64..4, inner.clone()).prop_map(|(base, e)| exponential(base, e)),
+                1 => inner.clone().prop_map(|n| factorial(min(constant(4), n))),
                 1 => (inner.clone(), inner.clone()).prop_map(|(a, b)| min(a, b)),
                 1 => prop::collection::vec(inner.clone(), 0..4).prop_map(Symbolic::Sum),
                 3 => prop::collection::vec(inner, 0..4).prop_map(Symbolic::Product),
@@ -505,6 +518,8 @@ fn printable_tree() -> BoxedStrategy<Symbolic> {
                     other => power(other, k),
                 }),
                 1 => (inner.clone(), 0u64..3).prop_map(|(n, k)| combinations(n, k)),
+                1 => (1u64..4, inner.clone()).prop_map(|(base, e)| exponential(base, e)),
+                1 => inner.clone().prop_map(|n| factorial(min(constant(4), n))),
                 1 => (inner.clone(), inner.clone()).prop_map(|(a, b)| min(a, b)),
                 1 => prop::collection::vec(inner.clone(), 2..4).prop_map(|parts| {
                     Symbolic::Sum(
@@ -531,6 +546,8 @@ fn unguarded_tree() -> BoxedStrategy<Symbolic> {
                 1 => (inner.clone(), 0u64..3).prop_map(|(n, k)| permutations(n, k)),
                 3 => (inner.clone(), 0u64..3).prop_map(|(n, k)| power(n, k)),
                 1 => (inner.clone(), 0u64..3).prop_map(|(n, k)| combinations(n, k)),
+                2 => (1u64..4, inner.clone()).prop_map(|(base, e)| exponential(base, e)),
+                1 => inner.clone().prop_map(|n| factorial(min(constant(4), n))),
                 1 => (inner.clone(), inner.clone()).prop_map(|(a, b)| min(a, b)),
                 3 => prop::collection::vec(inner.clone(), 2..4).prop_map(Symbolic::Sum),
                 2 => prop::collection::vec(inner, 2..4).prop_map(Symbolic::Product),
@@ -546,7 +563,9 @@ fn contains_product(tree: &Symbolic) -> bool {
         Symbolic::Filtered(n)
         | Symbolic::Permutations { n, .. }
         | Symbolic::PermutationsWithReplacement { n, .. }
-        | Symbolic::Combinations { n, .. } => contains_product(n),
+        | Symbolic::Combinations { n, .. }
+        | Symbolic::Exponential { exponent: n, .. }
+        | Symbolic::Factorial(n) => contains_product(n),
         Symbolic::Min(a, b) => contains_product(a) || contains_product(b),
         Symbolic::Sum(parts) => parts.iter().any(contains_product),
         _ => panic!("a new Symbolic variant needs a rule in contains_product"),

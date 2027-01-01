@@ -569,13 +569,45 @@ pub enum Symbolic {
     /// assert_eq!(pairs.to_string(), "$n * $m");
     /// ```
     Product(Vec<Symbolic>),
+    /// A constant raised to a count, printed and parsed as `2^$n`. The exponent is bare when it
+    /// is a size, `?`, `P`, `C` or `min` and parenthesised otherwise, so `2^(3)` is an
+    /// exponential while `2^3` is a power. No stream function produces one yet.
+    ///
+    /// ```
+    /// use marigold_grammar::complexity::{SizeBindings, SizeName, Symbolic};
+    /// use num_bigint::BigUint;
+    ///
+    /// let subsets: Symbolic = "2^$n".parse().unwrap();
+    /// assert!(matches!(&subsets, Symbolic::Exponential { base, .. } if base.get() == 2));
+    /// let at_ten = SizeBindings::from([(SizeName::new("n").unwrap(), BigUint::from(10u32))]);
+    /// assert_eq!(subsets.evaluate(&at_ten), Some(BigUint::from(1024u32)));
+    /// assert_eq!(subsets.to_string(), "2^$n");
+    /// ```
+    Exponential {
+        base: std::num::NonZeroU64,
+        exponent: Box<Symbolic>,
+    },
+    /// The factorial of a count, printed and parsed as `$n!`. No stream function produces one
+    /// yet.
+    ///
+    /// ```
+    /// use marigold_grammar::complexity::{SizeBindings, SizeName, Symbolic};
+    /// use num_bigint::BigUint;
+    ///
+    /// let orderings: Symbolic = "$n!".parse().unwrap();
+    /// assert!(matches!(&orderings, Symbolic::Factorial(_)));
+    /// let at_five = SizeBindings::from([(SizeName::new("n").unwrap(), BigUint::from(5u32))]);
+    /// assert_eq!(orderings.evaluate(&at_five), Some(BigUint::from(120u32)));
+    /// assert_eq!(orderings.to_string(), "$n!");
+    /// ```
+    Factorial(Box<Symbolic>),
 }
 
 impl Symbolic {
     /// The deepest tree that [`Symbolic::from_str`](FromStr::from_str) builds, counted in
     /// edges from the root to the farthest leaf: a number, `$n` or `?` is 0 deep, and each
-    /// `min`, `P`, `C`, `≤`, `^k`, sum and product adds one level above what it contains. A
-    /// grouping parenthesis adds none: `($a + $b) * $c` is 2 deep. A `^k` after a closing
+    /// `min`, `P`, `C`, `≤`, `^k`, `c^`, `!`, sum and product adds one level above what it
+    /// contains. A grouping parenthesis adds none: `($a + $b) * $c` is 2 deep. A `^k` after a closing
     /// parenthesis sits on top of everything inside it, so `P(P(1, 2)^2, 2)^2` is 4 deep. A
     /// linear scan of the string computes this depth before anything is parsed, and a deeper
     /// string is an error, so every recursive operation on a parsed value (`Display`,
@@ -588,10 +620,11 @@ impl Symbolic {
     /// without this limit, parsing a string and then printing, evaluating and cloning the value
     /// overflowed at 104 nested `min(1, 1 + 2 * .. )^2`, 104 nested `≤(1 + 2 * .. )^2`, 281
     /// nested `P(` and 643 nested `≤`, and `Display` of a power chain overflowed at about 1,600
-    /// carets. The accepted strings that need the most stack were measured at about 340 KiB
-    /// for 20 nested `(1 + 2 * .. )^2`, 305 KiB for 15 nested `≤(1 + 2 * .. )^2` and 220 KiB for
-    /// 20 nested `P(`, so every shape keeps more than three quarters of a 2 MiB debug thread,
-    /// and more in a release build.
+    /// carets. The accepted strings that need the most stack were measured at about 400 KiB
+    /// for 20 nested `2^(1 + 2 * .. )`, 340 KiB for 20 nested `(1 + 2 * .. )^2`, 305 KiB for 15
+    /// nested `≤(1 + 2 * .. )^2`, 250 KiB for 20 nested `( .. )!`, 225 KiB for 20 nested `2^(`
+    /// and 220 KiB for 20 nested `P(`, so every shape keeps more than three quarters of a 2 MiB
+    /// debug thread, and more in a release build.
     ///
     /// The analyzer prints at most 3 levels for every program in the repository's corpus. Its
     /// output does not parse back exactly when the printed tree is more than 60 levels deep or
@@ -670,12 +703,14 @@ impl Symbolic {
 
     /// The exact item count under `bindings`, or `None` when an unbound size or an unknown or
     /// filtered part makes it unknowable. A count is also `None` when its size estimate exceeds
-    /// 2^20 bits: `bits(n) × k` for `n^k` and `P(n, k)`, and `bits(n) × min(k, n - k)` for
-    /// `C(n, k)`, and the sum of the parts' bit lengths for a product, after a part equal to 0
-    /// has made the product 0. The estimate bounds every intermediate value, so memory stays
-    /// bounded for any input. For a power, permutation or combination it can exceed the true size
-    /// by up to a factor of two (`3^524289` is about 831,000 bits and is not computed). For a
-    /// product it can exceed it by one bit per part, so a product of very many ones is refused. Time is not bounded: it grows with the number of
+    /// 2^20 bits: `bits(n) × k` for `n^k` and `P(n, k)`, `bits(n) × min(k, n - k)` for `C(n, k)`,
+    /// `bits(c) × x` for `c^x`, `bits(x) × x` for `x!`, and the sum of the parts' bit lengths for
+    /// a product, after a part equal to 0 has made the product 0. The estimate bounds every
+    /// intermediate value, so memory stays bounded for any input. For a power, exponential,
+    /// permutation, factorial or combination it can exceed the true size by up to a factor of two
+    /// (`3^524289` is about 831,000 bits and is not computed). For a product it can exceed it by
+    /// one bit per part, so a product of very many ones is refused. Time is not bounded: it grows
+    /// with the number of
     /// multiplications, about `k` per term, so a string of many large terms can take seconds.
     /// `k` above `u32::MAX` never reaches the arithmetic, so it is never truncated.
     ///
@@ -733,11 +768,29 @@ impl Symbolic {
                 Some(total)
             }
             Symbolic::Product(parts) => multiply(parts.iter().map(|part| part.evaluate(bindings))),
+            Symbolic::Exponential { base, exponent } => {
+                let e = u64::try_from(exponent.evaluate(bindings)?);
+                match e {
+                    Ok(e) => power(&BigUint::from(base.get()), e),
+                    Err(_) => (base.get() == 1).then(BigUint::one),
+                }
+            }
+            Symbolic::Factorial(inner) => {
+                let n = inner.evaluate(bindings)?;
+                falling_factorial(&n, u64::try_from(&n).ok()?)
+            }
         }
     }
 
     pub fn classify_as_time(&self) -> ComplexityClass {
         match self {
+            Symbolic::Permutations { n, k }
+            | Symbolic::PermutationsWithReplacement { n, k }
+            | Symbolic::Combinations { n, k }
+                if *k > 0 && has_unclassified_growth(n) =>
+            {
+                ComplexityClass::Unknown
+            }
             Symbolic::Constant(_) | Symbolic::Param(_) => ComplexityClass::O1,
             Symbolic::Unknown => ComplexityClass::Unknown,
             Symbolic::Filtered(inner) => inner.classify_as_time(),
@@ -756,6 +809,11 @@ impl Symbolic {
                 max_class
             }
             Symbolic::Product(parts) => product_time_class(parts),
+            Symbolic::Exponential { .. } if is_constant_count(self) => ComplexityClass::O1,
+            Symbolic::Exponential { .. } => ComplexityClass::Unknown,
+            Symbolic::Factorial(_) if is_constant_count(self) => ComplexityClass::O1,
+            Symbolic::Factorial(inner) if is_bare_size(inner) => ComplexityClass::OFactorial,
+            Symbolic::Factorial(_) => ComplexityClass::Unknown,
         }
     }
 
@@ -770,6 +828,9 @@ impl Symbolic {
             Symbolic::Min(a, b) => a.contains_unknown() || b.contains_unknown(),
             Symbolic::Sum(parts) | Symbolic::Product(parts) => {
                 parts.iter().any(|p| p.contains_unknown())
+            }
+            Symbolic::Exponential { exponent: n, .. } | Symbolic::Factorial(n) => {
+                n.contains_unknown()
             }
         }
     }
@@ -826,6 +887,17 @@ impl Symbolic {
             Symbolic::Product(parts) => {
                 multiply(parts.iter().map(|part| part.upper_bound_with(bindings)))
             }
+            Symbolic::Exponential { base, exponent } => {
+                let e = u64::try_from(exponent.upper_bound_with(bindings)?);
+                match e {
+                    Ok(e) => power(&BigUint::from(base.get()), e),
+                    Err(_) => (base.get() == 1).then(BigUint::one),
+                }
+            }
+            Symbolic::Factorial(inner) => {
+                let n = inner.upper_bound_with(bindings)?;
+                falling_factorial(&n, u64::try_from(&n).ok()?)
+            }
         }
     }
 
@@ -852,7 +924,10 @@ impl fmt::Display for Symbolic {
             },
             Symbolic::Permutations { n, k } => write!(f, "P({n}, {k})"),
             Symbolic::PermutationsWithReplacement { n, k } => match **n {
-                Symbolic::Sum(_) | Symbolic::Product(_) => write!(f, "({n})^{k}"),
+                Symbolic::Sum(_) | Symbolic::Product(_) | Symbolic::Exponential { .. } => {
+                    write!(f, "({n})^{k}")
+                }
+                Symbolic::Filtered(_) if filters_an_exponential(n) => write!(f, "({n})^{k}"),
                 _ => write!(f, "{n}^{k}"),
             },
             Symbolic::Combinations { n, k } => write!(f, "C({n}, {k})"),
@@ -871,6 +946,23 @@ impl fmt::Display for Symbolic {
                     .collect();
                 write!(f, "{}", strs.join(" * "))
             }
+            Symbolic::Exponential { base, exponent } => match **exponent {
+                Symbolic::Param(_)
+                | Symbolic::Unknown
+                | Symbolic::Permutations { .. }
+                | Symbolic::Combinations { .. }
+                | Symbolic::Min(..) => write!(f, "{base}^{exponent}"),
+                _ => write!(f, "{base}^({exponent})"),
+            },
+            Symbolic::Factorial(inner) => match **inner {
+                Symbolic::Constant(_)
+                | Symbolic::Param(_)
+                | Symbolic::Unknown
+                | Symbolic::Permutations { .. }
+                | Symbolic::Combinations { .. }
+                | Symbolic::Min(..) => write!(f, "{inner}!"),
+                _ => write!(f, "({inner})!"),
+            },
         }
     }
 }
@@ -982,7 +1074,7 @@ fn notation_depth_error(s: &str) -> Option<String> {
                 }
                 cost = cost_at_term_start;
             }
-            '^' => {
+            '^' | '!' => {
                 if let Some(frame) = frames.last_mut() {
                     frame.powers += 1;
                 }
@@ -1012,8 +1104,8 @@ impl FromStr for Symbolic {
     type Err = String;
 
     /// Parses the notation that `Display` prints: `*` binds tighter than `+` and looser than
-    /// `^` and `≤`, and parentheses group, so `(x)` parses to what `x` parses to. A linear scan
-    /// runs first and rejects a string whose tree would be more than
+    /// `^`, `!` and `≤`, and parentheses group, so `(x)` parses to what `x` parses to, except
+    /// after `c^`, where `(3)` is an exponent and `3` is a power. A linear scan runs first and rejects a string whose tree would be more than
     /// [`Symbolic::MAX_NOTATION_DEPTH`] levels deep or whose nesting would exhaust the parser's
     /// stack, so untrusted input cannot overflow the stack while parsing or while using the
     /// parsed value. `Display` output deeper than the limit does not round-trip: a printed tree
@@ -1100,7 +1192,23 @@ fn parse_symbolic_pair(mut pair: pest::iterators::Pair<Rule>) -> Result<Symbolic
             | Rule::symbolic_expr
             | Rule::symbolic_atom
             | Rule::symbolic_rep_base
-            | Rule::symbolic_group => pair = first,
+            | Rule::symbolic_group
+            | Rule::symbolic_exponent => pair = first,
+            Rule::symbolic_postfix if inner.peek().is_none() => pair = first,
+            Rule::symbolic_postfix => {
+                return Ok(Symbolic::Factorial(Box::new(parse_symbolic_pair(first)?)))
+            }
+            Rule::symbolic_exponential => {
+                let base = first
+                    .as_str()
+                    .parse()
+                    .map_err(|_| "Invalid exponential base".to_string())?;
+                let exponent = inner.next().ok_or_else(|| "Missing exponent".to_string())?;
+                return Ok(Symbolic::Exponential {
+                    base,
+                    exponent: Box::new(parse_symbolic_pair(exponent)?),
+                });
+            }
             Rule::symbolic_sum | Rule::symbolic_product | Rule::symbolic_perm_rep
                 if inner.peek().is_none() =>
             {
@@ -1172,6 +1280,9 @@ fn depends_on_bindings(expression: &Symbolic) -> bool {
         | Symbolic::PermutationsWithReplacement { n, .. }
         | Symbolic::Combinations { n, .. } => depends_on_bindings(n),
         Symbolic::Min(a, b) => depends_on_bindings(a) || depends_on_bindings(b),
+        Symbolic::Exponential { exponent: n, .. } | Symbolic::Factorial(n) => {
+            depends_on_bindings(n)
+        }
         Symbolic::Sum(parts) | Symbolic::Product(parts) => parts.iter().any(depends_on_bindings),
     }
 }
@@ -1552,8 +1663,48 @@ fn space_for_kind(kind: &StreamFunctionKind) -> ComplexityClass {
     }
 }
 
+fn filters_an_exponential(expression: &Symbolic) -> bool {
+    match expression {
+        Symbolic::Filtered(inner) => {
+            matches!(**inner, Symbolic::Exponential { .. }) || filters_an_exponential(inner)
+        }
+        _ => false,
+    }
+}
+
+fn is_bare_size(expression: &Symbolic) -> bool {
+    match expression {
+        Symbolic::Param(_) => true,
+        Symbolic::Filtered(inner) => is_bare_size(inner),
+        _ => false,
+    }
+}
+
+fn outgrows_every_power(expression: &Symbolic) -> bool {
+    match expression {
+        Symbolic::Constant(_) | Symbolic::Param(_) | Symbolic::Unknown => false,
+        Symbolic::Exponential { base, exponent } => {
+            base.get() > 1 && !is_constant_upper_bound(exponent)
+        }
+        Symbolic::Factorial(n) => !is_constant_upper_bound(n),
+        Symbolic::Filtered(n) => outgrows_every_power(n),
+        Symbolic::Permutations { n, k }
+        | Symbolic::PermutationsWithReplacement { n, k }
+        | Symbolic::Combinations { n, k } => *k > 0 && outgrows_every_power(n),
+        Symbolic::Min(a, b) => outgrows_every_power(a) && outgrows_every_power(b),
+        Symbolic::Sum(parts) | Symbolic::Product(parts) => parts.iter().any(outgrows_every_power),
+    }
+}
+
+fn has_unclassified_growth(count: &Symbolic) -> bool {
+    outgrows_every_power(count)
+        || (count_degree(count).is_none() && !count.contains_unknown() && !is_capped(count))
+}
+
 fn is_constant_count(expression: &Symbolic) -> bool {
     match expression {
+        Symbolic::Exponential { base, exponent } => base.get() == 1 || is_constant_count(exponent),
+        Symbolic::Factorial(n) => is_constant_count(n),
         Symbolic::Constant(_) => true,
         Symbolic::Param(_) | Symbolic::Unknown | Symbolic::Filtered(_) => false,
         Symbolic::Permutations { n, .. }
@@ -1566,6 +1717,10 @@ fn is_constant_count(expression: &Symbolic) -> bool {
 
 fn is_constant_upper_bound(expression: &Symbolic) -> bool {
     match expression {
+        Symbolic::Exponential { base, exponent } => {
+            base.get() == 1 || is_constant_upper_bound(exponent)
+        }
+        Symbolic::Factorial(n) => is_constant_upper_bound(n),
         Symbolic::Constant(_) => true,
         Symbolic::Param(_) | Symbolic::Unknown => false,
         Symbolic::Filtered(inner) => is_constant_upper_bound(inner),
@@ -1623,6 +1778,7 @@ fn count_degree(count: &Symbolic) -> Option<u64> {
         Symbolic::Product(parts) => parts.iter().try_fold(0u64, |total, part| {
             Some(total.saturating_add(factor_degree(part)?))
         }),
+        Symbolic::Exponential { .. } | Symbolic::Factorial(_) => None,
     }
 }
 
@@ -1635,6 +1791,13 @@ fn factor_degree(factor: &Symbolic) -> Option<u64> {
 }
 
 fn product_time_class(parts: &[Symbolic]) -> ComplexityClass {
+    if parts.iter().any(outgrows_every_power) {
+        let mut varying = parts.iter().filter(|part| !is_constant_upper_bound(part));
+        return match (varying.next(), varying.next()) {
+            (Some(only), None) => only.classify_as_time(),
+            _ => ComplexityClass::Unknown,
+        };
+    }
     let mut total = 0u64;
     let mut growing = Vec::new();
     for part in parts {
@@ -1680,6 +1843,9 @@ fn cardinality_to_time_class(cardinality: &Symbolic) -> ComplexityClass {
 }
 
 fn combinatorial_work_class(input: &Symbolic, k: u64, single: ComplexityClass) -> ComplexityClass {
+    if k > 0 && has_unclassified_growth(input) {
+        return ComplexityClass::Unknown;
+    }
     match count_degree(input) {
         Some(degree) if degree > 1 && k > 0 && !is_capped(input) => {
             ComplexityClass::OPolynomial(degree.saturating_mul(k))
@@ -3921,6 +4087,25 @@ mod product {
             ("\u{2264}5", ComplexityClass::ON),
         ] {
             assert_eq!(cardinality_to_time_class(&count(text)), class, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_combinatorial_step_over_a_count_of_unclassified_growth_is_unknown() {
+        let stage = StreamFunctionKind::Combinations(2);
+        for text in ["2^$n", "min(2^$n, $n^3)", "$n!", "\u{2264}2^$n"] {
+            assert_eq!(
+                step_work_class(&count(text), &stage),
+                ComplexityClass::Unknown,
+                "{text}"
+            );
+        }
+        for text in ["?", "min(2^$n, 5)"] {
+            assert_ne!(
+                step_work_class(&count(text), &stage),
+                ComplexityClass::Unknown,
+                "{text}"
+            );
         }
     }
 

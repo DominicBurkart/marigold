@@ -405,6 +405,7 @@ fn a_resolution_serializes_with_its_kind_bounds_and_reasons() {
 
 fn contains_forbidden(expression: &Symbolic) -> bool {
     match expression {
+        Symbolic::Factorial(n) | Symbolic::Exponential { exponent: n, .. } => contains_forbidden(n),
         Symbolic::Filtered(_) | Symbolic::Unknown | Symbolic::Sum(_) | Symbolic::Product(_) => true,
         Symbolic::Constant(_) | Symbolic::Param(_) => false,
         Symbolic::Permutations { n, .. }
