@@ -475,3 +475,96 @@ fn real_pipelines_carry_only_the_programs_output_and_the_reports_stay_on_stderr(
         "status=1"
     );
 }
+
+#[cfg(unix)]
+fn deny_warnings_in_the_project(sb: &Sandbox) -> std::path::PathBuf {
+    let wrapper = sb.path("deny-warnings.sh");
+    build_support::shim::write_executable(
+        &wrapper,
+        "#!/bin/sh\nrustc=\"$1\"\nshift\nexec \"$rustc\" \"$@\" -D warnings\n",
+    );
+    wrapper
+}
+
+#[cfg(unix)]
+#[test]
+fn denying_warnings_does_not_fail_programs_because_of_the_generated_glue() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-deny");
+    let wrapper = deny_warnings_in_the_project(&sb);
+    for name in [
+        "g01_unnamed_returning",
+        "g02_unnamed_nonreturning",
+        "g03_var_named_returning",
+        "g06_struct_plain",
+        "g08_enum_and_range",
+        "g09_fn",
+        "g11_struct_enum_struct_interleave",
+        "g15_two_of_each",
+        "g16_unicode",
+        "g26_bounded_types_example",
+    ] {
+        let file = copy_golden(&sb, name);
+        let mut c = real::marigold_real(&sb);
+        c.env("RUSTC_WORKSPACE_WRAPPER", &wrapper)
+            .arg("build")
+            .arg("--unoptimized")
+            .arg(&file);
+        let out = guarded(c, None);
+        assert_eq!(
+            code(&out),
+            0,
+            "{name}: glue lints (unused_imports, unused_mut) stay allowed under -D warnings: {}",
+            text(&out.stderr)
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn denying_warnings_still_fails_on_a_warning_in_the_users_own_code() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-deny-user");
+    let wrapper = deny_warnings_in_the_project(&sb);
+    let src = "fn f(x: i32) -> i32 {\n    let unused = 1;\n    x\n}\nrange(0, 3).map(f).return\n";
+    sb.write("user_warning_denied.marigold", src);
+    let mut c = real::marigold_real(&sb);
+    c.env("RUSTC_WORKSPACE_WRAPPER", &wrapper)
+        .args(["build", "--unoptimized", "--format", "json"])
+        .arg("user_warning_denied.marigold");
+    let out = guarded(c, None);
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let diagnostics = doc["diagnostics"].as_array().unwrap();
+    assert_eq!(diagnostics.len(), 1, "{doc}");
+    assert_eq!(diagnostics[0]["code"], "unused_variables");
+    assert_eq!(diagnostics[0]["location"]["range"]["start_line"], 2);
+    assert_eq!(doc["counts"]["hidden_noise"], 0);
+}
+
+#[test]
+fn a_literal_out_of_range_for_the_inferred_type_is_a_compile_error_on_its_own_marigold_line() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-overflow");
+    sb.write(
+        "overflow.marigold",
+        "fn f(x: i32) -> i32 { x }\nrange(3000000000, 3000000003).map(f).return\n",
+    );
+    let out = build(&sb, &["--format", "json"], "overflow.marigold");
+    assert_eq!(code(&out), 1, "{}", text(&out.stderr));
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let d = &doc["diagnostics"][0];
+    assert_eq!(d["code"], "overflowing_literals", "{doc}");
+    assert_eq!(d["location"]["range"]["start_line"], 2, "{doc}");
+    assert_eq!(d["location"]["range"]["start_column"], 1, "{doc}");
+    assert_eq!(
+        d["location"]["range"]["end_column"], 30,
+        "the range(...) input that holds the literal: {doc}"
+    );
+}

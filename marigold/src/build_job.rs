@@ -154,9 +154,16 @@ pub fn package_name(stem: &str) -> String {
 
 /// The `main.rs` of a generated project: the prelude that prints what the program returns, and a
 /// `main` that includes the generated Rust from `gen.rs`.
+///
+/// The glue that `marigold emit` prints has two lints that `m!()` hid (lints do not fire for code
+/// from an external macro): `unused_imports` for its `use` and `unused_mut` for `all_streams`.
+/// `gen.rs` must stay byte for byte what `emit` prints, so the allow sits on the statement that
+/// includes it. That statement also covers the program's own functions, so a user's `unused_mut`
+/// and `unused_imports` stay silent, as they were under `m!()`; every other lint, and every
+/// deny-by-default lint, is reported, and `RUSTFLAGS=-D warnings` does not fail a clean program.
 fn main_source() -> String {
     format!(
-        "{}\n#[tokio::main] async fn main() {{ use ::marigold::marigold_impl::futures::StreamExt; let mut items = MarigoldFinish::items({{ include!(\"gen.rs\") }}.await); while let Some(item) = items.next().await {{ marigold_print_json!(item); }} }}",
+        "{}\n#[tokio::main] async fn main() {{ use ::marigold::marigold_impl::futures::StreamExt; #[allow(unused_imports, unused_mut)] let mut items = MarigoldFinish::items({{ include!(\"gen.rs\") }}.await); while let Some(item) = items.next().await {{ marigold_print_json!(item); }} }}",
         crate::MAIN_PRELUDE
     )
 }
