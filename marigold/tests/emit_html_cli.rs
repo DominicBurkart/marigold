@@ -322,6 +322,45 @@ fn a_reader_that_goes_away_early_is_not_an_error() {
     assert!(status.success());
 }
 
+#[cfg(unix)]
+#[test]
+fn a_full_disk_is_exit_two_not_silent_success_for_html() {
+    let path = temp_program("full.marigold", "range(0, 3).return");
+    let mut command = marigold();
+    command
+        .args(["emit", "--format", "html"])
+        .arg(&path)
+        .stdout(
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open("/dev/full")
+                .unwrap(),
+        )
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().unwrap();
+    let mut stderr = child.stderr.take().unwrap();
+    let reader = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stderr.read_to_end(&mut bytes);
+        bytes
+    });
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if started.elapsed() > Duration::from_secs(HANG_GUARD_SECONDS) {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("hang guard: the marigold process ran for more than {HANG_GUARD_SECONDS}s");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    let stderr = String::from_utf8_lossy(&reader.join().unwrap()).into_owned();
+    assert_eq!(status.code(), Some(2), "{stderr}");
+    assert!(stderr.contains("could not write to stdout"), "{stderr}");
+}
+
 #[test]
 fn the_documentation_mentions_the_html_format() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
