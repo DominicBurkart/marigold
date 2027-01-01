@@ -158,13 +158,13 @@ loopback. Durations are in milliseconds.
 | `struct` (required on a source) | yes | | |
 | `max_calls`: end the stream after this many calls | yes | | no limit |
 | `subscribers`: callers to wait for before starting | | yes | 1 |
-| `idle_timeout_ms`: stop when no call or caller for this long | yes | yes | never |
+| `idle_timeout_ms`: stop after this long with no caller | yes | yes | never |
 | `send_timeout_ms`: disconnect a caller that does not read | | yes | 30000 |
 | `timeout_ms`: deadline of each call | yes | yes | 30000 |
 | `max_message_bytes` | yes | yes | 65536 |
 | `max_in_flight`: concurrent calls | yes | yes | 1024 |
 | `buffer`: queued messages | yes | yes | 64 |
-| `tls_cert`, `tls_key`: serve TLS with these PEM files | yes | yes | plaintext |
+| `tls_cert`, `tls_key`: PEM files, to serve TLS | yes | yes | plaintext |
 
 A source without `max_calls` or `idle_timeout_ms` serves until the program is
 stopped. A source's items are `Request<Struct>` values from
