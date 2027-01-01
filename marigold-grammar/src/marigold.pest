@@ -12,6 +12,14 @@
 
 WHITESPACE = _{ " " | "\t" | "\r" | "\n" }
 
+// Comments are whitespace: `// ...` to the end of the line and `/* ... */` (not nested) may
+// stand wherever whitespace may, outside function bodies (a function body is Rust, where
+// comments are already part of the text). `m!()` never sees comments because rustc strips them
+// before the macro runs, so `marigold run` accepted them; this rule makes `emit`, `check` and
+// `build` accept them too. Quoted strings and the atomic rules below are not affected: `//`
+// inside a path stays part of the path.
+COMMENT = _{ ("//" ~ (!"\n" ~ ANY)*) | ("/*" ~ (!"*/" ~ ANY)* ~ "*/") }
+
 // === Program Structure ===
 //
 // A Marigold program is a sequence of top-level expressions. The grammar uses

@@ -135,9 +135,12 @@ pub fn marigold_parse(s: &str) -> Result<String, parser::MarigoldParseError> {
 /// generated offsets only against the returned `rust`. Inside `m!()` the macro sees
 /// rustc's re-printed tokens (comments dropped, whitespace normalized), wraps the
 /// generated code in `{\n` ... `\n}\n` and gives every token a call-site span, so rustc
-/// diagnostics cannot be mapped through `m!()`. Mapping them requires writing `rust`
-/// verbatim to a real file and compiling that. UNTESTED: no test expands `m!()` or
-/// compiles `rust`, so this account of rustc's behaviour is unverified. See
+/// diagnostics cannot be mapped through `m!()`: rustc reports an error in code from
+/// `m!()` as one span over the whole `marigold::m!(...)` invocation. Mapping them
+/// requires writing `rust` verbatim to a real file and compiling that, which is what
+/// `marigold build` and `marigold run` do (`marigold/tests/claims_cli.rs` checks both
+/// claims against a real rustc). Comments outside function bodies are whitespace to this
+/// parser, as they are to the macro, so the two generate the same code for them. See
 /// [`source_map`] for details.
 ///
 /// The map holds one segment per statement-level construct (stream, stream variable and its

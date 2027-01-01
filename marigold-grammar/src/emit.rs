@@ -39,7 +39,8 @@
 //!   the ones in effect for the program that produced the document (`"async-std"`, `"io"`,
 //!   `"tokio"`, sorted), so a tool that pairs the document with a compilation can notice
 //!   that it was produced for another feature set. The `marigold` command line tool is
-//!   built with `["io"]`, which is what the `m!` macro sees under `marigold run`.
+//!   built with `["io"]`, which is what the `m!` macro sees. `marigold build` and `marigold run`
+//!   compile this document's `rust` from a file, whatever features the tool was built with.
 //! * **Offsets are bytes, columns are scalar values.** A column counts Unicode scalar
 //!   values like `rustc` does, so a multibyte character takes one column but several
 //!   offsets. The `\r` of a `\r\n` line ending takes a column; a line ends at `\n`.
