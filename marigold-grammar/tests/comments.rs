@@ -441,4 +441,19 @@ mod corners {
             serde_json::to_value(&marigold_symbols(&broken_blanked).declarations).unwrap()
         );
     }
+
+    #[test]
+    fn recovery_treats_an_unterminated_comment_as_running_to_the_end() {
+        let open = "x = range(0, 5)\n/* open /* nested */\ny = range(1, 2)\nx.return\n";
+        let symbols = marigold_symbols(open);
+        assert_eq!(
+            symbols.declarations.len(),
+            0,
+            "`y` is inside the comment that never closes, and so is the end of the chunk that \
+             holds `x`: {:?}",
+            symbols.declarations
+        );
+        let closed = "x = range(0, 5)\n/* open /* nested */ */\ny = range(1, 2)\nx.return\n";
+        assert_eq!(marigold_symbols(closed).declarations.len(), 2);
+    }
 }
