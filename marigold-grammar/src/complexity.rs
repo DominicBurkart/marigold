@@ -1747,8 +1747,20 @@ fn class_degree(class: &ComplexityClass) -> Option<u64> {
 
 fn is_capped(count: &Symbolic) -> bool {
     match count {
-        Symbolic::Min(_, cap) => is_constant_count(cap),
+        Symbolic::Min(a, b) => [a, b]
+            .iter()
+            .any(|side| is_constant_count(side) || is_capped(side)),
         Symbolic::Filtered(inner) => is_capped(inner),
+        Symbolic::Permutations { k: 0, .. } | Symbolic::Combinations { k: 0, .. } => true,
+        Symbolic::Permutations { n, .. }
+        | Symbolic::PermutationsWithReplacement { n, .. }
+        | Symbolic::Combinations { n, .. } => is_capped(n),
+        Symbolic::Sum(parts) | Symbolic::Product(parts) => {
+            parts.iter().any(is_capped)
+                && parts
+                    .iter()
+                    .all(|part| is_constant_count(part) || is_capped(part))
+        }
         _ => false,
     }
 }
@@ -1847,7 +1859,7 @@ fn combinatorial_work_class(input: &Symbolic, k: u64, single: ComplexityClass) -
         return ComplexityClass::Unknown;
     }
     match count_degree(input) {
-        Some(degree) if degree > 1 && k > 0 && !is_capped(input) => {
+        Some(degree) if degree > 1 && k > 0 => {
             ComplexityClass::OPolynomial(degree.saturating_mul(k))
         }
         _ => single,
@@ -1855,10 +1867,13 @@ fn combinatorial_work_class(input: &Symbolic, k: u64, single: ComplexityClass) -
 }
 
 fn step_work_class(cardinality: &Symbolic, kind: &StreamFunctionKind) -> ComplexityClass {
-    if is_constant_count(cardinality) {
+    if is_constant_count(cardinality) || is_capped(cardinality) {
         return ComplexityClass::O1;
     }
     match kind {
+        StreamFunctionKind::Permutations(0) | StreamFunctionKind::Combinations(0) => {
+            ComplexityClass::O1
+        }
         StreamFunctionKind::Permutations(k) => {
             combinatorial_work_class(cardinality, *k, ComplexityClass::OPermutational(*k))
         }
@@ -1874,7 +1889,7 @@ fn step_work_class(cardinality: &Symbolic, kind: &StreamFunctionKind) -> Complex
 }
 
 fn step_space_class(cardinality: &Symbolic, kind: &StreamFunctionKind) -> ComplexityClass {
-    if is_constant_count(cardinality) {
+    if is_constant_count(cardinality) || is_capped(cardinality) {
         return ComplexityClass::O1;
     }
     match kind {
@@ -4106,6 +4121,34 @@ mod product {
                 ComplexityClass::Unknown,
                 "{text}"
             );
+        }
+    }
+
+    #[test]
+    fn a_count_is_capped_when_a_cap_bounds_every_part_that_grows() {
+        for text in [
+            "min($n, 5)",
+            "min(5, $n)",
+            "min(min($n, 5), $m)",
+            "C(min($n, 5), 2)",
+            "min($n, 5) + 3",
+            "min($n, 5) * min($m, 3)",
+            "C($n, 0)",
+            "P($n, 0)",
+            "\u{2264}min($n, 5)",
+        ] {
+            assert!(is_capped(&count(text)), "{text}");
+        }
+        for text in [
+            "\u{2264}5",
+            "C(\u{2264}5, 2)",
+            "min($n, $m)",
+            "min($n, 5) + $m",
+            "min($n, 5) * $m",
+            "5",
+            "$n^0",
+        ] {
+            assert!(!is_capped(&count(text)), "{text}");
         }
     }
 

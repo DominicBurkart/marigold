@@ -1,4 +1,4 @@
-use marigold_grammar::complexity::ComplexityClass::{OCombinatorial, OPermutational, ON};
+use marigold_grammar::complexity::ComplexityClass::{O1, ON};
 use marigold_grammar::complexity::StreamComplexity;
 use marigold_grammar::sizes::InputSizes;
 use marigold_grammar::{marigold_analyze, marigold_analyze_with_sizes};
@@ -59,7 +59,7 @@ fn a_stage_after_combinations_of_a_cap_is_not_charged() {
     let collected = exact(".keep_first_n(5, c).combinations(2)");
     let mapped = sized(".keep_first_n(5, c).combinations(2).map(g)");
     assert_eq!(mapped.exact_time.to_string(), collected);
-    assert_eq!(mapped.time_class, OCombinatorial(2));
+    assert_eq!(mapped.time_class, ON);
 }
 
 #[test]
@@ -68,10 +68,10 @@ fn a_stage_before_the_cap_is_still_charged_the_input() {
 }
 
 #[test]
-fn permutations_of_a_cap_keep_their_single_stage_class() {
+fn permutations_of_a_cap_take_constant_work() {
     let stream = sized(".keep_first_n(5, c).permutations(2)");
-    assert_eq!(stream.time_class, OPermutational(2));
-    assert_eq!(stream.space_class, ON);
+    assert_eq!(stream.time_class, ON);
+    assert_eq!(stream.space_class, O1);
 }
 
 proptest! {

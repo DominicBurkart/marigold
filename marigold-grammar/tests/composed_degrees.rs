@@ -103,10 +103,9 @@ fn space_after_a_capped_composed_count_is_not_promoted_to_its_degree() {
 }
 
 #[test]
-fn choosing_none_of_a_composed_count_keeps_the_single_stage_class() {
+fn choosing_none_of_a_composed_count_takes_constant_work() {
     let exact = sized(".combinations(3).combinations(0)")
         .exact_time
         .to_string();
-    assert!(exact.contains("C(n,0)"), "{exact}");
-    assert!(!exact.contains("n^0"), "{exact}");
+    assert_eq!(exact, "O(C(n,3) + n)");
 }
