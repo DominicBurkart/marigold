@@ -82,6 +82,48 @@ fn an_error_in_a_function_body_points_at_the_marigold_line_and_column() {
 }
 
 #[test]
+fn an_unterminated_string_or_comment_in_a_function_body_points_at_its_opening_delimiter() {
+    if real::skipped() {
+        return;
+    }
+    let sb = Sandbox::new("e2e-unterminated");
+    let cases = [
+        (
+            "unterminated_string",
+            "fn f(x: i32) -> String { \"abc.to_string() }\nrange(0, 3).map(f).return\n",
+            "\"abc",
+            "error[E0765]: unterminated double quote string\n",
+            "^ ",
+        ),
+        (
+            "unterminated_comment",
+            "fn f(x: i32) -> i32 {\n    /* x }\nrange(0, 3).map(f).return\n",
+            "/* x",
+            "error[E0758]: unterminated block comment\n",
+            "^^ ",
+        ),
+    ];
+    for (name, src, at, message, carets) in cases {
+        let file = format!("{name}.marigold");
+        sb.write(&file, src);
+        let out = build(&sb, &[], &file);
+        assert_eq!(code(&out), 1, "{name}: {}", text(&out.stderr));
+        let err = text(&out.stderr);
+        let (line, col) = line_col(src, at);
+        assert!(err.contains(message), "{name}: {err}");
+        assert!(
+            err.contains(&format!("--> {file}:{line}:{col} [d1]\n")),
+            "{name}: {err}"
+        );
+        assert!(
+            !err.contains("stale") && !err.contains("no source location"),
+            "{name}: {err}"
+        );
+        assert!(err.contains(carets.trim_end()), "{name}: {err}");
+    }
+}
+
+#[test]
 fn the_json_report_of_a_real_build_is_one_document_with_exact_ranges() {
     if real::skipped() {
         return;

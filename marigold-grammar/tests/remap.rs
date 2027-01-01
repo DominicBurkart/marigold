@@ -1308,6 +1308,62 @@ fn corrupt_text(mut sp: RustcSpan, f: impl FnOnce(&mut Value)) -> RustcSpan {
     sp
 }
 
+/// A span as rustc's lexer makes it for an unterminated token: from the opener to the end of the
+/// file, whose last line it reports with the column after the final `\n` (verified on rustc 1.100).
+fn to_end_of_file(file_text: &str, start: usize) -> RustcSpan {
+    let trimmed = file_text.trim_end_matches('\n');
+    let exact = rustc_span("gen.rs", trimmed, start, trimmed.len(), true);
+    corrupt_text(exact, |v| {
+        v["byte_end"] = json!(file_text.len());
+        v["column_end"] = json!(v["column_end"].as_u64().unwrap() + 1);
+        let last = v["text"].as_array().unwrap().len() - 1;
+        v["text"][last]["highlight_end"] =
+            json!(v["text"][last]["highlight_end"].as_u64().unwrap() + 1);
+    })
+}
+
+#[test]
+fn an_unterminated_string_or_comment_in_a_function_body_maps_to_its_opening_delimiter() {
+    for (src, needle, opener, at) in [
+        (
+            "fn f(x: i32) -> String { \"abc.to_string() }\nrange(0, 3).map(f).return",
+            "\"",
+            "\"",
+            (1, 26),
+        ),
+        (
+            "fn f(x: i32) -> i32 {\n    /* x }\nrange(0, 3).map(f).return",
+            "/*",
+            "/*",
+            (2, 5),
+        ),
+        (
+            "fn f(x: i32) -> i32 { let s = r#\"a }\nrange(0, 3).map(f).return",
+            "r#\"",
+            "r",
+            (1, 31),
+        ),
+    ] {
+        let program = marigold_generate(src).unwrap();
+        assert!(program.rust.ends_with('\n'), "{src}");
+        let start = program.rust.find(needle).unwrap();
+        let span = to_end_of_file(&program.rust, start);
+        let mapped = map_one(src, &program, "", &span);
+        assert_mapped(src, &mapped, Exact, opener, at);
+    }
+}
+
+#[test]
+fn a_span_to_the_end_of_the_file_that_does_not_start_a_token_stays_stale() {
+    let (src, program) = mini();
+    let plus = program.rust.find('+').unwrap();
+    let span = to_end_of_file(&program.rust, plus);
+    assert_unmapped(
+        &map_one(&src, &program, "", &span),
+        UnmappedReason::StaleGeneratedFile,
+    );
+}
+
 #[test]
 fn d07_line_column_and_text_are_a_checksum_of_the_generated_file() {
     let (src, program) = mini();
