@@ -3178,7 +3178,7 @@ fn check_hints(fx: &Fx, mapped: &[MappedDiagnostic], o: &RenderOptions) -> usize
                 assert_eq!(p.only.len(), 1, "{context}");
                 assert_eq!(p.detail, Detail::Snippet, "{context}");
                 assert_eq!(p.show_noise, o.show_noise, "{context}");
-                only_and_its_echoes(&again, &again_json, &p.only, &context);
+                only_and_its_echoes(&again, &again_json, &p.only, context);
             }
             "list them all" | "list_omitted" => {
                 assert_eq!(p.detail, Detail::Summary, "{context}");
@@ -3190,7 +3190,7 @@ fn check_hints(fx: &Fx, mapped: &[MappedDiagnostic], o: &RenderOptions) -> usize
                 assert_eq!(p.only.len(), 1, "{context}");
                 assert!(from.is_some_and(|f| p.detail > f), "{context}");
                 assert_eq!(p.show_noise, o.show_noise, "{context}");
-                only_and_its_echoes(&again, &again_json, &p.only, &context);
+                only_and_its_echoes(&again, &again_json, &p.only, context);
                 assert_eq!(
                     again_json["diagnostics"][0]["disclosure"]["level"],
                     p.detail.number(),
