@@ -1,5 +1,5 @@
-//! HTTP input and output. [`server`] is the runtime behind `read_http_server` and
-//! `write_http_server`.
+//! `std.net.http`. [`server`] is the runtime behind `std.net.http.serve` and
+//! `std.net.http.publish`.
 
 use std::fmt;
 use std::pin::Pin;
@@ -31,6 +31,8 @@ pub enum Error {
     Config(String),
     /// Binding or serving a socket failed.
     Transport(String),
+    /// A value could not be encoded.
+    Encode(String),
 }
 
 impl fmt::Display for Error {
@@ -38,6 +40,7 @@ impl fmt::Display for Error {
         match self {
             Error::Config(message) => write!(f, "invalid HTTP configuration: {message}"),
             Error::Transport(message) => write!(f, "HTTP transport error: {message}"),
+            Error::Encode(message) => write!(f, "could not encode an HTTP body: {message}"),
         }
     }
 }

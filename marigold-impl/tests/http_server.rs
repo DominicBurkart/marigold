@@ -1,4 +1,4 @@
-#![cfg(all(feature = "http-server", not(target_family = "wasm")))]
+#![cfg(all(feature = "net-http-server", not(target_family = "wasm")))]
 
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -7,8 +7,8 @@ use futures::{Stream, StreamExt};
 use http_body_util::{BodyExt, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper_util::rt::TokioIo;
-use marigold_impl::http::server::{self, Config, Server};
-use marigold_impl::http::Error;
+use marigold_impl::net::http::server::{self, Config, Server};
+use marigold_impl::net::http::Error;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::task::JoinHandle;
@@ -82,7 +82,7 @@ async fn finished<T>(handle: JoinHandle<T>) -> T {
 #[tokio::test]
 async fn raw_bodies_are_items_and_the_request_limit_ends_the_stream() {
     let (server, address) = bind(config().max_requests(3)).await;
-    let items = collect(server.receive_raw());
+    let items = collect(server.ingest_raw());
     let binary = [0_u8, 159, 146, 150, b'\n'];
     for body in [&binary[..], b"{not json", b""] {
         let response = request(address, "POST", "/", body.to_vec()).await;
@@ -97,8 +97,14 @@ async fn raw_bodies_are_items_and_the_request_limit_ends_the_stream() {
 
 #[tokio::test]
 async fn bad_requests_get_a_status_and_add_nothing() {
-    let (server, address) = bind(config().path("/rows").max_body_bytes(64).max_requests(2)).await;
-    let items = collect(server.receive_json::<Row>());
+    let (server, address) = bind(
+        config()
+            .route("POST", "/rows")
+            .max_body_bytes(64)
+            .max_requests(2),
+    )
+    .await;
+    let items = collect(server.ingest_json::<Row>());
     assert_eq!(status(address, "POST", "/", "[]").await, 404);
     assert_eq!(status(address, "GET", "/rows", "").await, 405);
     assert_eq!(status(address, "POST", "/rows", "nope").await, 400);
@@ -118,7 +124,7 @@ async fn bad_requests_get_a_status_and_add_nothing() {
         200
     );
     assert_eq!(
-        status(address, "PUT", "/rows?q=1", r#"{"a":3,"b":"z"}"#).await,
+        status(address, "POST", "/rows?q=1", r#"{"a":3,"b":"z"}"#).await,
         200
     );
     assert_eq!(
@@ -131,7 +137,7 @@ async fn bad_requests_get_a_status_and_add_nothing() {
 #[tokio::test]
 async fn a_chunked_body_over_the_limit_is_refused() {
     let (server, address) = bind(config().max_body_bytes(8)).await;
-    let _items = server.receive_raw();
+    let _items = server.ingest_raw();
     let mut socket = TcpStream::connect(address).await.unwrap();
     socket
         .write_all(b"POST / HTTP/1.1\r\nhost: x\r\ntransfer-encoding: chunked\r\n\r\n10\r\n0123456789abcdef\r\n0\r\n\r\n")
@@ -145,7 +151,7 @@ async fn a_chunked_body_over_the_limit_is_refused() {
 #[tokio::test]
 async fn csv_bodies_have_their_own_headers() {
     let (server, address) = bind(config().max_requests(2)).await;
-    let items = collect(server.receive_csv::<Row>());
+    let items = collect(server.ingest_csv::<Row>());
     assert_eq!(status(address, "POST", "/", "a,b\nno,x\n").await, 400);
     assert_eq!(status(address, "POST", "/", "a,b\n1,x\n2,y\n").await, 200);
     assert_eq!(status(address, "POST", "/", "b,a\nz,3\n").await, 200);
@@ -158,7 +164,7 @@ async fn csv_bodies_have_their_own_headers() {
 #[tokio::test]
 async fn concurrent_callers_are_all_accepted() {
     let (server, address) = bind(config().max_requests(100)).await;
-    let items = collect(server.receive_json::<u32>());
+    let items = collect(server.ingest_json::<u32>());
     let callers: Vec<_> = (0..100)
         .map(|i| tokio::spawn(async move { status(address, "POST", "/", &i.to_string()).await }))
         .collect();
@@ -173,7 +179,7 @@ async fn concurrent_callers_are_all_accepted() {
 #[tokio::test]
 async fn a_slow_pipeline_delays_responses() {
     let (server, address) = bind(config()).await;
-    let mut items = server.receive_json::<u32>();
+    let mut items = server.ingest_json::<u32>();
     let mut accepted = 0;
     let blocked = loop {
         let mut caller = tokio::spawn(async move { status(address, "POST", "/", "1").await });
@@ -191,7 +197,7 @@ async fn a_slow_pipeline_delays_responses() {
 #[tokio::test]
 async fn dropping_the_input_stops_the_server() {
     let (server, address) = bind(config()).await;
-    drop(server.receive_raw());
+    drop(server.ingest_raw());
     tokio::time::timeout(Duration::from_secs(20), async {
         while TcpStream::connect(address).await.is_ok() {
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -203,8 +209,8 @@ async fn dropping_the_input_stops_the_server() {
 
 #[tokio::test]
 async fn the_output_serves_the_stream_once() {
-    let (server, address) = bind(config().path("/out")).await;
-    let output = tokio::spawn(server.serve_json(futures::stream::iter(0..1000_u32)));
+    let (server, address) = bind(config().route("POST", "/out")).await;
+    let output = tokio::spawn(server.publish_json(futures::stream::iter(0..1000_u32)));
     assert_eq!(status(address, "GET", "/", "").await, 404);
     assert_eq!(status(address, "POST", "/out", "").await, 405);
     let response = request(address, "GET", "/out", "").await;
@@ -212,28 +218,28 @@ async fn the_output_serves_the_stream_once() {
     assert_eq!(response.headers()["content-type"], "application/json");
     let items: Vec<u32> = serde_json::from_str(&text(response).await).unwrap();
     assert_eq!(items, (0..1000).collect::<Vec<_>>());
-    finished(output).await;
+    finished(output).await.unwrap();
 }
 
 #[tokio::test]
 async fn the_output_waits_for_its_callers_and_sends_each_everything() {
     let (server, address) = bind(config().callers(3)).await;
     let rows = vec![row(1, "x"), row(2, "y")];
-    let output = tokio::spawn(server.serve_csv(futures::stream::iter(rows)));
+    let output = tokio::spawn(server.publish_csv(futures::stream::iter(rows)));
     let callers: Vec<_> = (0..3)
         .map(|_| tokio::spawn(async move { text(request(address, "GET", "/", "").await).await }))
         .collect();
     for caller in callers {
         assert_eq!(finished(caller).await, "a,b\n1,x\n2,y\n");
     }
-    finished(output).await;
+    finished(output).await.unwrap();
 }
 
 #[tokio::test]
 async fn late_callers_are_refused_and_live_items_are_not_held_back() {
     let (server, address) = bind(config()).await;
     let (sender, receiver) = futures::channel::mpsc::unbounded::<&str>();
-    let output = tokio::spawn(server.serve_raw(receiver));
+    let output = tokio::spawn(server.publish_raw(receiver));
     let mut first = request(address, "GET", "/", "").await.into_body();
     sender.unbounded_send("one").unwrap();
     let frame = tokio::time::timeout(Duration::from_secs(20), first.frame())
@@ -245,14 +251,14 @@ async fn late_callers_are_refused_and_live_items_are_not_held_back() {
     assert_eq!(status(address, "GET", "/", "").await, 409);
     drop(sender);
     assert!(first.frame().await.is_none());
-    finished(output).await;
+    finished(output).await.unwrap();
 }
 
 #[tokio::test]
 async fn an_abandoned_output_does_not_look_complete() {
     let (server, address) = bind(config()).await;
     let items = futures::stream::iter(["one"]).chain(futures::stream::pending());
-    let output = tokio::spawn(server.serve_raw(items));
+    let output = tokio::spawn(server.publish_raw(items));
     let mut body = request(address, "GET", "/", "").await.into_body();
     assert!(body.frame().await.unwrap().is_ok());
     output.abort();
@@ -263,10 +269,10 @@ async fn an_abandoned_output_does_not_look_complete() {
 async fn an_output_whose_callers_leave_finishes() {
     let (server, address) = bind(config()).await;
     let items = futures::stream::repeat_with(|| vec![0_u8; 1 << 16]);
-    let output = tokio::spawn(server.serve_raw(items));
+    let output = tokio::spawn(server.publish_raw(items));
     let response = request(address, "GET", "/", "").await;
     drop(response);
-    finished(output).await;
+    assert!(matches!(finished(output).await, Err(Error::Transport(_))));
 }
 
 #[tokio::test]
@@ -278,7 +284,9 @@ async fn configuration_errors() {
         Err(Error::Transport(_))
     ));
     for bad in [
-        config().path("rows"),
+        config().route("POST", "rows"),
+        config().route("PO ST", "/"),
+        config().max_in_flight(0),
         config().max_requests(0),
         config().callers(0),
         config().tls("/does/not/exist.pem", "/does/not/exist.pem"),
@@ -288,9 +296,82 @@ async fn configuration_errors() {
 }
 
 #[tokio::test]
-#[should_panic(expected = "could not start an HTTP server")]
-async fn an_unbindable_address_panics() {
-    let _ = server::read_raw(Config::new("not an address")).await;
+async fn startup_failures_are_errors_not_panics() {
+    let items: Vec<_> = server::ingest_raw(Config::new("not an address"))
+        .await
+        .collect()
+        .await;
+    assert!(matches!(items[..], [Err(Error::Transport(_))]));
+    assert_eq!(
+        server::exchange_raw(Config::new("not an address"))
+            .await
+            .count()
+            .await,
+        0
+    );
+    server::publish_raw(futures::stream::iter(["x"]), Config::new("not an address"))
+        .count()
+        .await;
+}
+
+#[tokio::test]
+async fn each_caller_gets_the_reply_to_its_own_request() {
+    let (server, address) = bind(config().max_requests(50)).await;
+    let exchanges = server.exchange_json::<u32>();
+    // Answer out of order, so that replies cannot be matched by position.
+    let pipeline = tokio::spawn(async move {
+        let doubled = exchanges
+            .map(|exchange| async move {
+                let exchange = exchange.map(|n| n * 2);
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                exchange
+            })
+            .buffer_unordered(16);
+        server::respond_json(doubled, 201).count().await
+    });
+    let callers: Vec<_> = (0..50_u32)
+        .map(|i| {
+            tokio::spawn(async move {
+                let response = request(address, "POST", "/", i.to_string()).await;
+                assert_eq!(response.status(), 201);
+                assert_eq!(response.headers()["content-type"], "application/json");
+                assert_eq!(text(response).await, (i * 2).to_string());
+            })
+        })
+        .collect();
+    for caller in callers {
+        finished(caller).await;
+    }
+    finished(pipeline).await;
+}
+
+#[tokio::test]
+async fn dropped_and_late_requests_get_a_status() {
+    let (server, address) = bind(config().timeout(Duration::from_millis(300))).await;
+    let mut exchanges = server.exchange_raw();
+    let dropped = tokio::spawn(async move { status(address, "POST", "/", "a").await });
+    drop(exchanges.next().await.unwrap());
+    assert_eq!(finished(dropped).await, 500);
+    let late = tokio::spawn(async move { status(address, "POST", "/", "b").await });
+    let exchange = exchanges.next().await.unwrap();
+    assert_eq!(finished(late).await, 504);
+    server::respond_raw(futures::stream::iter([exchange]), 200)
+        .count()
+        .await;
+}
+
+#[tokio::test]
+async fn a_slow_body_is_cut_off() {
+    let (server, address) = bind(config().timeout(Duration::from_millis(300))).await;
+    let _items = server.ingest_raw();
+    let mut socket = TcpStream::connect(address).await.unwrap();
+    socket
+        .write_all(b"POST / HTTP/1.1\r\nhost: x\r\ncontent-length: 4\r\n\r\na")
+        .await
+        .unwrap();
+    let mut response = [0; 12];
+    socket.read_exact(&mut response).await.unwrap();
+    assert_eq!(&response, b"HTTP/1.1 408");
 }
 
 #[tokio::test]
@@ -307,7 +388,7 @@ async fn tls() {
     std::fs::write(&key, certified.signing_key.serialize_pem()).unwrap();
 
     let (server, address) = bind(config().tls(&certificate, &key).max_requests(1)).await;
-    let items = collect(server.receive_raw());
+    let items = collect(server.ingest_raw());
 
     let mut roots = rustls::RootCertStore::empty();
     roots.add(certified.cert.der().clone()).unwrap();

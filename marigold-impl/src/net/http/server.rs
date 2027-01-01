@@ -1,44 +1,54 @@
-//! Marigold as an HTTP server.
+//! Marigold as an HTTP server: `std.net.http.serve` and `std.net.http.publish`.
 //!
-//! # Input
+//! # Requests
 //!
-//! [`read_raw`], [`read_csv`] and [`read_json`] accept `POST` and `PUT` requests on one
-//! path. A raw body is one item; a CSV or JSON body is one item per record. The caller gets
+//! One route, a method and a path, is served. There are two ways to consume its requests:
 //!
-//! * `200` once the items of its request are queued for the pipeline,
-//! * `400` if the body does not decode, in which case none of it enters the pipeline,
-//! * `404` or `405` for another path or method,
-//! * `408` if the body takes longer than 30 seconds to arrive,
-//! * `413` if the body is larger than [`Config::max_body_bytes`] (2 MiB by default),
-//! * `503` if [`Config::max_requests`] has been reached.
+//! * **Request and response** ([`exchange_raw`], [`exchange_json`]): every item is an
+//!   [`Exchange`], which carries the body and the means to answer that caller.
+//!   [`Exchange::map`] keeps the reply attached, and [`respond_raw`] or [`respond_json`]
+//!   answers. An exchange which is dropped answers `500`.
+//! * **Ingest** ([`ingest_raw`], [`ingest_csv`], [`ingest_json`]): the caller gets `200` as
+//!   soon as its body is queued, and the items are plain values. A CSV body gives one item
+//!   per record, a JSON body one per element of an array or else the single value.
 //!
-//! Replying with the result of the pipeline is not possible: stages such as `filter`,
-//! `fold` or `combinations` do not keep track of which request an item came from.
+//! | status | when |
+//! | --- | --- |
+//! | 400 | the body does not decode; none of it enters the pipeline |
+//! | 404 / 405 | another path / another method |
+//! | 408 | the body does not arrive within the deadline |
+//! | 413 | the body is larger than [`Config::max_body_bytes`] (64 KiB) |
+//! | 500 | the pipeline dropped the request, or its reply could not be encoded |
+//! | 503 | [`Config::max_requests`] has been reached |
+//! | 504 | the pipeline did not answer within [`Config::timeout`] (30 s) |
 //!
-//! The queue is bounded, so a slow pipeline delays responses. At most 64 requests are
-//! processed at once. The stream ends after [`Config::max_requests`] accepted requests, and
-//! never ends without that limit.
+//! At most [`Config::max_in_flight`] (1024) requests and connections are handled at once,
+//! and the queue to the pipeline is bounded. The stream ends after
+//! [`Config::max_requests`] requests, and never ends without that limit.
 //!
-//! # Output
+//! # Publishing
 //!
-//! [`write_raw`], [`write_csv`] and [`write_json`] serve the stream as the response body of
-//! a `GET` request. Items are not consumed until [`Config::callers`] callers (1 by default)
-//! are connected, then each of them receives every item, as it is produced, at the pace of
-//! the slowest. Later callers get `409`. The server stops once the stream has been sent. A
-//! caller which disconnects, or reads nothing for 60 seconds, is dropped; if none are left,
-//! the rest of the stream is discarded.
+//! [`publish_raw`], [`publish_csv`] and [`publish_json`] serve a stream as the response
+//! body of a `GET` request. Items are not consumed until [`Config::callers`] callers (1 by
+//! default) are connected, then each of them receives every item, as it is produced, at
+//! the pace of the slowest. Later callers get `409`. The server stops once the stream has
+//! been sent. A caller which disconnects, or reads nothing for 60 seconds, is dropped; if
+//! none are left, the rest of the stream is discarded.
 //!
 //! # Failures
 //!
-//! Failing to bind the address or to load the certificate panics, as failing to open a file
-//! does for `read_file`. Nothing a caller sends causes a panic.
+//! Nothing here panics because of the network or a caller. [`Server::bind`] returns
+//! configuration, certificate and bind errors. The functions which back the language, having
+//! no way to return them, print them to standard error; an ingest stream then yields the
+//! error as its only item, and the others end.
 //!
 //! These functions need a Tokio runtime.
 
 use std::convert::Infallible;
+use std::fmt;
 use std::future::Future;
 use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -55,57 +65,65 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{mpsc, watch, Notify, Semaphore};
+use tokio::sync::{mpsc, oneshot, watch, Notify, Semaphore};
 use tokio::task::{JoinHandle, JoinSet};
-use tokio::time::timeout;
-use tokio_rustls::rustls;
-use tokio_rustls::rustls::pki_types::pem::PemObject;
-use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer};
+use tokio::time::{timeout, timeout_at, Instant};
 use tokio_rustls::TlsAcceptor;
 
 use super::{codec, Error, ItemStream, Version};
+use crate::net::tls;
 
-const DEFAULT_MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
-const MAX_REQUESTS_IN_FLIGHT: usize = 64;
-const MAX_CONNECTIONS: usize = 256;
+const DEFAULT_MAX_BODY_BYTES: usize = 64 * 1024;
+const DEFAULT_MAX_IN_FLIGHT: usize = 1024;
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Decoded request bodies waiting for the pipeline.
-const QUEUED_REQUESTS: usize = 16;
+const QUEUED_REQUESTS: usize = 64;
 /// Chunks waiting to be sent to one caller.
 const QUEUED_CHUNKS: usize = 16;
 const ITEMS_PER_CHUNK: usize = 128;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
-const BODY_TIMEOUT: Duration = Duration::from_secs(30);
 const STALL_TIMEOUT: Duration = Duration::from_secs(60);
-const DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Where and how to serve.
 #[derive(Debug, Clone)]
 pub struct Config {
     address: String,
+    method: String,
     path: String,
     version: Version,
     tls: Option<(PathBuf, PathBuf)>,
     max_requests: Option<u64>,
     max_body_bytes: usize,
+    max_in_flight: usize,
+    timeout: Duration,
     callers: usize,
 }
 
 impl Config {
-    /// Serve `path` `/` on `address`, which is a `host:port` to bind.
+    /// Serve `POST /` on `address`, which is a `host:port` to bind. `:port` binds every
+    /// IPv4 interface.
     pub fn new(address: impl Into<String>) -> Self {
+        let mut address = address.into();
+        if address.starts_with(':') {
+            address.insert_str(0, "0.0.0.0");
+        }
         Self {
-            address: address.into(),
+            address,
+            method: "POST".to_string(),
             path: "/".to_string(),
             version: Version::Auto,
             tls: None,
             max_requests: None,
             max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+            max_in_flight: DEFAULT_MAX_IN_FLIGHT,
+            timeout: DEFAULT_TIMEOUT,
             callers: 1,
         }
     }
 
-    /// The only path which is served.
-    pub fn path(mut self, path: impl Into<String>) -> Self {
+    /// The method and path of the requests to consume. Publishing ignores the method.
+    pub fn route(mut self, method: impl Into<String>, path: impl Into<String>) -> Self {
+        self.method = method.into();
         self.path = path.into();
         self
     }
@@ -122,19 +140,31 @@ impl Config {
         self
     }
 
-    /// End the input after this many accepted requests.
+    /// End the stream after this many requests.
     pub fn max_requests(mut self, requests: u64) -> Self {
         self.max_requests = Some(requests);
         self
     }
 
-    /// The largest request body the input accepts.
+    /// The largest request body accepted.
     pub fn max_body_bytes(mut self, bytes: usize) -> Self {
         self.max_body_bytes = bytes;
         self
     }
 
-    /// How many callers the output waits for before it starts.
+    /// How many requests, and how many connections, are handled at once.
+    pub fn max_in_flight(mut self, requests: usize) -> Self {
+        self.max_in_flight = requests;
+        self
+    }
+
+    /// The deadline for one request, from its arrival to its response.
+    pub fn timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
+    /// How many callers publishing waits for before it starts.
     pub fn callers(mut self, callers: usize) -> Self {
         self.callers = callers;
         self
@@ -150,14 +180,22 @@ struct Reply {
 }
 
 impl Reply {
-    fn text(status: StatusCode, message: impl Into<String>) -> Self {
+    fn new(status: StatusCode, content_type: &'static str, body: Bytes) -> Self {
         Reply {
             status,
-            content_type: "text/plain; charset=utf-8",
-            body: Full::new(Bytes::from(message.into()))
+            content_type,
+            body: Full::new(body)
                 .map_err(|never: Infallible| match never {})
                 .boxed_unsync(),
         }
+    }
+
+    fn text(status: StatusCode, message: impl Into<String>) -> Self {
+        Reply::new(
+            status,
+            "text/plain; charset=utf-8",
+            Bytes::from(message.into()),
+        )
     }
 }
 
@@ -182,43 +220,33 @@ pub struct Server {
     tls: Option<TlsAcceptor>,
 }
 
-fn load_tls(certificate: &Path, key: &Path, version: Version) -> Result<TlsAcceptor, Error> {
-    let error = |path: &Path, e: &dyn std::fmt::Display| {
-        Error::Config(format!("could not load {}: {e}", path.display()))
-    };
-    let chain = CertificateDer::pem_file_iter(certificate)
-        .and_then(Iterator::collect::<Result<Vec<_>, _>>)
-        .map_err(|e| error(certificate, &e))?;
-    if chain.is_empty() {
-        return Err(error(certificate, &"no certificates in file"));
-    }
-    let private_key = PrivateKeyDer::from_pem_file(key).map_err(|e| error(key, &e))?;
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let mut tls = rustls::ServerConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .and_then(|builder| {
-            builder
-                .with_no_client_auth()
-                .with_single_cert(chain, private_key)
-        })
-        .map_err(|e| error(certificate, &e))?;
-    tls.alpn_protocols = match version {
-        Version::Auto | Version::Http1 => vec![b"http/1.1".to_vec()],
-    };
-    Ok(TlsAcceptor::from(Arc::new(tls)))
-}
-
 impl Server {
     /// Load the certificate and bind the address.
     pub async fn bind(config: Config) -> Result<Self, Error> {
         if !config.path.starts_with('/') {
             return Err(Error::Config("the path must start with '/'".to_string()));
         }
-        if config.callers == 0 || config.max_requests == Some(0) || config.max_body_bytes == 0 {
-            return Err(Error::Config("limits must be at least 1".to_string()));
+        if Method::from_bytes(config.method.as_bytes()).is_err() {
+            return Err(Error::Config(format!("invalid method '{}'", config.method)));
+        }
+        if config.callers == 0
+            || config.max_requests == Some(0)
+            || config.max_body_bytes == 0
+            || config.max_in_flight == 0
+            || config.max_in_flight > Semaphore::MAX_PERMITS
+            || config.timeout.is_zero()
+        {
+            return Err(Error::Config("a limit is out of range".to_string()));
         }
         let tls = match &config.tls {
-            Some((certificate, key)) => Some(load_tls(certificate, key, config.version)?),
+            Some((certificate, key)) => {
+                let alpn: &[&[u8]] = match config.version {
+                    Version::Auto | Version::Http1 => &[b"http/1.1"],
+                };
+                let tls = tls::server_config(certificate, key, alpn)
+                    .map_err(|e| Error::Config(e.to_string()))?;
+                Some(TlsAcceptor::from(Arc::new(tls)))
+            }
             None => None,
         };
         let listener = TcpListener::bind(&config.address)
@@ -243,21 +271,25 @@ impl Server {
         tokio::spawn(accept_tcp(self, handler, stop))
     }
 
-    /// The input stream: `decode` turns a request body into items.
-    pub fn receive_with<T, D, F>(self, decode: D) -> ItemStream<T>
+    /// Queue what `decode` makes of each accepted request body. A `decode` failure is the
+    /// message of a `400` response.
+    fn receive<Q, D, F>(self, decode: D) -> ItemStream<Q>
     where
-        T: Send + 'static,
+        Q: Send + 'static,
         D: Fn(Bytes) -> F + Send + Sync + 'static,
-        F: Future<Output = Result<Vec<T>, String>> + Send + 'static,
+        F: Future<Output = Result<(Q, Answer), String>> + Send + 'static,
     {
-        let (queue, batches) = mpsc::channel(QUEUED_REQUESTS);
+        let config = &self.config;
+        let (queue, items) = mpsc::channel(QUEUED_REQUESTS.min(config.max_in_flight));
         let (stop, stopped) = watch::channel(false);
         let handler = Arc::new(Receiver {
-            path: self.config.path.clone(),
-            max_requests: self.config.max_requests,
-            max_body_bytes: self.config.max_body_bytes,
+            method: config.method.clone(),
+            path: config.path.clone(),
+            max_requests: config.max_requests,
+            max_body_bytes: config.max_body_bytes,
+            timeout: config.timeout,
             accepted: Mutex::new(0),
-            in_flight: Semaphore::new(MAX_REQUESTS_IN_FLIGHT),
+            in_flight: Semaphore::new(config.max_in_flight),
             queue: Mutex::new(Some(queue.clone())),
             stop,
             decode,
@@ -275,21 +307,53 @@ impl Server {
             let _ = server.await;
             handler.queue.lock().expect("queue lock").take();
         });
-        Box::pin(
-            stream::unfold(batches, |mut batches| async {
-                batches.recv().await.map(|batch| (batch, batches))
-            })
-            .flat_map(|batch: Vec<T>| stream::iter(batch.into_iter().map(Ok))),
-        )
+        Box::pin(stream::unfold(items, |mut items| async {
+            items.recv().await.map(|item| (Ok(item), items))
+        }))
     }
 
-    /// Serve `chunks` to the callers of the output, then stop.
-    pub async fn serve_chunks<S>(self, content_type: &'static str, chunks: S)
+    /// Queue the items of each request, answering `200`.
+    fn ingest<T, D, F>(self, decode: D) -> ItemStream<T>
     where
-        S: Stream<Item = Vec<u8>>,
+        T: Send + 'static,
+        D: Fn(Bytes) -> F + Send + Sync + 'static,
+        F: Future<Output = Result<Vec<T>, String>> + Send + 'static,
+    {
+        let batches = self.receive(move |body| {
+            let items = decode(body);
+            async move { items.await.map(|items| (items, Answer::Queued)) }
+        });
+        Box::pin(batches.flat_map(|batch: Result<Vec<T>, Error>| {
+            stream::iter(match batch {
+                Ok(items) => items.into_iter().map(Ok).collect(),
+                Err(error) => vec![Err(error)],
+            })
+        }))
+    }
+
+    /// Queue each request with its reply handle.
+    fn exchange<B, D>(self, decode: D) -> Pin<Box<dyn Stream<Item = Exchange<B>> + Send>>
+    where
+        B: Send + 'static,
+        D: Fn(Bytes) -> Result<B, String> + Send + Sync + 'static,
+    {
+        let exchanges = self.receive(move |body| {
+            let exchange = decode(body).map(|body| {
+                let (reply, answer) = oneshot::channel();
+                (Exchange { body, reply }, Answer::Later(answer))
+            });
+            futures::future::ready(exchange)
+        });
+        Box::pin(exchanges.filter_map(|item| futures::future::ready(item.ok())))
+    }
+
+    /// Serve `chunks` to the callers, then stop. A failed chunk abandons the responses.
+    async fn publish_chunks<S>(self, content_type: &'static str, chunks: S) -> Result<(), Error>
+    where
+        S: Stream<Item = Result<Vec<u8>, String>>,
     {
         let callers = self.config.callers;
-        let sender = Arc::new(Sender {
+        let sender = Arc::new(Publisher {
             path: self.config.path.clone(),
             content_type,
             waiting: Mutex::new(Some(Vec::new())),
@@ -310,20 +374,35 @@ impl Server {
             sender.joined.notified().await;
         };
 
+        let mut result = Ok(());
         let mut chunks = std::pin::pin!(chunks);
         while let Some(chunk) = chunks.next().await {
+            let chunk = match chunk {
+                Ok(chunk) => chunk,
+                Err(message) => {
+                    result = Err(Error::Encode(message));
+                    break;
+                }
+            };
             if chunk.is_empty() {
                 continue;
             }
             connected = broadcast(connected, Chunk::Data(Bytes::from(chunk))).await;
             if connected.is_empty() {
-                tracing::warn!("every HTTP caller left: discarding the rest of the stream");
+                result = Err(Error::Transport(
+                    "every caller left: the rest of the stream was discarded".to_string(),
+                ));
                 break;
             }
         }
-        broadcast(connected, Chunk::End).await;
+        if result.is_ok() {
+            broadcast(connected, Chunk::End).await;
+        } else {
+            drop(connected);
+        }
         stop.send_replace(true);
         let _ = server.await;
+        result
     }
 }
 
@@ -333,7 +412,7 @@ async fn stopping(stop: &mut watch::Receiver<bool>) {
 }
 
 async fn accept_tcp<H: Handler>(server: Server, handler: Arc<H>, mut stop: watch::Receiver<bool>) {
-    let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+    let slots = Arc::new(Semaphore::new(server.config.max_in_flight));
     let mut connections = JoinSet::new();
     let signal = stop.clone();
     loop {
@@ -368,7 +447,7 @@ async fn accept_tcp<H: Handler>(server: Server, handler: Arc<H>, mut stop: watch
     }
     drop(server.listener);
     // Dropping the set aborts whatever has not finished in time.
-    let _ = timeout(DRAIN_TIMEOUT, async {
+    let _ = timeout(server.config.timeout + HANDSHAKE_TIMEOUT, async {
         while connections.join_next().await.is_some() {}
     })
     .await;
@@ -445,20 +524,96 @@ async fn serve_connection<I, H>(
     let _ = connection.await;
 }
 
-/// The handler of an input.
-struct Receiver<T, D> {
+/// When the response to a queued request is known.
+enum Answer {
+    Queued,
+    Later(oneshot::Receiver<Response>),
+}
+
+/// The response chosen by the pipeline.
+struct Response {
+    status: StatusCode,
+    content_type: &'static str,
+    body: Vec<u8>,
+}
+
+/// A request awaiting its response: the decoded body, and the way back to the caller.
+pub struct Exchange<B> {
+    body: B,
+    reply: oneshot::Sender<Response>,
+}
+
+impl<B: fmt::Debug> fmt::Debug for Exchange<B> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Exchange")
+            .field("body", &self.body)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<B> Exchange<B> {
+    /// Transform the body, keeping the reply handle.
+    pub fn map<C>(self, transform: impl FnOnce(B) -> C) -> Exchange<C> {
+        Exchange {
+            body: transform(self.body),
+            reply: self.reply,
+        }
+    }
+
+    fn answer(
+        self,
+        status: StatusCode,
+        content_type: &'static str,
+        encode: impl FnOnce(&B, &mut Vec<u8>) -> Result<(), String>,
+    ) {
+        let mut body = Vec::new();
+        let response = match encode(&self.body, &mut body) {
+            Ok(()) => Response {
+                status,
+                content_type,
+                body,
+            },
+            Err(message) => {
+                report(&Error::Encode(message));
+                Response {
+                    status: StatusCode::INTERNAL_SERVER_ERROR,
+                    content_type: "text/plain; charset=utf-8",
+                    body: b"the reply could not be encoded".to_vec(),
+                }
+            }
+        };
+        // The caller may be gone, or its deadline past.
+        let _ = self.reply.send(response);
+    }
+}
+
+/// The handler of a route.
+struct Receiver<Q, D> {
+    method: String,
     path: String,
     max_requests: Option<u64>,
     max_body_bytes: usize,
+    timeout: Duration,
     accepted: Mutex<u64>,
     in_flight: Semaphore,
     /// Taken once the server has stopped, which ends the stream.
-    queue: Mutex<Option<mpsc::Sender<Vec<T>>>>,
+    queue: Mutex<Option<mpsc::Sender<Q>>>,
     stop: watch::Sender<bool>,
     decode: D,
 }
 
-impl<T, D> Receiver<T, D> {
+fn unavailable() -> Reply {
+    Reply::text(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "not accepting more requests",
+    )
+}
+
+fn deadline_passed() -> Reply {
+    Reply::text(StatusCode::GATEWAY_TIMEOUT, "the deadline has passed")
+}
+
+impl<Q, D> Receiver<Q, D> {
     fn full(&self) -> bool {
         self.max_requests
             .is_some_and(|max| *self.accepted.lock().expect("count lock") >= max)
@@ -475,13 +630,6 @@ impl<T, D> Receiver<T, D> {
         })
     }
 
-    fn unavailable() -> Reply {
-        Reply::text(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "not accepting more requests",
-        )
-    }
-
     fn too_large(&self) -> Reply {
         Reply::text(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -490,41 +638,36 @@ impl<T, D> Receiver<T, D> {
     }
 
     async fn read_body(&self, mut body: RequestBody) -> Result<Bytes, Reply> {
-        let read = async {
-            let mut buffer = Vec::new();
-            while let Some(chunk) = body.next().await {
-                let chunk = chunk.map_err(|e| Reply::text(StatusCode::BAD_REQUEST, e))?;
-                if chunk.len() > self.max_body_bytes - buffer.len() {
-                    return Err(self.too_large());
-                }
-                buffer.extend_from_slice(&chunk);
+        let mut buffer = Vec::new();
+        while let Some(chunk) = body.next().await {
+            let chunk = chunk.map_err(|e| Reply::text(StatusCode::BAD_REQUEST, e))?;
+            if chunk.len() > self.max_body_bytes - buffer.len() {
+                return Err(self.too_large());
             }
-            Ok(Bytes::from(buffer))
-        };
-        timeout(BODY_TIMEOUT, read).await.unwrap_or_else(|_| {
-            Err(Reply::text(
-                StatusCode::REQUEST_TIMEOUT,
-                "the body took too long",
-            ))
-        })
+            buffer.extend_from_slice(&chunk);
+        }
+        Ok(Bytes::from(buffer))
     }
 }
 
-impl<T, D, F> Handler for Receiver<T, D>
+impl<Q, D, F> Handler for Receiver<Q, D>
 where
-    T: Send + 'static,
+    Q: Send + 'static,
     D: Fn(Bytes) -> F + Send + Sync + 'static,
-    F: Future<Output = Result<Vec<T>, String>> + Send + 'static,
+    F: Future<Output = Result<(Q, Answer), String>> + Send + 'static,
 {
     async fn handle(self: Arc<Self>, request: Call) -> Reply {
         if request.path != self.path {
             return Reply::text(StatusCode::NOT_FOUND, "not found");
         }
-        if request.method != Method::POST && request.method != Method::PUT {
-            return Reply::text(StatusCode::METHOD_NOT_ALLOWED, "use POST or PUT");
+        if request.method.as_str() != self.method {
+            return Reply::text(
+                StatusCode::METHOD_NOT_ALLOWED,
+                format!("use {}", self.method),
+            );
         }
         if self.full() {
-            return Self::unavailable();
+            return unavailable();
         }
         if request
             .content_length
@@ -532,32 +675,49 @@ where
         {
             return self.too_large();
         }
-        let Ok(_permit) = self.in_flight.acquire().await else {
-            return Self::unavailable();
+        let deadline = Instant::now() + self.timeout;
+        let Ok(Ok(_permit)) = timeout_at(deadline, self.in_flight.acquire()).await else {
+            return unavailable();
         };
-        let body = match self.read_body(request.body).await {
-            Ok(body) => body,
-            Err(reply) => return reply,
+        let body = match timeout_at(deadline, self.read_body(request.body)).await {
+            Ok(Ok(body)) => body,
+            Ok(Err(reply)) => return reply,
+            Err(_) => return Reply::text(StatusCode::REQUEST_TIMEOUT, "the body took too long"),
         };
-        let items = match (self.decode)(body).await {
-            Ok(items) => items,
+        let (item, answer) = match (self.decode)(body).await {
+            Ok(decoded) => decoded,
             Err(message) => return Reply::text(StatusCode::BAD_REQUEST, message),
         };
-        let Some(last) = self.accept() else {
-            return Self::unavailable();
-        };
         let queue = self.queue.lock().expect("queue lock").clone();
-        let queued = match queue {
-            Some(queue) => queue.send(items).await.is_ok(),
-            None => false,
+        let Some(queue) = queue else {
+            return unavailable();
         };
+        // Wait for room before counting the request, so that a request which is counted is
+        // also queued.
+        let Ok(Ok(slot)) = timeout_at(deadline, queue.reserve()).await else {
+            return deadline_passed();
+        };
+        let Some(last) = self.accept() else {
+            return unavailable();
+        };
+        slot.send(item);
         if last {
             self.stop.send_replace(true);
         }
-        if queued {
-            Reply::text(StatusCode::OK, "")
-        } else {
-            Self::unavailable()
+        match answer {
+            Answer::Queued => Reply::text(StatusCode::OK, ""),
+            Answer::Later(response) => match timeout_at(deadline, response).await {
+                Ok(Ok(response)) => Reply::new(
+                    response.status,
+                    response.content_type,
+                    Bytes::from(response.body),
+                ),
+                Ok(Err(_)) => Reply::text(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "the request was not answered",
+                ),
+                Err(_) => deadline_passed(),
+            },
         }
     }
 }
@@ -567,8 +727,8 @@ enum Chunk {
     End,
 }
 
-/// The handler of an output.
-struct Sender {
+/// The handler of a published stream.
+struct Publisher {
     path: String,
     content_type: &'static str,
     /// The callers waiting for the stream to start, which is over once this is taken.
@@ -577,7 +737,7 @@ struct Sender {
 }
 
 /// The response body of one caller. If the channel closes before [`Chunk::End`], the
-/// output was abandoned, and the body fails so that it cannot pass for complete.
+/// stream was abandoned, and the body fails so that it cannot pass for complete.
 fn reply_body(chunks: mpsc::Receiver<Chunk>) -> ReplyBody {
     let body = stream::unfold(Some(chunks), |chunks| async {
         let mut chunks = chunks?;
@@ -590,7 +750,7 @@ fn reply_body(chunks: mpsc::Receiver<Chunk>) -> ReplyBody {
     StreamBody::new(body.boxed()).boxed_unsync()
 }
 
-impl Handler for Sender {
+impl Handler for Publisher {
     async fn handle(self: Arc<Self>, request: Call) -> Reply {
         if request.path != self.path {
             return Reply::text(StatusCode::NOT_FOUND, "not found");
@@ -633,117 +793,225 @@ async fn broadcast(callers: Vec<mpsc::Sender<Chunk>>, chunk: Chunk) -> Vec<mpsc:
         .collect()
 }
 
-async fn bind_or_panic(config: Config) -> Server {
-    match Server::bind(config).await {
-        Ok(server) => server,
-        Err(error) => panic!("marigold could not start an HTTP server: {error}"),
+/// For the functions which have nobody to return an error to.
+fn report(error: &Error) {
+    tracing::error!("{error}");
+    eprintln!("marigold: {error}");
+}
+
+async fn bind_and_report(config: Config) -> Result<Server, Error> {
+    Server::bind(config).await.inspect_err(report)
+}
+
+fn failed<T: Send + 'static>(error: Error) -> ItemStream<T> {
+    Box::pin(stream::iter([Err(error)]))
+}
+
+/// Consume request bodies as items.
+pub async fn ingest_raw(config: Config) -> ItemStream<Vec<u8>> {
+    match bind_and_report(config).await {
+        Ok(server) => server.ingest_raw(),
+        Err(error) => failed(error),
     }
 }
 
-/// Serve an input whose items are whole request bodies. Panics if it cannot bind.
-pub async fn read_raw(config: Config) -> ItemStream<Vec<u8>> {
-    bind_or_panic(config).await.receive_raw()
-}
-
-/// Serve an input whose items are the records of CSV request bodies, each with its own
-/// header row. Panics if it cannot bind.
-pub async fn read_csv<T>(config: Config) -> ItemStream<T>
+/// Consume the records of CSV request bodies, each with its own header row.
+pub async fn ingest_csv<T>(config: Config) -> ItemStream<T>
 where
     T: DeserializeOwned + Send + 'static,
 {
-    bind_or_panic(config).await.receive_csv()
+    match bind_and_report(config).await {
+        Ok(server) => server.ingest_csv(),
+        Err(error) => failed(error),
+    }
 }
 
-/// Serve an input whose items are the elements of JSON array request bodies, or single
-/// JSON values. Panics if it cannot bind.
-pub async fn read_json<T>(config: Config) -> ItemStream<T>
+/// Consume the elements of JSON array request bodies, or single JSON values.
+pub async fn ingest_json<T>(config: Config) -> ItemStream<T>
 where
     T: DeserializeOwned + Send + 'static,
 {
-    bind_or_panic(config).await.receive_json()
+    match bind_and_report(config).await {
+        Ok(server) => server.ingest_json(),
+        Err(error) => failed(error),
+    }
+}
+
+/// A stream of requests to answer.
+pub type Exchanges<B> = Pin<Box<dyn Stream<Item = Exchange<B>> + Send>>;
+
+/// Requests with their bodies as bytes. Empty if the server cannot start.
+pub async fn exchange_raw(config: Config) -> Exchanges<Vec<u8>> {
+    match bind_and_report(config).await {
+        Ok(server) => server.exchange_raw(),
+        Err(_) => Box::pin(stream::empty()),
+    }
+}
+
+/// Requests with their bodies as one JSON value. Empty if the server cannot start.
+pub async fn exchange_json<T>(config: Config) -> Exchanges<T>
+where
+    T: DeserializeOwned + Send + 'static,
+{
+    match bind_and_report(config).await {
+        Ok(server) => server.exchange_json(),
+        Err(_) => Box::pin(stream::empty()),
+    }
 }
 
 impl Server {
-    /// Like [`read_raw`].
-    pub fn receive_raw(self) -> ItemStream<Vec<u8>> {
-        self.receive_with(|body| futures::future::ready(Ok(vec![body.to_vec()])))
+    /// Like [`ingest_raw`].
+    pub fn ingest_raw(self) -> ItemStream<Vec<u8>> {
+        self.ingest(|body| futures::future::ready(Ok(vec![body.to_vec()])))
     }
 
-    /// Like [`read_csv`].
-    pub fn receive_csv<T>(self) -> ItemStream<T>
+    /// Like [`ingest_csv`].
+    pub fn ingest_csv<T>(self) -> ItemStream<T>
     where
         T: DeserializeOwned + Send + 'static,
     {
-        self.receive_with(|body| async move { codec::decode_csv(&body).await })
+        self.ingest(|body| async move { codec::decode_csv(&body).await })
     }
 
-    /// Like [`read_json`].
-    pub fn receive_json<T>(self) -> ItemStream<T>
+    /// Like [`ingest_json`].
+    pub fn ingest_json<T>(self) -> ItemStream<T>
     where
         T: DeserializeOwned + Send + 'static,
     {
-        self.receive_with(|body| futures::future::ready(codec::decode_json(&body)))
+        let limit = self.config.max_body_bytes;
+        self.ingest(move |body| async move { codec::decode_json_records(&body, limit).await })
     }
 
-    /// Like [`write_raw`].
-    pub async fn serve_raw<S>(self, items: S)
+    /// Like [`exchange_raw`].
+    pub fn exchange_raw(self) -> Exchanges<Vec<u8>> {
+        self.exchange(|body| Ok(body.to_vec()))
+    }
+
+    /// Like [`exchange_json`].
+    pub fn exchange_json<T>(self) -> Exchanges<T>
+    where
+        T: DeserializeOwned + Send + 'static,
+    {
+        self.exchange(|body| codec::decode_json(&body))
+    }
+
+    /// Like [`publish_raw`].
+    pub async fn publish_raw<S>(self, items: S) -> Result<(), Error>
     where
         S: Stream,
         S::Item: AsRef<[u8]>,
     {
         let chunks = codec::encode_raw(items.ready_chunks(ITEMS_PER_CHUNK));
-        self.serve_chunks("application/octet-stream", chunks).await
+        self.publish_chunks("application/octet-stream", chunks)
+            .await
     }
 
-    /// Like [`write_csv`].
-    pub async fn serve_csv<S>(self, items: S)
+    /// Like [`publish_csv`].
+    pub async fn publish_csv<S>(self, items: S) -> Result<(), Error>
     where
         S: Stream,
         S::Item: Serialize,
     {
         let chunks = codec::encode_csv(items.ready_chunks(ITEMS_PER_CHUNK));
-        self.serve_chunks("text/csv", chunks).await
+        self.publish_chunks("text/csv", chunks).await
     }
 
-    /// Like [`write_json`].
-    pub async fn serve_json<S>(self, items: S)
+    /// Like [`publish_json`].
+    pub async fn publish_json<S>(self, items: S) -> Result<(), Error>
     where
         S: Stream,
         S::Item: Serialize,
     {
         let chunks = codec::encode_json(items.ready_chunks(ITEMS_PER_CHUNK));
-        self.serve_chunks("application/json", chunks).await
+        self.publish_chunks("application/json", chunks).await
     }
 }
 
-/// A stream with no items which runs `serve` when it is polled.
-fn sink(serve: impl Future<Output = ()>) -> impl Stream<Item = ()> + Unpin {
-    Box::pin(stream::once(serve).filter_map(|()| futures::future::ready(None)))
+/// A stream with no items which runs `work` when it is polled.
+fn sink(work: impl Future<Output = ()>) -> impl Stream<Item = ()> + Unpin {
+    Box::pin(stream::once(work).filter_map(|()| futures::future::ready(None)))
+}
+
+/// Answer every exchange with the bytes of its body, unchanged.
+pub fn respond_raw<S, B>(exchanges: S, status: u16) -> impl Stream<Item = ()> + Unpin
+where
+    S: Stream<Item = Exchange<B>>,
+    B: AsRef<[u8]>,
+{
+    respond(
+        exchanges,
+        status,
+        "application/octet-stream",
+        |body: &B, out| {
+            out.extend_from_slice(body.as_ref());
+            Ok(())
+        },
+    )
+}
+
+/// Answer every exchange with its body as JSON.
+pub fn respond_json<S, B>(exchanges: S, status: u16) -> impl Stream<Item = ()> + Unpin
+where
+    S: Stream<Item = Exchange<B>>,
+    B: Serialize,
+{
+    respond(exchanges, status, "application/json", |body: &B, out| {
+        codec::encode_value(body, out)
+    })
+}
+
+fn respond<S, B>(
+    exchanges: S,
+    status: u16,
+    content_type: &'static str,
+    encode: impl Fn(&B, &mut Vec<u8>) -> Result<(), String>,
+) -> impl Stream<Item = ()> + Unpin
+where
+    S: Stream<Item = Exchange<B>>,
+{
+    let status = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    sink(async move {
+        let mut exchanges = std::pin::pin!(exchanges);
+        while let Some(exchange) = exchanges.next().await {
+            exchange.answer(status, content_type, &encode);
+        }
+    })
+}
+
+async fn publish<F>(config: Config, publish: impl FnOnce(Server) -> F)
+where
+    F: Future<Output = Result<(), Error>>,
+{
+    if let Ok(server) = bind_and_report(config).await {
+        if let Err(error) = publish(server).await {
+            report(&error);
+        }
+    }
 }
 
 /// Serve the bytes of the items, unchanged and with nothing between them.
-pub fn write_raw<S>(items: S, config: Config) -> impl Stream<Item = ()> + Unpin
+pub fn publish_raw<S>(items: S, config: Config) -> impl Stream<Item = ()> + Unpin
 where
     S: Stream,
     S::Item: AsRef<[u8]>,
 {
-    sink(async move { bind_or_panic(config).await.serve_raw(items).await })
+    sink(publish(config, |server| server.publish_raw(items)))
 }
 
 /// Serve the items as CSV with a header row.
-pub fn write_csv<S>(items: S, config: Config) -> impl Stream<Item = ()> + Unpin
+pub fn publish_csv<S>(items: S, config: Config) -> impl Stream<Item = ()> + Unpin
 where
     S: Stream,
     S::Item: Serialize,
 {
-    sink(async move { bind_or_panic(config).await.serve_csv(items).await })
+    sink(publish(config, |server| server.publish_csv(items)))
 }
 
 /// Serve the items as one JSON array, even if there is only one item or none.
-pub fn write_json<S>(items: S, config: Config) -> impl Stream<Item = ()> + Unpin
+pub fn publish_json<S>(items: S, config: Config) -> impl Stream<Item = ()> + Unpin
 where
     S: Stream,
     S::Item: Serialize,
 {
-    sink(async move { bind_or_panic(config).await.serve_json(items).await })
+    sink(publish(config, |server| server.publish_json(items)))
 }
