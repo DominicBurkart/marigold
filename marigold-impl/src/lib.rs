@@ -35,6 +35,8 @@ pub use csv_async;
 #[cfg(feature = "io")]
 pub use flate2;
 #[cfg(feature = "io")]
+pub mod jsonapi;
+#[cfg(feature = "io")]
 pub use serde;
 #[cfg(all(feature = "io", not(target_family = "wasm")))]
 pub use tokio;
