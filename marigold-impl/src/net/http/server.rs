@@ -50,6 +50,7 @@ use std::future::Future;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -83,6 +84,8 @@ const QUEUED_CHUNKS: usize = 16;
 const ITEMS_PER_CHUNK: usize = 128;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const STALL_TIMEOUT: Duration = Duration::from_secs(60);
+#[cfg(feature = "net-http2")]
+const KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(30);
 
 /// Where and how to serve.
 #[derive(Debug, Clone)]
@@ -241,7 +244,13 @@ impl Server {
         let tls = match &config.tls {
             Some((certificate, key)) => {
                 let alpn: &[&[u8]] = match config.version {
-                    Version::Auto | Version::Http1 => &[b"http/1.1"],
+                    #[cfg(feature = "net-http2")]
+                    Version::Auto => &[b"h2", b"http/1.1"],
+                    #[cfg(not(feature = "net-http2"))]
+                    Version::Auto => &[b"http/1.1"],
+                    Version::Http1 => &[b"http/1.1"],
+                    #[cfg(feature = "net-http2")]
+                    Version::Http2 => &[b"h2"],
                 };
                 let tls = tls::server_config(certificate, key, alpn)
                     .map_err(|e| Error::Config(e.to_string()))?;
@@ -479,7 +488,10 @@ async fn serve_connection<I, H>(
     I: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     H: Handler,
 {
+    let requested = Arc::new(AtomicBool::new(false));
+    let seen = requested.clone();
     let service = hyper::service::service_fn(move |request: hyper::Request<Incoming>| {
+        seen.store(true, Ordering::Relaxed);
         let handler = handler.clone();
         async move {
             let (parts, body) = request.into_parts();
@@ -512,15 +524,39 @@ async fn serve_connection<I, H>(
     });
     let mut builder = auto::Builder::new(TokioExecutor::new());
     builder = match version {
-        Version::Auto | Version::Http1 => builder.http1_only(),
+        // With HTTP/2, the first bytes of the connection tell which version it speaks.
+        #[cfg(feature = "net-http2")]
+        Version::Auto => builder,
+        #[cfg(not(feature = "net-http2"))]
+        Version::Auto => builder.http1_only(),
+        Version::Http1 => builder.http1_only(),
+        #[cfg(feature = "net-http2")]
+        Version::Http2 => builder.http2_only(),
     };
     builder.http1().timer(TokioTimer::new());
+    #[cfg(feature = "net-http2")]
+    builder
+        .http2()
+        .timer(TokioTimer::new())
+        // Drop a peer which has gone without closing its connection.
+        .keep_alive_interval(Some(KEEP_ALIVE_INTERVAL));
     let connection = builder.serve_connection(TokioIo::new(socket), service);
     let mut connection = std::pin::pin!(connection);
-    tokio::select! {
-        _ = connection.as_mut() => return,
-        _ = stopping(&mut stop) => connection.as_mut().graceful_shutdown(),
+    let first_request = tokio::time::sleep(HANDSHAKE_TIMEOUT);
+    let mut first_request = std::pin::pin!(first_request);
+    loop {
+        tokio::select! {
+            _ = connection.as_mut() => return,
+            _ = stopping(&mut stop) => break,
+            // A peer which asks for nothing must not hold a connection slot.
+            _ = first_request.as_mut(), if !first_request.is_elapsed() => {
+                if !requested.load(Ordering::Relaxed) {
+                    return;
+                }
+            }
+        }
     }
+    connection.as_mut().graceful_shutdown();
     let _ = connection.await;
 }
 

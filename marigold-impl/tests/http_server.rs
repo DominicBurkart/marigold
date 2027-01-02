@@ -418,3 +418,132 @@ async fn tls() {
     assert_eq!(finished(items).await, vec![b"secret".to_vec()]);
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+#[cfg(feature = "net-http2")]
+mod http2 {
+    use super::*;
+    use hyper_util::rt::TokioExecutor;
+    use marigold_impl::net::http::Version;
+    use tokio::io::{AsyncRead, AsyncWrite};
+
+    type Sender = hyper::client::conn::http2::SendRequest<Full<Bytes>>;
+
+    async fn connect<I>(socket: I) -> Sender
+    where
+        I: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
+        let (sender, connection) =
+            hyper::client::conn::http2::handshake(TokioExecutor::new(), TokioIo::new(socket))
+                .await
+                .unwrap();
+        tokio::spawn(connection);
+        sender
+    }
+
+    async fn send(
+        mut sender: Sender,
+        method: &str,
+        uri: String,
+        body: impl Into<Bytes>,
+    ) -> hyper::Response<Incoming> {
+        let request = hyper::Request::builder()
+            .method(method)
+            .uri(uri)
+            .body(Full::new(body.into()))
+            .unwrap();
+        let response = sender.send_request(request).await.unwrap();
+        assert_eq!(response.version(), hyper::Version::HTTP_2);
+        response
+    }
+
+    /// Replies find their request among the streams of one connection.
+    #[tokio::test]
+    async fn streams_of_one_connection_get_their_own_replies() {
+        for version in [Version::Auto, Version::Http2] {
+            let (server, address) = bind(config().version(version).max_requests(20)).await;
+            let exchanges = server.exchange_json::<u32>();
+            let pipeline = tokio::spawn(server::respond_json(exchanges, 200).count());
+            let sender = connect(TcpStream::connect(address).await.unwrap()).await;
+            let callers = (0..20_u32).map(|i| {
+                let sender = sender.clone();
+                async move {
+                    let uri = format!("http://{address}/");
+                    let response = send(sender, "POST", uri, i.to_string()).await;
+                    assert_eq!(text(response).await, i.to_string());
+                }
+            });
+            futures::future::join_all(callers).await;
+            finished(pipeline).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn the_version_asked_for_is_the_only_one() {
+        let (server, address) = bind(config().version(Version::Http2)).await;
+        let _items = server.ingest_raw();
+        let mut socket = TcpStream::connect(address).await.unwrap();
+        socket
+            .write_all(b"POST / HTTP/1.1\r\nhost: x\r\ncontent-length: 0\r\n\r\n")
+            .await
+            .unwrap();
+        let mut response = Vec::new();
+        let _ = socket.read_to_end(&mut response).await;
+        assert!(!response.starts_with(b"HTTP/1.1 200"), "{response:?}");
+
+        // Auto still serves HTTP/1.1.
+        let (server, address) = bind(config().max_requests(1)).await;
+        let _items = server.ingest_raw();
+        assert_eq!(status(address, "POST", "/", "x").await, 200);
+    }
+
+    #[tokio::test]
+    async fn publishing() {
+        let (server, address) = bind(config().version(Version::Http2)).await;
+        let output = tokio::spawn(server.publish_json(futures::stream::iter(0..100_000_u32)));
+        let sender = connect(TcpStream::connect(address).await.unwrap()).await;
+        let response = send(sender, "GET", format!("http://{address}/"), "").await;
+        let items: Vec<u32> = serde_json::from_str(&text(response).await).unwrap();
+        assert_eq!(items.len(), 100_000);
+        finished(output).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn over_tls_alpn_selects_it() {
+        use tokio_rustls::rustls;
+        use tokio_rustls::rustls::pki_types::pem::PemObject;
+        use tokio_rustls::rustls::pki_types::{CertificateDer, ServerName};
+
+        let directory = std::env::temp_dir().join(format!("marigold-h2-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let certificate = directory.join("cert.pem");
+        let key = directory.join("key.pem");
+        std::fs::write(&certificate, certificate::CERTIFICATE).unwrap();
+        std::fs::write(&key, certificate::KEY).unwrap();
+
+        let (server, address) = bind(config().tls(&certificate, &key).max_requests(1)).await;
+        let items = collect(server.ingest_raw());
+
+        let mut roots = rustls::RootCertStore::empty();
+        roots
+            .add(CertificateDer::from_pem_slice(certificate::CERTIFICATE.as_bytes()).unwrap())
+            .unwrap();
+        let mut client =
+            rustls::ClientConfig::builder_with_provider(marigold_impl::net::tls::provider())
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_root_certificates(roots)
+                .with_no_client_auth();
+        client.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+        let socket = TcpStream::connect(address).await.unwrap();
+        let socket = tokio_rustls::TlsConnector::from(std::sync::Arc::new(client))
+            .connect(ServerName::try_from("localhost").unwrap(), socket)
+            .await
+            .unwrap();
+        assert_eq!(socket.get_ref().1.alpn_protocol(), Some(&b"h2"[..]));
+        let uri = "https://localhost/".to_string();
+        let response = send(connect(socket).await, "POST", uri, "secret").await;
+        assert_eq!(response.status(), 200);
+        assert_eq!(finished(items).await, vec![b"secret".to_vec()]);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+}

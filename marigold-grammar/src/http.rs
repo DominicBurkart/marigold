@@ -70,6 +70,7 @@ fn options<'a>(name: &str, pairs: impl Iterator<Item = Pair<'a, Rule>>) -> Resul
             Rule::http_version => {
                 let version = match value {
                     "1" | "1.1" => "Http1",
+                    "2" => "Http2",
                     other => return Err(format!("{name}: unsupported version {other}")),
                 };
                 format!(".version(::marigold::marigold_impl::net::http::Version::{version})")
@@ -283,13 +284,20 @@ pub(crate) fn required_features(source: &str) -> Vec<&'static str> {
     let Ok(pairs) = MarigoldPestParser::parse(Rule::program, source) else {
         return Vec::new();
     };
-    let server = pairs.flatten().any(|pair| {
-        matches!(
-            pair.as_rule(),
-            Rule::net_http_serve_input | Rule::net_http_publish_fn | Rule::net_http_respond_fn
-        )
-    });
-    server.then_some("net-http-server").into_iter().collect()
+    let (mut server, mut http2) = (false, false);
+    for pair in pairs.flatten() {
+        match pair.as_rule() {
+            Rule::net_http_serve_input | Rule::net_http_publish_fn | Rule::net_http_respond_fn => {
+                server = true
+            }
+            Rule::http_version_number => http2 |= pair.as_str() == "2",
+            _ => {}
+        }
+    }
+    [(server, "net-http-server"), (http2, "net-http2")]
+        .into_iter()
+        .filter_map(|(used, feature)| used.then_some(feature))
+        .collect()
 }
 
 #[cfg(test)]
@@ -386,5 +394,15 @@ std . net . http . serve ( "a:1" ) . post ( "/" , csv < Row > ) . ack ( )
         ] {
             assert!(parse_marigold(program).is_err(), "{program}");
         }
+    }
+
+    #[test]
+    fn version_two_needs_its_feature() {
+        let program = r#"range(0, 1).std.net.http.publish("a:1", json, version=2)"#;
+        assert!(generated(program).contains("Version::Http2"));
+        assert_eq!(
+            super::required_features(program),
+            ["net-http-server", "net-http2"]
+        );
     }
 }

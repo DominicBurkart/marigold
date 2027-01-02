@@ -162,7 +162,7 @@ them every item, and stops when the stream ends. Later callers get `409`.
 | option | where | meaning | default |
 | --- | --- | --- | --- |
 | `tls=std.net.tls.cert_files("c.pem", "k.pem")` | `serve`, `publish` | serve `https` | plain `http` |
-| `version=1.1` | `serve`, `publish` | the HTTP version | 1.1 |
+| `version=1.1` or `2` | `serve`, `publish` | require that HTTP version | 1.1, and 2 where enabled |
 | `max_requests=N` | `serve` | end the stream after N requests | never ends |
 | `max_in_flight=N` | `serve` | requests handled at once | 1024 |
 | `timeout=30s` | `serve` | deadline for each request (`s` or `ms`) | 30 s |
@@ -175,7 +175,12 @@ too large gets `413`, another path `404`, another method `405`, a missed
 deadline `408` or `504`, and requests after the last one `503`.
 
 The address is a `host:port` to bind; `:8080` means every IPv4 interface. There
-is no authentication. A server which cannot start (the port is taken, or the
+is no authentication. `version=2` needs the `net-http2` feature, which `marigold run` enables for a
+program that asks for it. Over TLS it is negotiated by ALPN; without TLS the
+caller must already know (`curl --http2-prior-knowledge`). With the feature on
+and no `version`, a server accepts both.
+
+A server which cannot start (the port is taken, or the
 certificate does not load) prints why to standard error and ends its stream.
 
 ### Static Analysis
