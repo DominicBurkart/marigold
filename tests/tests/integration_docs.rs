@@ -20,6 +20,7 @@ const NOT_DIAGNOSTIC_CODES: &[&str] = &[
     "failure-note",
     "future-level",
     "net-http-server",
+    "net-http2",
     "site-a",
     "site-b",
 ];

@@ -16,11 +16,14 @@ pub type ItemStream<T> = Pin<Box<dyn Stream<Item = Result<T, Error>> + Send>>;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Version {
-    /// Every version available over TCP.
+    /// Every version available over TCP: HTTP/1.1, and HTTP/2 with the `net-http2` feature.
     #[default]
     Auto,
     /// HTTP/1.1 only.
     Http1,
+    /// HTTP/2 only: negotiated by ALPN over TLS, and by prior knowledge without it.
+    #[cfg(feature = "net-http2")]
+    Http2,
 }
 
 /// Why an HTTP input or output failed.
