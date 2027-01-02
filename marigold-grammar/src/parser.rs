@@ -937,6 +937,33 @@ mod tests {
     }
 
     #[test]
+    fn test_parser_read_file_jsonl() {
+        let generate = |input: &str| parse_marigold(input).expect("jsonl should parse");
+
+        let plain = generate(r#"read_file("data.jsonl", jsonl, struct=Data).return"#);
+        assert!(
+            plain.contains(r#"jsonl::read::<Data>("data.jsonl", false)"#),
+            "{plain}"
+        );
+
+        let gzip = generate(r#"read_file("data.jsonl.gz", jsonl, struct=Data).return"#);
+        assert!(
+            gzip.contains(r#"jsonl::read::<Data>("data.jsonl.gz", true)"#),
+            "{gzip}"
+        );
+
+        let off = generate(
+            r#"read_file("data.jsonl.gz", jsonl, struct=Data, infer_compression=false).return"#,
+        );
+        assert!(
+            off.contains(r#"jsonl::read::<Data>("data.jsonl.gz", false)"#),
+            "{off}"
+        );
+
+        assert!(parse_marigold(r#"read_file("data.jsonl", jsonl).return"#).is_err());
+    }
+
+    #[test]
     fn test_parser_select_all_single() {
         let input = "select_all(range(0, 10)).return";
         let pest_parser = PestParser::new();
