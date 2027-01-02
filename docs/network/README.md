@@ -157,13 +157,17 @@ interoperation with a reference gRPC client and server.
 
 Fuzzing, benchmarks, documentation, examples, release.
 
-## Sequencing decision for the owner
+## Sequencing decisions
 
-In M4 the HTTP codec sits behind the final Marigold interface but is a Rust
-intrinsic until M6, when the language can express it. Users get the stable
-surface early, and the conformance suite checks that the swap changes nothing
-they can observe. The alternative is to wait for M6, which puts the main use
-case behind the largest language item (gap 4, a checked expression language).
+Taken by the owner on 2027-01-02.
+
+- **hyper for the first release.** The HTTP codec sits behind the final
+  Marigold interface and is `hyper` until M6, when a codec written in Marigold
+  replaces it. One conformance suite covers both.
+- **Effect boundary before release.** All effects (tasks, clock, entropy,
+  channels, sockets) go through one runtime interface with a simulated
+  implementation (#566, R1 and R2). It does not block merging the first
+  runtimes, and it is required before the first release that ships `std.net`.
 
 ## Verification for later milestones
 

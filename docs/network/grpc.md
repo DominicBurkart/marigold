@@ -26,8 +26,9 @@ service Greeter {
 }
 ```
 
-`= 1` is the protobuf field number; it is required on every field of a
-message, so a reorder cannot change the wire format.
+`= 1` is the protobuf field number. It is required on every field of a
+message that is sent over gRPC, so that reordering a struct's fields cannot
+change the wire format. A missing number is a compile error.
 
 ### Bounds for imported messages
 
@@ -99,4 +100,6 @@ gRPC-Web, reflection, and load-balancing policies.
 1. Is `.proto` import required for the first release, or are Marigold service
    declarations enough? Proposed: both; interoperability is why people choose
    gRPC.
-2. Should field numbers be optional, assigned by order? Proposed: no.
+
+Decided on 2027-01-02: field numbers are explicit, never assigned by
+declaration order.

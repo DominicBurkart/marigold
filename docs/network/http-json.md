@@ -148,7 +148,7 @@ type, so a hostile document cannot overflow the stack.
 
 ## Implementation split
 
-M4 ships this interface with the codec as a Rust intrinsic (hyper,
+M4 ships this interface with the codec as a Rust intrinsic (`hyper`,
 `serde_json`). M6 rewrites HTTP/1.1 and JSON in Marigold behind the same
 interface; one conformance suite covers both.
 
