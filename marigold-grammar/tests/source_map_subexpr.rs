@@ -1790,7 +1790,7 @@ const COVERAGE: &[(&str, &str, &str)] = &[
     ("return_fn", "range(0, 3).return", "return"),
     (
         "grpc_serve_input",
-        "struct R { a: i32 }\nstd.net.grpc.serve(\":1/p.S/M\", struct=R).return",
+        "struct R { a: i32 = 1 }\nstd.net.grpc.serve(\":1/p.S/M\", struct=R).return",
         "std.net.grpc.serve(",
     ),
     (

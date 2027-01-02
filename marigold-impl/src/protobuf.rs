@@ -1,11 +1,12 @@
 //! Protocol Buffers encoding of Marigold structs, driven by [`serde`].
 //!
-//! Marigold programs declare structs, not `.proto` files, so the message layout is derived
-//! from the struct by a fixed rule. A peer with its own `.proto` file interoperates if the
-//! file follows it:
+//! Marigold programs declare structs, not `.proto` files. A peer with its own `.proto` file
+//! interoperates if the two agree as follows.
 //!
-//! * **Field numbers are declaration order, starting at 1.** The first field of a struct is
-//!   field 1, the second is field 2, and so on. Names do not matter.
+//! * **Field numbers are explicit.** A struct is a message only if it implements
+//!   [`Message`], which gives the number of every field. Declaration order never decides
+//!   the wire format, and fields are written in the order of their numbers. Names do not
+//!   matter. **The numbers of enum values are explicit too.**
 //! * Types map as follows.
 //!
 //! | Marigold / Rust | protobuf (proto3) |
@@ -18,7 +19,7 @@
 //! | `f32` / `f64` | `float` / `double` |
 //! | `char`, `string_N` | `string` |
 //! | `i128`, `u128` | `string` (decimal; protobuf has no 128-bit integer) |
-//! | unit-only `enum` | `enum`, numbered by declaration order starting at 0 |
+//! | unit-only `enum` | `enum`, with the numbers given by [`Field::enumeration`] |
 //! | nested struct | embedded message |
 //! | `Option<T>` | `optional T` |
 //!
@@ -26,7 +27,7 @@
 //!
 //! As in proto3, a field that is not `Option` is left out when it holds its default value,
 //! and a missing field decodes to that default (a missing `char` is an error, because there
-//! is no default character). A nested struct is always written. Unknown fields are skipped.
+//! is no default character). The default of an enum is the value numbered 0. A nested struct is always written. Unknown fields are skipped.
 //!
 //! Sequences, maps, tuples and enum variants that carry data are not supported, and neither
 //! is a top-level value that is not a struct. Enums with skipped variants are not supported.
@@ -74,16 +75,113 @@ impl From<prost::DecodeError> for Error {
     }
 }
 
+/// A type that can be sent as a protobuf message: the numbers of its fields.
+///
+/// ```
+/// use marigold_impl::protobuf::{Field, Message};
+///
+/// #[derive(serde::Serialize)]
+/// struct Reading {
+///     sensor: u32,
+///     value: i64,
+/// }
+///
+/// impl Message for Reading {
+///     const FIELDS: &'static [Field] = &[Field::new(1), Field::new(2)];
+/// }
+/// ```
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a protobuf message",
+    note = "every field of a message needs a number, as in `name: string_64 = 1`"
+)]
+pub trait Message {
+    /// One entry for each field of the struct, in the order serde visits them. That order
+    /// only says which Rust field an entry describes; the number is what is on the wire.
+    const FIELDS: &'static [Field];
+}
+
+/// The empty message.
+impl Message for () {
+    const FIELDS: &'static [Field] = &[];
+}
+
+/// The largest protobuf field number.
+const MAX_FIELD_NUMBER: u32 = (1 << 29) - 1;
+
+/// One field of a [`Message`]. Building one with a number protobuf does not allow panics,
+/// which in a `const` is a compile error.
+#[derive(Debug, Clone, Copy)]
+pub struct Field {
+    number: u32,
+    shape: Shape,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Shape {
+    Scalar,
+    Message(&'static [Field]),
+    Enum(&'static [i32]),
+}
+
+impl Field {
+    const fn with(number: u32, shape: Shape) -> Self {
+        assert!(
+            number >= 1 && number <= MAX_FIELD_NUMBER,
+            "protobuf field numbers are 1 to 536870911"
+        );
+        assert!(
+            number < 19000 || number > 19999,
+            "protobuf reserves field numbers 19000 to 19999"
+        );
+        Field { number, shape }
+    }
+
+    /// A scalar or string field, or an `Option` of one.
+    pub const fn new(number: u32) -> Self {
+        Self::with(number, Shape::Scalar)
+    }
+
+    /// A nested message, or an `Option` of one, with the fields of its type.
+    pub const fn message(number: u32, fields: &'static [Field]) -> Self {
+        Self::with(number, Shape::Message(fields))
+    }
+
+    /// An enum, or an `Option` of one. `values` holds the number of each variant, in the
+    /// order of the variants in the Rust enum.
+    pub const fn enumeration(number: u32, values: &'static [i32]) -> Self {
+        Self::with(number, Shape::Enum(values))
+    }
+}
+
+/// The fields of a message may not share a number.
+fn distinct(fields: &[Field]) -> Result<(), Error> {
+    for (i, field) in fields.iter().enumerate() {
+        if fields[..i].iter().any(|other| other.number == field.number) {
+            return Err(Error::new(format!(
+                "field number {} is used twice",
+                field.number
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Encode a struct as one protobuf message.
-pub fn to_vec<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, Error> {
+pub fn to_vec<T: Message + Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, Error> {
     let mut out = Vec::new();
-    value.serialize(MessageSerializer { out: &mut out })?;
+    value.serialize(MessageSerializer {
+        out: &mut out,
+        schema: T::FIELDS,
+    })?;
     Ok(out)
 }
 
 /// Decode one protobuf message into a struct.
-pub fn from_slice<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Error> {
-    T::deserialize(MessageDeserializer { bytes })
+pub fn from_slice<T: Message + DeserializeOwned>(bytes: &[u8]) -> Result<T, Error> {
+    T::deserialize(MessageDeserializer {
+        bytes,
+        schema: T::FIELDS,
+    })
 }
 
 fn unsupported<T>(what: &str) -> Result<T, Error> {
@@ -99,6 +197,7 @@ macro_rules! reject_serialize {
 /// Serializes the top-level value, which must be a struct (or `()`, the empty message).
 struct MessageSerializer<'a> {
     out: &'a mut Vec<u8>,
+    schema: &'static [Field],
 }
 
 impl<'a> ser::Serializer for MessageSerializer<'a> {
@@ -113,9 +212,12 @@ impl<'a> ser::Serializer for MessageSerializer<'a> {
     type SerializeStructVariant = Impossible<(), Error>;
 
     fn serialize_struct(self, _: &'static str, _: usize) -> Result<StructSerializer<'a>, Error> {
+        distinct(self.schema)?;
         Ok(StructSerializer {
             out: self.out,
-            number: 0,
+            schema: self.schema,
+            position: 0,
+            fields: Vec::new(),
             nested: None,
         })
     }
@@ -176,9 +278,20 @@ impl<'a> ser::Serializer for MessageSerializer<'a> {
 
 struct StructSerializer<'a> {
     out: &'a mut Vec<u8>,
-    number: u32,
-    /// For an embedded message: its field number in the parent and its body so far.
-    nested: Option<(u32, Vec<u8>)>,
+    schema: &'static [Field],
+    position: usize,
+    /// The encoded fields by number, to be written in the order of their numbers.
+    fields: Vec<(u32, Vec<u8>)>,
+    /// For an embedded message: its field number in the parent.
+    nested: Option<u32>,
+}
+
+impl StructSerializer<'_> {
+    fn next_field(&mut self, name: &str) -> Result<Field, Error> {
+        let field = self.schema.get(self.position).copied();
+        self.position += 1;
+        field.ok_or_else(|| Error::new(format!("field `{name}` has no field number")))
+    }
 }
 
 impl ser::SerializeStruct for StructSerializer<'_> {
@@ -187,34 +300,40 @@ impl ser::SerializeStruct for StructSerializer<'_> {
 
     fn serialize_field<T: Serialize + ?Sized>(
         &mut self,
-        _: &'static str,
+        name: &'static str,
         value: &T,
     ) -> Result<(), Error> {
-        self.number += 1;
-        let out = match &mut self.nested {
-            Some((_, body)) => body,
-            None => &mut *self.out,
-        };
+        let field = self.next_field(name)?;
+        let mut out = Vec::new();
         value.serialize(FieldSerializer {
-            out,
-            number: self.number,
+            out: &mut out,
+            number: field.number,
+            shape: field.shape,
             explicit: false,
-        })
-    }
-
-    fn skip_field(&mut self, _: &'static str) -> Result<(), Error> {
-        self.number += 1;
+        })?;
+        self.fields.push((field.number, out));
         Ok(())
     }
 
-    fn end(self) -> Result<(), Error> {
-        if let Some((number, body)) = self.nested {
-            FieldSerializer {
-                out: self.out,
-                number,
-                explicit: true,
+    fn skip_field(&mut self, name: &'static str) -> Result<(), Error> {
+        self.next_field(name).map(drop)
+    }
+
+    fn end(mut self) -> Result<(), Error> {
+        self.fields.sort_unstable_by_key(|(number, _)| *number);
+        let body = self.fields.into_iter().flat_map(|(_, bytes)| bytes);
+        match self.nested {
+            None => self.out.extend(body),
+            Some(number) => {
+                let body: Vec<u8> = body.collect();
+                FieldSerializer {
+                    out: self.out,
+                    number,
+                    shape: Shape::Scalar,
+                    explicit: true,
+                }
+                .delimited(&body)?;
             }
-            .delimited(&body)?;
         }
         Ok(())
     }
@@ -223,6 +342,7 @@ impl ser::SerializeStruct for StructSerializer<'_> {
 struct FieldSerializer<'a> {
     out: &'a mut Vec<u8>,
     number: u32,
+    shape: Shape,
     /// Set inside `Some`: the field has presence, so a default value is written too.
     explicit: bool,
 }
@@ -337,9 +457,17 @@ impl<'a> ser::Serializer for FieldSerializer<'a> {
         self,
         _: &'static str,
         index: u32,
-        _: &'static str,
+        variant: &'static str,
     ) -> Result<(), Error> {
-        self.varint(index.into())
+        let Shape::Enum(values) = self.shape else {
+            return unsupported("an enum without value numbers");
+        };
+        let number = values
+            .get(index as usize)
+            .copied()
+            .ok_or_else(|| Error::new(format!("variant `{variant}` has no number")))?;
+        // Negative numbers are sign-extended, as for `int32`.
+        self.varint(number as i64 as u64)
     }
     fn serialize_newtype_struct<T: Serialize + ?Sized>(
         self,
@@ -349,10 +477,16 @@ impl<'a> ser::Serializer for FieldSerializer<'a> {
         value.serialize(self)
     }
     fn serialize_struct(self, _: &'static str, _: usize) -> Result<StructSerializer<'a>, Error> {
+        let Shape::Message(schema) = self.shape else {
+            return unsupported("a struct field without field numbers");
+        };
+        distinct(schema)?;
         Ok(StructSerializer {
             out: self.out,
-            number: 0,
-            nested: Some((self.number, Vec::new())),
+            schema,
+            position: 0,
+            fields: Vec::new(),
+            nested: Some(self.number),
         })
     }
 
@@ -389,14 +523,16 @@ enum Value {
     Bytes(Vec<Vec<u8>>),
 }
 
-/// Split a message into the values of fields `1..=count`, dropping unknown fields. A later
-/// scalar replaces an earlier one.
-fn split(mut bytes: &[u8], count: usize) -> Result<Vec<Option<Value>>, Error> {
-    let mut values: Vec<Option<Value>> = vec![None; count];
+/// Split a message into the values of the fields of `schema`, in the order of `schema`,
+/// dropping unknown fields. A later scalar replaces an earlier one.
+fn split(mut bytes: &[u8], schema: &[Field]) -> Result<Vec<Option<Value>>, Error> {
+    distinct(schema)?;
+    let mut values: Vec<Option<Value>> = vec![None; schema.len()];
     while !bytes.is_empty() {
         let (number, wire_type) = decode_key(&mut bytes)?;
-        let slot = (number as usize)
-            .checked_sub(1)
+        let slot = schema
+            .iter()
+            .position(|field| field.number == number)
             .and_then(|i| values.get_mut(i));
         let Some(slot) = slot else {
             skip_field(wire_type, number, &mut bytes, DecodeContext::default())?;
@@ -438,6 +574,7 @@ fn take<const N: usize>(bytes: &mut &[u8]) -> Result<[u8; N], Error> {
 
 struct MessageDeserializer<'a> {
     bytes: &'a [u8],
+    schema: &'static [Field],
 }
 
 impl<'de> de::Deserializer<'de> for MessageDeserializer<'_> {
@@ -453,16 +590,20 @@ impl<'de> de::Deserializer<'de> for MessageDeserializer<'_> {
         fields: &'static [&'static str],
         visitor: V,
     ) -> Result<V::Value, Error> {
-        let values = split(self.bytes, fields.len())?;
+        if let Some(name) = fields.get(self.schema.len()) {
+            return Err(Error::new(format!("field `{name}` has no field number")));
+        }
+        let values = split(self.bytes, self.schema)?;
         visitor.visit_map(Fields {
             fields: fields.iter(),
+            schema: self.schema.iter(),
             values: values.into_iter(),
             current: None,
         })
     }
 
     fn deserialize_unit<V: de::Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
-        split(self.bytes, 0)?;
+        split(self.bytes, &[])?;
         visitor.visit_unit()
     }
 
@@ -490,8 +631,9 @@ impl<'de> de::Deserializer<'de> for MessageDeserializer<'_> {
 
 struct Fields {
     fields: std::slice::Iter<'static, &'static str>,
+    schema: std::slice::Iter<'static, Field>,
     values: std::vec::IntoIter<Option<Value>>,
-    current: Option<(&'static str, Option<Value>)>,
+    current: Option<(&'static str, Shape, Option<Value>)>,
 }
 
 impl<'de> de::MapAccess<'de> for Fields {
@@ -501,9 +643,9 @@ impl<'de> de::MapAccess<'de> for Fields {
         &mut self,
         seed: K,
     ) -> Result<Option<K::Value>, Error> {
-        match (self.fields.next(), self.values.next()) {
-            (Some(name), Some(value)) => {
-                self.current = Some((name, value));
+        match (self.fields.next(), self.schema.next(), self.values.next()) {
+            (Some(name), Some(field), Some(value)) => {
+                self.current = Some((name, field.shape, value));
                 let name: de::value::StrDeserializer<'_, Error> = (*name).into_deserializer();
                 seed.deserialize(name).map(Some)
             }
@@ -512,16 +654,17 @@ impl<'de> de::MapAccess<'de> for Fields {
     }
 
     fn next_value_seed<S: de::DeserializeSeed<'de>>(&mut self, seed: S) -> Result<S::Value, Error> {
-        let (name, value) = self
+        let (name, shape, value) = self
             .current
             .take()
             .ok_or_else(|| Error::new("value requested before its key"))?;
-        seed.deserialize(FieldDeserializer { value })
+        seed.deserialize(FieldDeserializer { shape, value })
             .map_err(|e| Error::new(format!("field `{name}`: {e}")))
     }
 }
 
 struct FieldDeserializer {
+    shape: Shape,
     value: Option<Value>,
 }
 
@@ -629,7 +772,16 @@ impl<'de> de::Deserializer<'de> for FieldDeserializer {
         _: &'static [&'static str],
         visitor: V,
     ) -> Result<V::Value, Error> {
-        visitor.visit_enum(Variant(self.varint()?))
+        let Shape::Enum(values) = self.shape else {
+            return unsupported("an enum without value numbers");
+        };
+        // An `int32`: the low 32 bits of the varint.
+        let number = self.varint()? as i32;
+        let index = values
+            .iter()
+            .position(|value| *value == number)
+            .ok_or_else(|| Error::new(format!("no variant is numbered {number}")))?;
+        visitor.visit_enum(Variant(index as u64))
     }
     fn deserialize_struct<V: de::Visitor<'de>>(
         self,
@@ -637,8 +789,15 @@ impl<'de> de::Deserializer<'de> for FieldDeserializer {
         fields: &'static [&'static str],
         visitor: V,
     ) -> Result<V::Value, Error> {
+        let Shape::Message(schema) = self.shape else {
+            return unsupported("a struct field without field numbers");
+        };
         let bytes = self.occurrences()?.concat();
-        MessageDeserializer { bytes: &bytes }.deserialize_struct(name, fields, visitor)
+        MessageDeserializer {
+            bytes: &bytes,
+            schema,
+        }
+        .deserialize_struct(name, fields, visitor)
     }
     fn deserialize_newtype_struct<V: de::Visitor<'de>>(
         self,
@@ -656,7 +815,7 @@ impl<'de> de::Deserializer<'de> for FieldDeserializer {
     }
 }
 
-/// The number of a protobuf enum value.
+/// The variant of an enum, by its index.
 struct Variant(u64);
 
 impl<'de> de::EnumAccess<'de> for Variant {

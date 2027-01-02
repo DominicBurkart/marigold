@@ -19,6 +19,7 @@ mod pb {
     tonic::include_proto!("interop");
 }
 
+use marigold::marigold_impl::protobuf::{Field, Message};
 use pb::collector_server::{Collector, CollectorServer};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, PartialEq)]
@@ -30,6 +31,14 @@ struct Reading {
 
 #[derive(serde::Serialize)]
 struct Empty {}
+
+impl Message for Reading {
+    const FIELDS: &'static [Field] = &[Field::new(1), Field::new(2), Field::new(3)];
+}
+
+impl Message for Empty {
+    const FIELDS: &'static [Field] = &[];
+}
 
 fn reading(sensor: u32) -> Reading {
     Reading {
@@ -126,7 +135,7 @@ async fn replies<R>(
     options: ClientOptions,
 ) -> Vec<Result<Reading, Error>>
 where
-    R: serde::Serialize + Send + 'static,
+    R: Message + serde::Serialize + Send + 'static,
 {
     call::<Reading, R>(target, request, options).collect().await
 }
