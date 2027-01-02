@@ -81,7 +81,7 @@ Checks (all by hand; none runs in CI yet)
   python3 -I asmref/dump.py FILE.s [--compact]    writes the oracle JSON for a listing
   python3 -I make_adversarial.py                  rewrites adversarial.json
   CARGO_TARGET_DIR=/scratch python3 -I mutate.py  mutation testing of asm.rs against the tests
-  CARGO_TARGET_DIR=/scratch python3 -I mutate_map.py  the same for asm_map.rs (one equivalent mutant)
+  CARGO_TARGET_DIR=/scratch python3 -I mutate_map.py  the same for asm_map.rs (two equivalent mutants)
   python3 -I asmref/make_compose_oracle.py PROGRAMS_DIR ASM_DIR OUT_DIR
       rewrites compose/*.json from the listings and the committed emit documents
       (programs/PNN_x.emit.json is `marigold emit --format json programs/PNN_x.mg`)

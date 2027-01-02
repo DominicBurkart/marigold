@@ -18,7 +18,6 @@ SEEDS = os.path.join(ROOT, "marigold-grammar", "tests", "asm_map.proptest-regres
 
 M = []
 EQUIVALENT = {
-    "L04": "a run exists only for rows that have a located answer, so the default of an empty precision list is never read",
     "U04": "the memo key (file, column, line) is a permutation of (file, line, column): the same distinct locations share a key",
     "C23": "Remapper::locate treats a column of Some(0) and None alike (column.unwrap_or(0)), so passing None for column 0 is only the explicit spelling",
 }
@@ -78,7 +77,6 @@ m("G01 a mapped row past the segment table is counted", "                    if 
 m("G02 the segment count of the report is shifted", "        let segments = exclusive\n            .iter()\n            .zip(&inclusive)", "        let segments = exclusive\n            .iter()\n            .skip(1)\n            .zip(&inclusive)")
 m("A05 all reasons merge under the first", "match reasons.iter_mut().find(|u| u.reason == reason) {", "match reasons.iter_mut().find(|_| true) {")
 m("A07 a first reason counts two", "                        None => reasons.push(UnmappedCount {\n                            reason,\n                            instructions: 1,", "                        None => reasons.push(UnmappedCount {\n                            reason,\n                            instructions: 2,")
-m("L04 the precision of an empty run defaults to exact", ".unwrap_or(Precision::Segment);", ".unwrap_or(Precision::Exact);")
 m("U04 the memo key swaps line and column", "let key = (loc.file, loc.line, loc.column);", "let key = (loc.file, loc.column, loc.line);")
 m("T01 the report forgets that the listing was cut", "            truncated: listing.stats.truncated,", "            truncated: false,")
 m("T02 the document forgets that the listing was cut", "            truncated: report.truncated,", "            truncated: false,")
@@ -87,6 +85,13 @@ m("T04 the document gives the source as the generated range", "                g
 m("T05 reasons are kept last seen first", "                        None => reasons.push(UnmappedCount {", "                        None => reasons.insert(0, UnmappedCount {")
 m("T06 for_segments does not sort", "        listed.sort_unstable();\n", "")
 m("G03 the located answer is dropped for unmapped generated rows", "                (RowClass::GeneratedUnmapped { reason }, Some(located))", "                (RowClass::GeneratedUnmapped { reason }, None)")
+m("P01 a document with bad locs says it was cut", "            truncated: report.truncated,", "            truncated: report.truncated || listing.stats.bad_locs > 0,")
+m("P02 a document with unrecognized lines says it was cut", "            truncated: report.truncated,", "            truncated: report.truncated || listing.stats.unrecognized_lines > 0,")
+m("P03 locs and bad locs are swapped", "                locs: listing.stats.locs,\n                bad_locs: listing.stats.bad_locs,", "                locs: listing.stats.bad_locs,\n                bad_locs: listing.stats.locs,")
+m("P04 the document forgets the conflicting files", "                conflicting_files: listing.stats.conflicting_files,", "                conflicting_files: 0,")
+m("P05 the document forgets the unrecognized lines", "                unrecognized_lines: listing.stats.unrecognized_lines,", "                unrecognized_lines: 0,")
+m("P06 bad files are the conflicting files", "                bad_files: listing.stats.bad_files,", "                bad_files: listing.stats.conflicting_files,")
+m("P07 unrecognized lines are the bad files", "                unrecognized_lines: listing.stats.unrecognized_lines,", "                unrecognized_lines: listing.stats.bad_files,")
 
 TESTS = [
     "cargo test --no-fail-fast -p marigold-grammar --test asm_map",

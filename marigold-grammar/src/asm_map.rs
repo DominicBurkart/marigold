@@ -60,7 +60,11 @@
 //!   overlaps a focused range. Marking is by **overlap of ranges, not by the segment tree**:
 //!   focusing a segment marks its own instructions and those of its descendants, and also the
 //!   instructions whose innermost segment *encloses* it (their range contains the focused
-//!   one). The marked lines are therefore a superset of the
+//!   one). A segment with a *twin* (another segment of the same expression and the same
+//!   Marigold range, which is neither its ancestor nor its descendant, such as the
+//!   `StreamVariable` and `StreamVariableRunner` of one stream variable) also marks the twin's
+//!   instructions and the twin's enclosing segments': the page paints the segment and its twin
+//!   together. The marked lines are therefore a superset of the
 //!   [`inclusive`](SegmentCount::inclusive) count; for the exact set ask
 //!   [`AsmReport::runs`] with `inclusive: true`. (The viewer's `AsmLine` has no segment index,
 //!   and changing the merged viewer script was not part of this slice: the marking of the
@@ -533,9 +537,9 @@ impl AsmReport {
     /// `program`, which is [`crate::emit::EmitDocument::rust`] of the document the page shows.
     ///
     /// The viewer marks a line when its range *overlaps* the focused one, so focusing a segment
-    /// also marks the instructions of the segments that enclose it (see the module
-    /// documentation): a superset of [`SegmentCount::inclusive`]. Use [`runs`](Self::runs) for
-    /// the exact set.
+    /// also marks the instructions of the segments that enclose it, and those of its twin and
+    /// the twin's enclosing segments (see the module documentation): a superset of
+    /// [`SegmentCount::inclusive`]. Use [`runs`](Self::runs) for the exact set.
     ///
     /// **Size.** One [`AsmLine`] (with its own `String`) is made for every row of `listing`, and
     /// the page embeds them all. A real build has tens of thousands of rows (a 30 MiB listing,
@@ -692,7 +696,9 @@ impl UnmappedCount {
 }
 
 /// How well the parser understood the listing; the counters of [`crate::asm::AsmStats`] that say
-/// whether the mapping can be trusted. All zero for the assembly of a compiler.
+/// whether the mapping can be trusted. `lines` and `locs` are totals; the other four counters
+/// (`bad_locs`, `bad_files`, `conflicting_files`, `unrecognized_lines`) are zero for the
+/// assembly of a compiler.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct ParseCounts {
@@ -717,8 +723,9 @@ pub struct ParseCounts {
 /// `parse`, `totals`, `unmapped_reasons`, `segments`, `symbols`; the keys of each part are the
 /// fields of the structs below. **`truncated` true means that the parser cut its input
 /// ([`crate::asm::MAX_INPUT_BYTES`]) and every number is that of a prefix of the listing**;
-/// `parse` counts what the parser did not understand (all zero for the assembly of a
-/// compiler). Counts are integers, ranges are [`EmitRange`]s like the ones of the emit
+/// `parse` counts the lines and locations the parser read and what it did not understand (its
+/// `bad_locs`, `bad_files`, `conflicting_files` and `unrecognized_lines` are zero for the
+/// assembly of a compiler). Counts are integers, ranges are [`EmitRange`]s like the ones of the emit
 /// document. `segments` lists only segments with at least one instruction (inclusive), in
 /// segment order. `totals` add up to the number of instructions and `unmapped_reasons` to
 /// `totals.generated_unmapped`.
@@ -795,7 +802,7 @@ impl AsmDocument {
                         .filter_map(|r| report.rows.get(r)?.located.as_ref())
                         .map(|l| l.precision)
                         .max_by_key(|p| precision_rank(*p))
-                        .unwrap_or(Precision::Segment);
+                        .expect("every row of a run is a mapped row and has a location");
                     AsmRun {
                         symbol: name_of(run.symbol),
                         demangled: demangled_of(run.symbol),
