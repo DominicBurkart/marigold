@@ -9,9 +9,10 @@ changes milestone M1 as it is being built.
 - **R1.** All effects go through the `Runtime` trait
   ([simulation.md](simulation.md)). No direct spawn, clock, entropy or CPU
   count in generated code or the library.
-- **R2.** No intrinsic merges without its `sim` implementation.
-  `std.net.memory` is an M3 deliverable, ahead of real TCP, and the M3 echo
-  exit test runs under `sim` first.
+- **R2.** Every `std.net` intrinsic has a `sim` implementation, and
+  `std.net.memory` is the first. R1 and R2 do not block merging the open
+  runtime pull requests; both are required before the first release that ships
+  `std.net` (owner decision, 2027-01-02, [#566][decision]).
 - **R3.** TLS runs for real over the memory duplex, with seeded entropy and
   the virtual clock. QUIC is wired through quinn's runtime and UDP socket
   traits so that it runs under `sim` too.
@@ -52,9 +53,9 @@ changes milestone M1 as it is being built.
 
 ## HTTP and JSON ([#557](https://github.com/DominicBurkart/marigold/issues/557))
 
-- **R12.** The M4 Rust codec is a sans-IO state machine in `marigold-proto`,
-  not hyper, written in the subset Aeneas accepts. This costs more in M4 and
-  needs an owner decision.
+- **R12.** Dropped for the first release: keep `hyper` (owner decision,
+  2027-01-02, [#566][decision]). Marigold's own codec is M6, as a sans-IO
+  state machine in `marigold-proto`, written in the subset Aeneas accepts.
 - **R13.** The conformance suite is a differential oracle, reused unchanged
   for the Marigold codec in M6.
 - **R14.** Size limits are typed bounds, enforced before buffering.
@@ -68,3 +69,5 @@ changes milestone M1 as it is being built.
 
 From M3, each milestone also needs a `sim` test, ledger entries at a stated
 level, and from M4 a load baseline.
+
+[decision]: https://github.com/DominicBurkart/marigold/issues/566

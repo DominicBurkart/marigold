@@ -45,7 +45,7 @@ The V steps run alongside the network milestones M0 to M8.
 | --- | --- | --- |
 | V0 | M0 | these documents and the requirements on the network design |
 | V1 | M1, M2 | `test`, `expect_*`, `any(T)`, `marigold test`; Kani in CI; the first Lean proof ([#467][467]) |
-| V2 | gate on M3 | `Runtime` trait, `sim`, memory transport, monitors; lifecycle and admission proofs |
+| V2 | before `std.net` ships | `Runtime` trait, `sim`, memory transport, monitors; lifecycle and admission proofs |
 | V3 | M4 | codec proofs and fuzzing; `load` and `soak`; space-bound oracle |
 | V4 | M5 | TLS and QUIC faults under `sim` |
 | V5 | M6 | contracts; `emit --lean`; codec proofs on Marigold source |

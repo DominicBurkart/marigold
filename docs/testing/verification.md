@@ -75,7 +75,7 @@ jobs:
 | `bytes[N]`, `list<T>[N]` | length at most `N`; no panic | Kani, Lean | V2 |
 | Deadline arithmetic | no overflow; monotone | Kani | V2 |
 | Framing | decode after encode is identity; total; oversize rejected before buffering; result independent of read boundaries | Kani, Lean | V3 |
-| HTTP/1.1 parser | the framing properties; ambiguous framing rejected | Kani, Lean, cargo-fuzz, differential test with httparse | V3 |
+| Marigold's own HTTP/1.1 parser | the framing properties; ambiguous framing rejected | Kani, Lean, cargo-fuzz, differential test with httparse | V5 |
 | Bounded channels, cancellation, shutdown | no deadlock on acyclic graphs; shutdown ends within grace plus timeout | Lean, on a Rust reference model that is also `sim`'s trace oracle | V2 to V4 |
 | Varints, base64, UTF-8, HPACK integers, HTTP/2 windows | round trip; total; no overflow | Kani, Lean | V5, V6 |
 | Capability inference | includes every reachable intrinsic's capabilities | property tests, later Lean | V1, V6 |

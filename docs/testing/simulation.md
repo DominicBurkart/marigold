@@ -1,6 +1,7 @@
 # Deterministic simulation
 
-Status: design (V2). Must exist before the network milestone M3.
+Status: design (V2). Must exist before the first release that ships
+`std.net`.
 
 ## Effect boundary
 
