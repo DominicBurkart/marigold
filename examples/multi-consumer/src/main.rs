@@ -10,8 +10,8 @@ fn is_even(i: i32) -> bool {
     i % 2 == 0
 }
 
-async fn run() {
-    let some_small_even_numbers = m!(
+async fn pipeline() -> Vec<i32> {
+    m!(
         fn doubled_plus_ten(i: i32) -> i32 {
             (i * 2) + 10
         }
@@ -29,9 +29,13 @@ async fn run() {
             .map(doubled_plus_ten)
             .return
     )
-    .await;
+    .await
+    .collect::<Vec<i32>>()
+    .await
+}
 
-    let small_even_number_set = some_small_even_numbers.collect::<HashSet<i32>>().await;
+async fn run() {
+    let small_even_number_set = pipeline().await.into_iter().collect::<HashSet<i32>>();
 
     assert_eq!(
         small_even_number_set,
@@ -71,6 +75,26 @@ async fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        /// The two consumers split `digits` with these predicates. Only
+        /// non-negative values are drawn, as `range` yields here: `is_odd` is
+        /// false for negative odd numbers.
+        #[test]
+        fn predicates_partition_non_negative_integers(i in 0..=i32::MAX) {
+            prop_assert_eq!(is_even(i), i.rem_euclid(2) == 0);
+            prop_assert_ne!(is_even(i), is_odd(i));
+        }
+    }
+
+    /// `run` compares a `HashSet`, which would hide an item delivered twice.
+    #[tokio::test]
+    async fn each_consumer_sees_every_item_exactly_once() {
+        let mut items = pipeline().await;
+        items.sort_unstable();
+        assert_eq!(items, [0, 2, 4, 6, 8, 12, 16, 20, 24, 28]);
+    }
 
     #[cfg(all(feature = "async-std", not(feature = "tokio")))]
     #[async_std::test]

@@ -90,6 +90,59 @@ async fn main() {
 mod tests {
     use super::*;
 
+    /// The example only folds with addition, which gives the same result in
+    /// any order. Appending digits shows that state is threaded through the
+    /// items in stream order.
+    #[tokio::test]
+    async fn struct_fold_visits_items_in_stream_order() {
+        let digits = m!(
+            struct Digits {
+                value: u32
+            }
+
+            fn start() -> Digits {
+                Digits { value: 9 }
+            }
+
+            fn append(acc: Digits, item: u32) -> Digits {
+                Digits { value: acc.value * 10 + item }
+            }
+
+            fn value(acc: Digits) -> u32 {
+                acc.value
+            }
+
+            range(1, =5)
+                .fold(start, append)
+                .map(value)
+                .return
+        )
+        .await
+        .collect::<Vec<u32>>()
+        .await;
+
+        assert_eq!(digits, vec![912345]);
+    }
+
+    /// Folding an empty stream still emits one item: the initial state.
+    #[tokio::test]
+    async fn fold_of_empty_stream_emits_initial_value() {
+        let sum = m!(
+            fn add(acc: u8, item: u8) -> u8 {
+                acc + item
+            }
+
+            range(0, 0)
+                .fold(7, add)
+                .return
+        )
+        .await
+        .collect::<Vec<u8>>()
+        .await;
+
+        assert_eq!(sum, vec![7]);
+    }
+
     #[cfg(all(feature = "async-std", not(feature = "tokio")))]
     #[async_std::test]
     async fn stateful() {

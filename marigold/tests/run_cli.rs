@@ -150,3 +150,164 @@ fn run_handles_returning_writing_and_mixed_programs() {
     assert_eq!(stdout(&out), "0\n1\n2\n");
     assert_eq!(std::fs::read_to_string(&mixed_written).unwrap(), "10\n11\n");
 }
+
+fn checked_in(relative: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join(relative)
+}
+
+#[cfg(unix)]
+fn run_checked_in(relative: &str) -> String {
+    let sandbox = Sandbox::new(&relative.replace(['/', '.'], "-"));
+    let out = marigold_run(&sandbox, &checked_in(relative));
+    assert!(out.status.success(), "{relative}: {}", stderr(&out));
+    stdout(&out)
+}
+
+#[cfg(unix)]
+#[test]
+fn run_integers_example() {
+    assert_eq!(
+        run_checked_in("examples/integers.marigold"),
+        "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn run_hello_world_example() {
+    assert_eq!(run_checked_in("hello_world.marigold"), "0\n1\n2\n3\n4\n");
+}
+
+#[cfg(unix)]
+mod palette {
+    use super::run_checked_in;
+    use std::collections::BTreeSet;
+
+    type Color = [i64; 3];
+
+    fn linear(channel: i64) -> i64 {
+        let v = channel as f64 / 255.0;
+        let linear = if channel <= 10 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        };
+        (linear * 1_000_000.0).round() as i64
+    }
+
+    fn pair_score(a: Color, b: Color) -> i64 {
+        let (a, b) = (a.map(linear), b.map(linear));
+        let diff = |weights: Color| {
+            (0..3)
+                .map(|i| weights[i] * (a[i] - b[i]))
+                .sum::<i64>()
+                .abs()
+        };
+        let l = diff([390473, 549904, 8902]);
+        let m = diff([70926, 963107, 1358]);
+        let s = diff([23143, 128012, 936052]);
+        let luminance = diff([212673, 715152, 72175]);
+        (l + m + s).min(l + s).min(m + s).min(l + m).min(luminance)
+    }
+
+    fn score(p: &[Color; 3]) -> i64 {
+        pair_score(p[0], p[1])
+            .min(pair_score(p[0], p[2]))
+            .min(pair_score(p[1], p[2]))
+    }
+
+    fn assert_top_five(relative: &str, candidates: &[[Color; 3]]) {
+        let printed: Vec<[Color; 3]> = run_checked_in(relative)
+            .lines()
+            .map(|line| {
+                let channels: Vec<i64> = line
+                    .split(',')
+                    .map(|field| field.parse().unwrap_or_else(|e| panic!("{line}: {e}")))
+                    .collect();
+                assert_eq!(channels.len(), 9, "{line}");
+                std::array::from_fn(|color| std::array::from_fn(|i| channels[color * 3 + i]))
+            })
+            .collect();
+
+        let allowed: BTreeSet<_> = candidates.iter().collect();
+        for palette in &printed {
+            assert!(allowed.contains(palette), "{relative}: {palette:?}");
+        }
+        assert_eq!(printed.iter().collect::<BTreeSet<_>>().len(), printed.len());
+
+        let mut best: Vec<i64> = candidates.iter().map(score).collect();
+        best.sort_unstable_by(|a, b| b.cmp(a));
+        best.truncate(5);
+        assert_eq!(
+            printed.iter().map(score).collect::<Vec<_>>(),
+            best,
+            "{relative}"
+        );
+    }
+
+    #[test]
+    fn run_brute_force_palette_example() {
+        let levels = [0, 51, 102, 153, 204, 255];
+        let mut colors = Vec::new();
+        for r in levels {
+            for g in levels {
+                for b in levels {
+                    colors.push([r, g, b]);
+                }
+            }
+        }
+        let mut candidates = Vec::new();
+        for i in 0..colors.len() {
+            for j in i + 1..colors.len() {
+                for k in j + 1..colors.len() {
+                    candidates.push([colors[i], colors[j], colors[k]]);
+                }
+            }
+        }
+        assert_top_five("examples/color-palette-picker.marigold", &candidates);
+    }
+
+    fn wheel_color(hue: i64, ring: i64) -> Color {
+        let step = (hue % 3) * 85;
+        let base = match (hue % 18) / 3 {
+            0 => [255, step, 0],
+            1 => [255 - step, 255, 0],
+            2 => [0, 255, step],
+            3 => [0, 255 - step, 255],
+            4 => [step, 0, 255],
+            _ => [255, 0, 255 - step],
+        };
+        match ring {
+            0 => [255; 3],
+            1 => base.map(|c| c + (255 - c) * 2 / 3),
+            2 => base,
+            3 => base.map(|c| c * 2 / 3),
+            4 => base.map(|c| c / 3),
+            _ => [0; 3],
+        }
+    }
+
+    #[test]
+    fn run_geometric_palette_example() {
+        let mut candidates = Vec::new();
+        for hue in 0..6 {
+            for r0 in 0..6 {
+                for r1 in 0..6 {
+                    for r2 in 0..6 {
+                        candidates.push([
+                            wheel_color(hue, r0),
+                            wheel_color(hue + 6, r1),
+                            wheel_color(hue + 12, r2),
+                        ]);
+                    }
+                }
+            }
+        }
+        assert_top_five(
+            "examples/color-palette-picker-geometric.marigold",
+            &candidates,
+        );
+    }
+}

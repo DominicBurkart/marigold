@@ -168,6 +168,67 @@ mod tests {
         run_all().await;
     }
 
+    // The examples above only use small non-negative values, which would fit
+    // any integer type. These two reach the declared bounds, so they fail to
+    // compile or wrap if a field gets a backing type that is too narrow.
+
+    #[tokio::test]
+    async fn signed_field_holds_every_value_in_its_bounds() {
+        let readings = m!(
+            struct Sensor {
+                reading: int[-40, 85]
+            }
+
+            fn to_sensor(i: i32) -> Sensor {
+                Sensor { reading: (i - 40) as i8 }
+            }
+
+            fn get_reading(s: Sensor) -> i8 {
+                s.reading
+            }
+
+            range(0, =125)
+                .map(to_sensor)
+                .map(get_reading)
+                .return
+        )
+        .await
+        .map(i32::from)
+        .collect::<Vec<_>>()
+        .await;
+
+        assert_eq!(readings, (-40..=85).collect::<Vec<_>>());
+    }
+
+    #[tokio::test]
+    async fn field_sums_at_both_extremes() {
+        let sums = m!(
+            struct Point {
+                x: int[-1000, 1000],
+                y: int[-1000, 1000]
+            }
+
+            fn to_point(i: i32) -> Point {
+                let v = (i * 1000 - 1000) as i16;
+                Point { x: v, y: v }
+            }
+
+            fn sum_coords(p: Point) -> i16 {
+                p.x + p.y
+            }
+
+            range(0, =2)
+                .map(to_point)
+                .map(sum_coords)
+                .return
+        )
+        .await
+        .collect::<Vec<_>>()
+        .await;
+
+        assert_eq!(sums, vec![-2000i16, 0, 2000]);
+    }
+
     #[test]
     fn compile_fail() {
         let t = trybuild::TestCases::new();

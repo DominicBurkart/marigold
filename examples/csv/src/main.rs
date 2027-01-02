@@ -21,7 +21,13 @@ fn is_spherical(ship: Ship) -> bool {
 #[tokio::main]
 async fn main() {
     console_subscriber::init();
+    run().await
+}
 
+/// Reads from `./data` and writes to `./output`, relative to the working
+/// directory.
+#[cfg(all(feature = "io", any(feature = "tokio", test)))]
+async fn run() {
     // read records by passing a schema struct
     let ships = m!(
         read_file("./data/uncompressed.csv", csv, struct=Ship)
@@ -119,6 +125,59 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Runs the example itself and checks the files it writes. Its paths are
+    /// relative, so the test binary is re-run in a scratch directory to keep
+    /// the checked-in `output/` untouched.
+    #[test]
+    fn example_writes_filtered_and_round_tripped_csv() {
+        const CHILD: &str = "MARIGOLD_CSV_EXAMPLE_CHILD";
+
+        if std::env::var_os(CHILD).is_some() {
+            tokio::runtime::Runtime::new().unwrap().block_on(run());
+            return;
+        }
+
+        let scratch =
+            std::env::temp_dir().join(format!("marigold-csv-example-{}", std::process::id()));
+        std::fs::create_dir_all(scratch.join("data")).unwrap();
+        std::fs::create_dir_all(scratch.join("output")).unwrap();
+        for name in ["uncompressed.csv", "compressed.csv.gz"] {
+            std::fs::copy(
+                std::path::Path::new("data").join(name),
+                scratch.join("data").join(name),
+            )
+            .unwrap();
+        }
+
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tests::example_writes_filtered_and_round_tripped_csv",
+            ])
+            .env(CHILD, "1")
+            .current_dir(&scratch)
+            .output()
+            .unwrap();
+        assert!(child.status.success(), "{child:?}");
+
+        let read = |name: &str| std::fs::read_to_string(scratch.join("output").join(name)).unwrap();
+        let source = std::fs::read_to_string("data/uncompressed.csv").unwrap();
+        assert_eq!(
+            read("is_spherical.csv").lines().collect::<Vec<_>>(),
+            ["class,hull", "Deadalus,spherical", "Olympic,spherical"]
+        );
+        // `Ship` round trip, and `Vaisseau` (enum field) round trip from gzip.
+        for name in ["uncompressed_copy.csv", "uncompressed.csv"] {
+            assert_eq!(
+                read(name).lines().collect::<Vec<_>>(),
+                source.lines().collect::<Vec<_>>(),
+                "{name}"
+            );
+        }
+
+        std::fs::remove_dir_all(&scratch).unwrap();
+    }
 
     #[tokio::test]
     async fn deserialize_and_filter() {
