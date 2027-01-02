@@ -109,6 +109,34 @@ with `csv` when a program should produce CSV rows. A program may mix `.return` a
 When a program has several `.return` streams, their items are interleaved as
 they arrive, so the order across streams is unspecified.
 
+### Vortex files
+
+`read_file` and `write_file` also handle [Vortex](https://vortex.dev), a
+compressed columnar format, with one column per struct field:
+
+```marigold
+struct Reading {
+    sensor: string_16,
+    celsius: Option<i32>
+}
+
+read_file("readings.vortex", vortex, struct=Reading)
+    .ok_or_panic()
+    .write_file("copy.vortex", vortex)
+```
+
+`marigold run` and `marigold install` turn the `vortex` cargo feature on for
+programs that use it. With the `m!` macro, turn it on yourself; it needs a Tokio
+runtime and is not available on wasm targets.
+
+- Rows are read and written in batches of at most 8192.
+- Vortex compresses internally, so `write_file` rejects `compression=gz` and
+  paths ending in `.gz`.
+- Items written must be structs that implement `serde::Serialize` and
+  `serde::Deserialize` (marigold structs do). `u128`, `i128` and the value of an
+  enum's `default` variant with a payload, like `Other(string_8)`, can't be
+  written.
+
 `marigold run` builds the program against the published `marigold` crate that
 matches the installed CLI version. To build against a local checkout instead,
 set `MARIGOLD_WORKSPACE_PATH` to the checkout's `marigold` crate directory.

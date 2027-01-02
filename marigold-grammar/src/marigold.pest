@@ -457,13 +457,15 @@ return_fn = { "return" }
 // No return value; used for side effects only
 // Arguments:
 //   path (string): Output file path
-//   format (csv or other): Output format
-//   compression (optional): "none" or "gz" (auto-detects from .gz extension if omitted)
+//   format (csv or vortex): Output format
+//   compression (optional): "none" or "gz" (auto-detects from .gz extension if omitted).
+//     vortex compresses internally and rejects gz.
 // Examples:
 //   write_file("output.csv", csv)
 //   write_file("output.csv.gz", csv)  // auto-detects gzip
 //   write_file("output.csv", csv, compression=none)
 //   write_file("output.csv", csv, compression=gz)
+//   write_file("output.vortex", vortex)  // needs the `vortex` cargo feature
 write_file_fn = {
     "write_file(" ~ quoted_string ~ "," ~ write_file_format ~ write_file_compression? ~ ")"
 }
