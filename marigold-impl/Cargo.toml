@@ -39,7 +39,7 @@ arrayvec = "0.7"
 flate2 = {version="1", optional=true}
 serde = {version="1", features=["derive"], optional=true}
 # `float_roundtrip`: a float written as JSON must read back as the same value.
-serde_json = {version="1", features=["float_roundtrip"], optional=true}
+serde_json = {version="1", features=["float_roundtrip", "raw_value"], optional=true}
 once_cell = "1.13.0"
 pin-utils = "0.1.0"
 opentelemetry = { version = "=0.33.0", default-features = false, features = ["trace", "metrics"], optional = true }

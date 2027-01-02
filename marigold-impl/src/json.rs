@@ -158,7 +158,17 @@ enum State {
     Start,
     /// Between the elements of the array; `true` before the first one.
     InArray(bool),
+    /// After a value that was the only element; see [`Elements::allow_non_array`].
+    AfterValue,
     Done,
+}
+
+/// What is at the path to the array.
+enum Target {
+    Array,
+    /// Anything else, including nothing. The document is still to be read past it.
+    NotArray,
+    Missing,
 }
 
 /// Splits the input into elements. See the [module documentation](self).
@@ -170,6 +180,8 @@ pub struct Elements<R> {
     position: u64,
     buffer: Vec<u8>,
     envelope: Option<Vec<u8>>,
+    non_array: bool,
+    found: bool,
 }
 
 impl<R: AsyncRead + Unpin> Elements<R> {
@@ -187,6 +199,8 @@ impl<R: AsyncRead + Unpin> Elements<R> {
             position: 0,
             buffer: Vec::new(),
             envelope: None,
+            non_array: false,
+            found: false,
         }
     }
 
@@ -202,6 +216,20 @@ impl<R: AsyncRead + Unpin> Elements<R> {
     pub fn keep_envelope(mut self) -> Self {
         self.envelope = Some(Vec::new());
         self
+    }
+
+    /// With [`Framing::Array`], accept more than an array at the path: `null` has no
+    /// elements, any other value is the only element, and a document without the member
+    /// has no elements ([`Self::target_found`] tells these apart). Without this, all three
+    /// are an [`Error::Document`].
+    pub fn allow_non_array(mut self) -> Self {
+        self.non_array = true;
+        self
+    }
+
+    /// Whether the member on the path to the array has been seen.
+    pub fn target_found(&self) -> bool {
+        self.found
     }
 
     /// With [`Self::keep_envelope`], the top-level object without the member on the path to
@@ -317,10 +345,15 @@ impl<R: AsyncRead + Unpin> Elements<R> {
     async fn next_in_array(&mut self) -> Result<Option<()>, Error> {
         let first = match self.state {
             State::InArray(first) => first,
-            _ => {
-                self.enter_array().await?;
-                true
+            State::AfterValue => {
+                self.leave_array().await?;
+                return Ok(None);
             }
+            _ => match self.enter_array().await? {
+                Target::Array => true,
+                Target::NotArray => return self.only_value().await,
+                Target::Missing => return Ok(None),
+            },
         };
         self.state = State::InArray(false);
 
@@ -353,10 +386,28 @@ impl<R: AsyncRead + Unpin> Elements<R> {
         }
     }
 
-    /// Read up to and including the `[` of the array.
-    async fn enter_array(&mut self) -> Result<(), Error> {
+    /// Put the value that stands where the array would be in `buffer`, unless it is `null`.
+    async fn only_value(&mut self) -> Result<Option<()>, Error> {
+        self.state = State::AfterValue;
+        self.position = 1;
+        self.buffer.clear();
+        if !self.input.value(Some(&mut self.buffer), self.limit).await? {
+            return Err(Error::TooLarge {
+                position: 1,
+                limit: self.limit,
+            });
+        }
+        if trim(&self.buffer) == b"null" {
+            self.leave_array().await?;
+            return Ok(None);
+        }
+        Ok(Some(()))
+    }
+
+    /// Read up to the target of the path, consuming the `[` if it is an array.
+    async fn enter_array(&mut self) -> Result<Target, Error> {
         let Framing::Array(path) = &self.framing else {
-            return Ok(());
+            return Ok(Target::Array);
         };
         if self.input.peek_token().await? == Some(BOM[0]) && self.input.offset == 0 {
             for &expected in BOM {
@@ -372,6 +423,11 @@ impl<R: AsyncRead + Unpin> Elements<R> {
             loop {
                 let next = self.input.peek_token().await?;
                 if next == Some(b'}') {
+                    if self.non_array {
+                        self.input.consume(1);
+                        self.leave(depth).await?;
+                        return Ok(Target::Missing);
+                    }
                     return Err(self.input.error("the array is missing from the document"));
                 }
                 if !first {
@@ -386,15 +442,26 @@ impl<R: AsyncRead + Unpin> Elements<R> {
                 self.input.member(&raw, envelope, self.limit).await?;
             }
         }
-        self.input.expect(b'[', "expected an array").await
+        self.found = true;
+        if self.non_array && self.input.peek_token().await? != Some(b'[') {
+            return Ok(Target::NotArray);
+        }
+        self.input.expect(b'[', "expected an array").await?;
+        Ok(Target::Array)
     }
 
-    /// Read the rest of the document after the `]`, to notice truncation.
+    /// Read the rest of the document after the array, to notice truncation.
     async fn leave_array(&mut self) -> Result<(), Error> {
         let Framing::Array(path) = &self.framing else {
             return Ok(());
         };
-        for depth in (0..path.len()).rev() {
+        let levels = path.len();
+        self.leave(levels).await
+    }
+
+    /// Read the rest of the `levels` outermost objects, then the end of the input.
+    async fn leave(&mut self, levels: usize) -> Result<(), Error> {
+        for depth in (0..levels).rev() {
             loop {
                 match self.input.peek_token().await? {
                     Some(b'}') => {
@@ -884,5 +951,35 @@ mod tests {
             .collect()
             .await;
         assert_eq!(read, [u128::MAX]);
+    }
+
+    #[tokio::test]
+    async fn allow_non_array_accepts_one_value_null_or_nothing() {
+        for (input, expected, found) in [
+            (r#"{"data":[1,2]}"#, &["1", "2"][..], true),
+            (r#"{"a":0,"data":{"x":1},"b":2}"#, &[r#"{"x":1}"#][..], true),
+            (r#"{"data":null}"#, &[][..], true),
+            (r#"{"a":0}"#, &[][..], false),
+            ("{}", &[][..], false),
+        ] {
+            let mut elements = Elements::new(input.as_bytes(), Framing::array_at(["data"]))
+                .allow_non_array()
+                .keep_envelope();
+            let mut seen = Vec::new();
+            while let Some(element) = elements.next().await {
+                seen.push(String::from_utf8(element.unwrap().bytes.to_vec()).unwrap());
+            }
+            assert_eq!(seen, expected, "{input}");
+            assert_eq!(elements.target_found(), found, "{input}");
+        }
+        for input in [r#"{"data":null} x"#, r#"{"data":{}"#, r#"{"a":0} x"#] {
+            let mut elements =
+                Elements::new(input.as_bytes(), Framing::array_at(["data"])).allow_non_array();
+            let mut failed = false;
+            while let Some(element) = elements.next().await {
+                failed |= element.is_err();
+            }
+            assert!(failed, "{input}");
+        }
     }
 }
