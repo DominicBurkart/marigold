@@ -677,6 +677,20 @@ fn g06_crlf_function_maps_exactly_and_offsets_count_the_carriage_return() {
 }
 
 #[test]
+fn a_multi_line_span_in_a_crlf_function_keeps_its_mapping() {
+    let src = "fn f(x: i32) -> String {\r\n    let y: String = foo(\r\n        x,\r\n    );\r\n    y\r\n}\r\nrange(0, 3).map(f).return";
+    let program = marigold_generate(src).unwrap();
+    let start = program.rust.find("foo(").unwrap();
+    let end = start + program.rust[start..].find(");").unwrap() + 1;
+    assert!(program.rust[start..end].contains("\r\n"));
+    let span = rustc_span("gen.rs", &program.rust, start, end, true);
+    let mapped = map_one(src, &program, "", &span);
+    assert_eq!(mapped.precision, Exact, "{mapped:?}");
+    assert_eq!(slice(src, &mapped), "foo(\r\n        x,\r\n    )");
+    assert_eq!(mapped.marigold.unwrap().start.line, 2);
+}
+
+#[test]
 fn g07_macro_expansion_in_a_library_file_follows_the_call_site_into_the_function() {
     let fx = load("f19_assert_macro_in_library_file");
     remapper!(fx, r);
@@ -1306,6 +1320,104 @@ fn corrupt_text(mut sp: RustcSpan, f: impl FnOnce(&mut Value)) -> RustcSpan {
     f(&mut v);
     sp = serde_json::from_value(v).unwrap();
     sp
+}
+
+/// A span as rustc's lexer makes it for an unterminated token: from the opener to the end of the
+/// file, whose last line it reports with the column after the final `\n` (verified on rustc 1.100).
+fn to_end_of_file(file_text: &str, start: usize) -> RustcSpan {
+    let trimmed = file_text.trim_end_matches('\n');
+    let exact = rustc_span("gen.rs", trimmed, start, trimmed.len(), true);
+    corrupt_text(exact, |v| {
+        v["byte_end"] = json!(file_text.len());
+        v["column_end"] = json!(v["column_end"].as_u64().unwrap() + 1);
+        let last = v["text"].as_array().unwrap().len() - 1;
+        v["text"][last]["highlight_end"] =
+            json!(v["text"][last]["highlight_end"].as_u64().unwrap() + 1);
+    })
+}
+
+#[test]
+fn an_unterminated_string_or_comment_in_a_function_body_maps_to_its_opening_delimiter() {
+    for (src, needle, opener, at) in [
+        (
+            "fn f(x: i32) -> String { \"abc.to_string() }\nrange(0, 3).map(f).return",
+            "\"",
+            "\"",
+            (1, 26),
+        ),
+        (
+            "fn f(x: i32) -> i32 {\n    /* x }\nrange(0, 3).map(f).return",
+            "/*",
+            "/*",
+            (2, 5),
+        ),
+        (
+            "fn f(x: i32) -> i32 { let s = r#\"a }\nrange(0, 3).map(f).return",
+            "r#\"",
+            "r",
+            (1, 31),
+        ),
+        (
+            "fn f(x: i32) -> Vec<u8> { b\"abc }\nrange(0, 3).map(f).return",
+            "b\"",
+            "b",
+            (1, 27),
+        ),
+        (
+            "fn f(x: i32) -> Vec<u8> { br#\"abc }\nrange(0, 3).map(f).return",
+            "br#",
+            "b",
+            (1, 27),
+        ),
+        (
+            "fn f(x: i32) -> Vec<u8> { br\"abc }\nrange(0, 3).map(f).return",
+            "br\"",
+            "b",
+            (1, 27),
+        ),
+        (
+            "fn f(x: i32) -> i32 { c\"abc }\nrange(0, 3).map(f).return",
+            "c\"",
+            "c",
+            (1, 23),
+        ),
+        (
+            "fn f(x: i32) -> i32 { cr#\"abc }\nrange(0, 3).map(f).return",
+            "cr#",
+            "c",
+            (1, 23),
+        ),
+        (
+            "fn f(x: i32) -> i32 { cr\"abc }\nrange(0, 3).map(f).return",
+            "cr\"",
+            "c",
+            (1, 23),
+        ),
+        (
+            "fn f(x: i32) -> String { r\"abc }\nrange(0, 3).map(f).return",
+            "r\"",
+            "r",
+            (1, 26),
+        ),
+    ] {
+        let program = marigold_generate(src).unwrap();
+        assert!(program.rust.ends_with('\n'), "{src}");
+        let start = program.rust.find(needle).unwrap();
+        let span = to_end_of_file(&program.rust, start);
+        let mapped = map_one(src, &program, "", &span);
+        assert_mapped(src, &mapped, Exact, opener, at);
+    }
+}
+
+#[test]
+fn a_span_to_the_end_of_the_file_that_does_not_start_a_token_stays_stale() {
+    let (src, program) = mini();
+    let plus = program.rust.find('+').unwrap();
+    let span = to_end_of_file(&program.rust, plus);
+    assert_unmapped(
+        &map_one(&src, &program, "", &span),
+        UnmappedReason::StaleGeneratedFile,
+    );
 }
 
 #[test]

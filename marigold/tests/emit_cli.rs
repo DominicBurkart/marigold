@@ -665,7 +665,7 @@ const BAD_PROGRAMS: [(&str, &str); 9] = [
         "syntax_after_valid_chunk",
         "x = range(0,3)\nrange(0,1).retur",
     ),
-    ("toplevel_comment", "// c\nrange(0,1).return"),
+    ("unterminated_comment", "/* c\nrange(0,1).return"),
     ("unknown_enum", "range(Color).return"),
     (
         "unknown_enum_other_declared",
@@ -723,20 +723,20 @@ fn compile_errors_exit_one_with_empty_stdout_and_check_style_diagnostics_on_stde
     }
 }
 
-/// Keep the `error[..]` blocks of `marigold check` human output (a line plus its `  help:` lines).
+/// Keep the `error[..]` blocks of `marigold check` human output: the header line and every line
+/// under it (`  help:` lines, the excerpt of a syntax error) up to the next header.
 fn error_blocks(check_stdout: &str) -> String {
     let mut out = String::new();
     let mut keep = false;
     for line in check_stdout.split_inclusive('\n') {
-        if line.starts_with("  help:") {
-            if keep {
-                out.push_str(line);
-            }
-        } else {
+        let header = [": error[", ": warning[", ": information["]
+            .iter()
+            .any(|marker| line.contains(marker));
+        if header {
             keep = line.contains(": error[");
-            if keep {
-                out.push_str(line);
-            }
+        }
+        if keep {
+            out.push_str(line);
         }
     }
     out

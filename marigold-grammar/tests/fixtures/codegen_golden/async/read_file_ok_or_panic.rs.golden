@@ -7,7 +7,7 @@ async {
                .expect("Marigold could not open file")
                .compat()
            ).into_deserialize::<Data>()
-           .map(|r| r.unwrap()).map(|v| async move { if keep(v) { Some(v) } else { None } }).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)).filter_map(|v| v)});
+           .map(|r| r.unwrap()).map(|v| async move { if keep(v) { Some(v) } else { None } }).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)).filter_map(|v| ::marigold::marigold_impl::futures::future::ready(v))});
 
         /// silly function that uses generics to infer the output type (StreamItem) via generics, so that
         /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.

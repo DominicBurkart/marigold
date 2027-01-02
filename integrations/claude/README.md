@@ -86,7 +86,10 @@ variable (`undefined-stream-variable` again; a Rust binding with a `get()`
 method can satisfy it), `undefined-fn` and `undefined-struct` are
 information, because Marigold fns and structs normally live in Rust code
 surrounding the program inside `m!()`; the message says the name may be a Rust
-item in scope and can be ignored in that case.
+item in scope and can be ignored in that case. `marigold build` does not
+ignore it: a `check` that exits 0 does not mean the program compiles, so
+`marigold build -u --format json <file>` is how to find out (follow the
+`disclosure.next` commands of its report for more detail).
 `resolver-diagnostics-truncated` is also information: more than 50
 redeclaration or undefined-name diagnostics were found, and only the first 50
 of that kind are reported. Fix those and check again.
@@ -122,11 +125,10 @@ byte offsets into the file; lines are 1-based and columns count Unicode scalar
 values. `marigold emit --format html <file>` prints the same information as one
 self-contained web page that shows the program next to the generated Rust and
 marks the matching code on the other side when you point at, select or click
-code. Errors go to stderr, stdout is a complete document or empty. The
-`cargo install marigold -F cli` build generates the code `marigold run`
-compiles; a build with `-F cli,tokio` generates different code. UNVERIFIED:
-no test runs `marigold run` or compiles the emitted code, so neither claim is
-proven, and the feature-set snapshot test only compares emitted text.
+code. Errors go to stderr, stdout is a complete document or empty.
+`marigold build` and `marigold run` compile exactly this output, and a build
+with `-F cli,tokio` prints different (parallel) code;
+`marigold/tests/claims_cli.rs` tests both claims against a real rustc.
 
 The `marigold_check` tool is exposed only by `marigold-lsp mcp`. This plugin
 registers the language server, not the MCP server. To add the MCP server to

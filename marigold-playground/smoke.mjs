@@ -44,7 +44,7 @@ const source = "range(0, 3).map(f).return /* \u{1F600} */ §";
 const broken = run(source);
 assert.equal(broken.rust, null);
 assert.equal(broken.diagnostics[0].severity, "error");
-assert.equal(broken.diagnostics[0].start, source.indexOf("/*"));
+assert.equal(broken.diagnostics[0].start, source.indexOf("§"));
 assert.ok(broken.tokens.some((t) => source.slice(t.start, t.end) === "/* \u{1F600} */"));
 
 assert.deepEqual(codes(run(" ".repeat(64 * 1024 + 1))), ["input-too-large"]);

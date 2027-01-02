@@ -61,16 +61,87 @@ fn kind_of(rule: Rule) -> Option<SegmentKind> {
     })
 }
 
-/// The range of `pair` without trailing ASCII whitespace (the whitespace of the grammar:
-/// space, tab, `\r`, `\n`). Several rules include the blanks that follow them in their span.
-/// `str::trim_end` would also cut a trailing U+00A0, which is legal at the end of a
-/// function's return type.
-fn trimmed(pair: &Pair<'_, Rule>) -> ByteRange {
+/// The length in bytes of the block comment that `text` starts with, or `None` when `text` does not
+/// start with `/*` or the comment is not terminated. Block comments nest, as they do in Rust:
+/// `/* a /* b */ c */` is one comment, `/* a /* b */` is unterminated.
+pub(crate) fn block_comment_len(text: &str) -> Option<usize> {
+    if !text.starts_with("/*") {
+        return None;
+    }
+    let bytes = text.as_bytes();
+    let mut depth = 0usize;
+    let mut i = 0usize;
+    while i + 1 < bytes.len() {
+        match (bytes[i], bytes[i + 1]) {
+            (b'/', b'*') => {
+                depth += 1;
+                i += 2;
+            }
+            (b'*', b'/') => {
+                depth -= 1;
+                i += 2;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    None
+}
+
+/// Whether `tail` is nothing but what the grammar skips between tokens: ASCII whitespace (space,
+/// tab, `\r`, `\n`), `//` comments up to the end of the line and `/* ... */` comments (nested ones
+/// included).
+fn is_skipped(tail: &str) -> bool {
+    let mut rest = tail;
+    loop {
+        rest = rest.trim_start_matches([' ', '\t', '\r', '\n']);
+        if rest.is_empty() {
+            return true;
+        }
+        if let Some(comment) = rest.strip_prefix("//") {
+            rest = comment.find('\n').map_or("", |at| &comment[at..]);
+        } else if rest.starts_with("/*") {
+            match block_comment_len(rest) {
+                Some(len) => rest = &rest[len..],
+                None => return false,
+            }
+        } else {
+            return false;
+        }
+    }
+}
+
+/// The offset where `pair` ends without the blanks and comments that follow its last token.
+///
+/// A rule that ends in a repetition or an optional part (a stream variable declaration after its
+/// last stream function, an enum variant without a value) includes what the grammar skips after
+/// it, because pest skips before it tries the repetition again. That tail is text between the
+/// end of the last inner pair and the end of the pair made of nothing but skipped text; a rule
+/// that ends in a literal (`)`, `}`) has no such tail.
+pub(crate) fn content_end(pair: &Pair<'_, Rule>) -> usize {
     let span = pair.as_span();
-    let text = pair.as_str().trim_end_matches([' ', '\t', '\r', '\n']);
+    match pair.clone().into_inner().next_back() {
+        Some(last) => {
+            let tail = &pair.as_str()[last.as_span().end() - span.start()..];
+            if is_skipped(tail) {
+                content_end(&last)
+            } else {
+                span.end()
+            }
+        }
+        None => span.end(),
+    }
+}
+
+/// The range of `pair` without the blanks and comments after its last token (see
+/// [`content_end`]). Unlike `str::trim_end` it keeps a trailing U+00A0, which is legal at the end
+/// of a function's return type.
+fn trimmed(pair: &Pair<'_, Rule>) -> ByteRange {
     ByteRange {
-        start: span.start(),
-        end: span.start() + text.len(),
+        start: pair.as_span().start(),
+        end: content_end(pair),
     }
 }
 

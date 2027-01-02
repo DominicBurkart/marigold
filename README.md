@@ -113,6 +113,102 @@ they arrive, so the order across streams is unspecified.
 matches the installed CLI version. To build against a local checkout instead,
 set `MARIGOLD_WORKSPACE_PATH` to the checkout's `marigold` crate directory.
 
+### Compile errors
+
+`marigold run` and `marigold build` write the Rust that `marigold emit` prints
+to `~/.marigold/<program>/src/gen.rs`, compile it with cargo, and report what
+the compiler says in terms of your program: the Marigold line and column, the
+construct it is in, and the next command to get more detail. `build` compiles
+without running the program. Given this `prog.marigold`:
+
+```text
+fn double(x: i32) -> i32 { x * 2 }
+
+range(0, 4).map(twice).return
+```
+
+```sh
+marigold build --unoptimized prog.marigold
+```
+
+```text
+error[E0425]: function `twice` is not defined
+ --> prog.marigold:3:17 [d1]
+  |
+3 | range(0, 4).map(twice).return
+  |                 ^^^^^ not found in this scope
+  = in `.map(twice)` of the returned stream at 3:1
+  = help: define `fn twice(...)` in this program, or fix the name used in
+          `.map(...)`
+  = more: marigold build --unoptimized prog.marigold --only d1 --detail context
+
+1 error shown
+```
+
+(cargo's own progress lines come first. Cargo's closing `error: could not
+compile ...` line is left out when this report explains the failure, because
+it names the generated package.) `marigold check` does not replace this: a
+program that `check` accepts can still fail here, because an undefined
+function is only information for `check` (the function may be a Rust item in
+scope inside `m!()`), while a build needs every function to exist. Use `-u`
+(`--unoptimized`) for quick feedback: an optimized build takes about two
+minutes from scratch, an unoptimized one under one.
+
+Stdout belongs to the program, so both commands work in pipes: `run` prints only
+what the program prints (when its reader stops early, as in
+`marigold run prog.marigold | head -2`, the program ends at once with status 0
+and any other output of the same program, such as a `write_file`, is left
+incomplete), and `build --format json` prints exactly one JSON document, or
+nothing (if cargo failed without a diagnostic about your program, or if the
+program has a syntax error, which is reported on stderr as `marigold check`
+reports it with the source line and what was expected; no build starts). The
+report goes to stderr next to cargo's progress lines. Exit status 0 means the
+program compiled (and, for `run`, exited with 0), 1 that it does not compile, 2
+that the input could not be read or cargo failed for another reason. `run`
+returns the program's own exit status, `128 + N` when it died from signal `N`,
+so a program that itself exits with 1 or 2 is indistinguishable from the tool's
+statuses. A compile error used to exit with cargo's 101, which is also what a
+panicking program exits with.
+
+The built program is at `~/.marigold/<program>/target/debug/<program>`
+(`release` without `-u`), or under `CARGO_TARGET_DIR` when that is set;
+`marigold install` puts a binary on cargo's install path instead.
+
+Runtime panics are not mapped back to your program: a panic prints a position
+in `src/gen.rs` (for example `src/gen.rs:12:5`) and the program exits with 101.
+Only compile errors and lints are mapped.
+
+The compiler is stricter than `m!()` was for these programs: lints that are
+deny-by-default now stop the build, for example `overflowing_literals`
+(`range(3000000000, 3000000003)` over `i32`) or `unconditional_panic` (an
+index that is always out of bounds, a division by a literal zero). The report
+points at the Marigold construct that holds the code. The lints of the code
+marigold itself generates (`unused_imports`, `unused_mut`) are allowed, so
+`RUSTFLAGS="-D warnings" marigold run prog.marigold` works for a clean program.
+The same allow covers the functions you write: your own `unused_imports` and
+`unused_mut` inside a `fn` body stay silent under `build` and `run`, as they
+were under `m!()`. Other lints, such as `unused_variables`, are shown.
+
+Comments work in every command: `// ...` to the end of the line and `/* ... */`
+(which nest, as in Rust) may stand wherever whitespace may, outside function
+bodies, where the comments are Rust's own. Write the opening parenthesis of
+`range(`, `.map(` and the other stream functions right after the name: a space
+or a comment there (`range (0, 3)`) is a syntax error in every command, and
+`run` used to accept it because `m!()` re-spaces the tokens.
+
+Flags, for `build` and `run`: `--detail summary|snippet|context|raw` (or
+`0`-`3`), `--only d1,d3`, `--limit N`, `--show-noise` (also show diagnostics
+about generated glue code) and `--color auto|always|never`. `build` also takes
+`--format human|json`. Each detail level adds to the one before: `summary` is
+one line per diagnostic, `snippet` the source line with marks and the
+construct, `context` the notes, suggestions and the generated Rust, and `raw`
+rustc's own text. The default is `snippet` (`summary` for `--format json`). The
+hints name the file; for a program read from stdin they name `FILE`, so save
+the program to a file to run them. The width is read from `COLUMNS` (clamped
+to 60..400, default 80; a shell usually does not export it, so use `export
+COLUMNS`). Set `CARGO` to use another cargo for `build`, `run`, `install` and
+`uninstall`.
+
 ### Static Analysis
 
 Marigold can statically analyze your program's complexity:
@@ -171,8 +267,10 @@ marigold check --format json hello_world.marigold
 Diagnostics have three levels. Errors make the program invalid and the command
 exit 1. Warnings flag likely mistakes, such as a stream variable read before it
 is declared. Information covers names that may be Rust items in scope inside
-`m!()`, such as an undeclared function, and can be ignored in that case.
-Warnings and information leave the exit code at 0, so read them as well.
+`m!()`, such as an undeclared function, and can be ignored in that case; but
+`marigold build` and `marigold run` do not ignore it, so an undeclared
+function that `check` lets through fails the build. Warnings and information
+leave the exit code at 0, so read them as well.
 
 Opt-in telemetry annotations (observed inputs, runs and errors per stream
 node) are described in

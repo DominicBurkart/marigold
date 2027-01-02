@@ -172,6 +172,29 @@ fn char_literal_length(text: &str) -> Option<usize> {
     body[closing..].starts_with('\'').then_some(closing + 2)
 }
 
+/// The length of the block comment `rest` starts with; block comments nest, as in Rust, and an
+/// unterminated one runs to the end of the input.
+fn block_comment_length(rest: &str) -> usize {
+    let bytes = rest.as_bytes();
+    let mut depth = 0usize;
+    let mut i = 0;
+    while i + 1 < bytes.len() {
+        if bytes[i] == b'/' && bytes[i + 1] == b'*' {
+            depth += 1;
+            i += 2;
+        } else if bytes[i] == b'*' && bytes[i + 1] == b'/' {
+            depth -= 1;
+            i += 2;
+            if depth == 0 {
+                return i;
+            }
+        } else {
+            i += 1;
+        }
+    }
+    rest.len()
+}
+
 pub(crate) fn lex(source: &str) -> Vec<Token> {
     let mut tokens = Vec::new();
     let mut depth = 0usize;
@@ -185,11 +208,8 @@ pub(crate) fn lex(source: &str) -> Vec<Token> {
                 rest.find('\n').unwrap_or(rest.len()),
                 Some(TokenClass::Comment),
             )
-        } else if let Some(body) = rest.strip_prefix("/*") {
-            (
-                body.find("*/").map_or(rest.len(), |end| end + 4),
-                Some(TokenClass::Comment),
-            )
+        } else if rest.starts_with("/*") {
+            (block_comment_length(rest), Some(TokenClass::Comment))
         } else if let Some(length) =
             raw_string_length(rest).or_else(|| prefixed_literal_length(rest))
         {
