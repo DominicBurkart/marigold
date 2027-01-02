@@ -394,7 +394,7 @@ impl<'r, 'a> AsmMapper<'r, 'a> {
             counts,
             unmapped_reasons: reasons,
             segments,
-            truncated: false,
+            truncated: listing.stats.truncated,
         }
     }
 }
@@ -814,7 +814,7 @@ impl AsmDocument {
                 segment: i,
                 kind: segment.kind,
                 source: EmitRange::new(segment.source, &index),
-                generated: EmitRange::new(segment.source, &index),
+                generated: EmitRange::new(segment.generated, &rust_index),
                 exclusive: count.exclusive,
                 inclusive: count.inclusive,
                 runs,
@@ -845,9 +845,9 @@ impl AsmDocument {
             profile: profile.map(str::to_string),
             truncated: report.truncated,
             parse: ParseCounts {
-                lines: 0,
+                lines: listing.stats.lines,
                 locs: listing.stats.locs,
-                bad_locs: 0,
+                bad_locs: listing.stats.bad_locs,
                 bad_files: listing.stats.bad_files,
                 conflicting_files: listing.stats.conflicting_files,
                 unrecognized_lines: listing.stats.unrecognized_lines,
