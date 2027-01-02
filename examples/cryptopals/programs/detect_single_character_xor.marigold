@@ -1,0 +1,63 @@
+struct Candidate {
+    line: u32,
+    key: u8,
+    hex: string_60,
+}
+
+struct Guess {
+    found: bool,
+    line: u32,
+    key: u8,
+    score: i32,
+}
+
+fn hex_digit(digit: u8) -> u8 {
+    match digit {
+        b'0'..=b'9' => digit - b'0',
+        b'a'..=b'f' => digit - b'a' + 10,
+        b'A'..=b'F' => digit - b'A' + 10,
+        _ => panic!("not a hexadecimal digit"),
+    }
+}
+
+fn weight(byte: u8) -> i32 {
+    match byte {
+        b'a'..=b'z' | b'A'..=b'Z' | b' ' => 3,
+        b'0'..=b'9' | b'.' | b',' | b'\'' => 1,
+        33..=126 => 0,
+        _ => -8,
+    }
+}
+
+fn score(candidate: Candidate) -> Guess {
+    let digits = candidate.hex.as_bytes();
+    assert!(digits.len().is_multiple_of(2), "a line is a whole number of octets");
+    Guess {
+        found: true,
+        line: candidate.line,
+        key: candidate.key,
+        score: digits
+            .chunks(2)
+            .map(|pair| weight((hex_digit(pair[0]) * 16 + hex_digit(pair[1])) ^ candidate.key))
+            .sum(),
+    }
+}
+
+fn no_guess() -> Guess {
+    Guess {
+        found: false,
+        line: 0,
+        key: 0,
+        score: 0,
+    }
+}
+
+fn more_plausible(best: Guess, guess: Guess) -> Guess {
+    if !best.found || (guess.score, best.line, best.key) > (best.score, guess.line, guess.key) {
+        guess
+    } else {
+        best
+    }
+}
+
+read_file("candidates.csv", csv, struct=Candidate).ok_or_panic().map(score).fold(no_guess, more_plausible).return

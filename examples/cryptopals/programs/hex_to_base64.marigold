@@ -1,0 +1,41 @@
+struct HexGroup {
+    hex: string_6,
+}
+
+fn alphabet() -> [u8; 64] {
+    *b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+}
+
+fn hex_digit(digit: u8) -> u32 {
+    match digit {
+        b'0'..=b'9' => (digit - b'0') as u32,
+        b'a'..=b'f' => (digit - b'a' + 10) as u32,
+        b'A'..=b'F' => (digit - b'A' + 10) as u32,
+        _ => panic!("not a hexadecimal digit"),
+    }
+}
+
+fn encode(group: HexGroup) -> string_4 {
+    let digits = group.hex.as_bytes();
+    assert!(
+        matches!(digits.len(), 2 | 4 | 6),
+        "a group is one, two or three octets"
+    );
+    let octets = digits.len() / 2;
+    let read = digits
+        .iter()
+        .fold(0, |bits, &digit| bits * 16 + hex_digit(digit));
+    let bits = read << (24 - 8 * octets);
+    let alphabet = alphabet();
+    let mut text = arrayvec::ArrayString::new();
+    for i in 0..4 {
+        text.push(if i <= octets {
+            alphabet[((bits >> (18 - 6 * i)) & 63) as usize] as char
+        } else {
+            '='
+        });
+    }
+    text
+}
+
+read_file("groups.csv", csv, struct=HexGroup).ok_or_panic().map(encode).return

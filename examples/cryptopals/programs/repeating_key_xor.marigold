@@ -1,0 +1,18 @@
+struct PlainByte {
+    position: u32,
+    byte: u8,
+}
+
+fn key() -> [u8; 5] {
+    *b"heron"
+}
+
+fn key_byte(key: &[u8], position: u32) -> u8 {
+    key[position as usize % key.len()]
+}
+
+fn encrypt(plain: PlainByte) -> u8 {
+    plain.byte ^ key_byte(&key(), plain.position)
+}
+
+read_file("plaintext.csv", csv, struct=PlainByte).ok_or_panic().map(encrypt).return

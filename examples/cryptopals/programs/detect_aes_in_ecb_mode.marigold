@@ -1,0 +1,44 @@
+struct HexBlock {
+    line: u32,
+    hex: string_32,
+}
+
+struct Block {
+    line: u32,
+    value: u128,
+}
+
+fn hex_digit(digit: u8) -> u128 {
+    match digit {
+        b'0'..=b'9' => (digit - b'0') as u128,
+        b'a'..=b'f' => (digit - b'a' + 10) as u128,
+        b'A'..=b'F' => (digit - b'A' + 10) as u128,
+        _ => panic!("not a hexadecimal digit"),
+    }
+}
+
+fn block_value(hex: &str) -> u128 {
+    assert!(hex.len() == 32, "a block is 32 hexadecimal digits");
+    hex.bytes().fold(0, |value, digit| value * 16 + hex_digit(digit))
+}
+
+fn parse(block: HexBlock) -> Block {
+    Block {
+        line: block.line,
+        value: block_value(&block.hex),
+    }
+}
+
+fn repeats_within_line(pair: [Block; 2]) -> bool {
+    pair[0].line == pair[1].line && pair[0].value == pair[1].value
+}
+
+fn line_of(pair: [Block; 2]) -> u32 {
+    pair[0].line
+}
+
+fn lowest(a: &u32, b: &u32) -> std::cmp::Ordering {
+    b.cmp(a)
+}
+
+read_file("blocks.csv", csv, struct=HexBlock).ok_or_panic().map(parse).combinations(2).filter(repeats_within_line).map(line_of).keep_first_n(1, lowest).return

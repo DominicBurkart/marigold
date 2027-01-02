@@ -1,0 +1,10 @@
+struct BytePair {
+    left: u8,
+    right: u8,
+}
+
+fn xor(pair: BytePair) -> u8 {
+    pair.left ^ pair.right
+}
+
+read_file("pairs.csv", csv, struct=BytePair).ok_or_panic().map(xor).return
