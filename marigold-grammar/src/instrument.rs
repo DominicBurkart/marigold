@@ -205,7 +205,9 @@ pub(crate) struct Plan {
 /// Whether the items of the input written as `input` are `Result`s.
 fn yields_results(input: &str) -> bool {
     let compact: String = input.chars().filter(|c| !c.is_whitespace()).collect();
-    compact.starts_with("read_file(") || compact.ends_with(".ack()")
+    compact.starts_with("read_file(")
+        || compact.starts_with("std.net.http.get(")
+        || compact.ends_with(".ack()")
 }
 
 impl Plan {

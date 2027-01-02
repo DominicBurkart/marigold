@@ -282,6 +282,7 @@ input_function = {
     range_input |
     read_file_csv_input |
     net_http_serve_input |
+    net_http_get_input |
     select_all_input
 }
 
@@ -339,6 +340,23 @@ net_http_serve_input = {
     "." ~ http_route_method ~ "(" ~ quoted_string ~ "," ~ http_body_codec ~
     ("," ~ http_route_option)* ~ ")" ~
     ("." ~ http_ack)?
+}
+
+// std.net.http.get(url, codec[, option]*)
+//   The response of one GET, as Result items. codec: bytes, json<Type> or csv<Type>.
+//
+// Examples:
+//   std.net.http.get("https://example.com/rows.csv", csv<Row>).ok().return
+//   std.net.http.get("http://127.0.0.1:8080/", bytes, max=1mb).return
+net_http_get_input = {
+    "std" ~ "." ~ "net" ~ "." ~ "http" ~ "." ~ "get" ~ "(" ~ quoted_string ~ "," ~
+    http_body_codec ~ ("," ~ http_get_option)* ~ ")"
+}
+http_get_option = { http_version | http_ca | http_timeout | http_max }
+http_post_option = { http_version | http_ca | http_timeout }
+http_ca = {
+    "tls" ~ "=" ~ "std" ~ "." ~ "net" ~ "." ~ "tls" ~ "." ~ "ca_file" ~ "(" ~
+    quoted_string ~ ")"
 }
 
 http_route_method = @{ ("post" | "put" | "patch") ~ !(ASCII_ALPHANUMERIC | "_") }
@@ -490,6 +508,7 @@ output_function = {
     return_fn |
     write_file_fn |
     net_http_publish_fn |
+    net_http_post_fn |
     net_http_respond_fn
 }
 
@@ -498,6 +517,12 @@ net_http_publish_fn = {
     http_publish_format ~ ("," ~ http_publish_option)* ~ ")"
 }
 http_publish_format = @{ ("bytes" | "csv" | "json") ~ !(ASCII_ALPHANUMERIC | "_") }
+
+// std.net.http.post(url, format[, option]*) sends the whole stream as the body of one POST.
+net_http_post_fn = {
+    "std" ~ "." ~ "net" ~ "." ~ "http" ~ "." ~ "post" ~ "(" ~ quoted_string ~ "," ~
+    http_publish_format ~ ("," ~ http_post_option)* ~ ")"
+}
 
 // respond(json) or respond(bytes) answers each request of a std.net.http.serve route.
 net_http_respond_fn = {

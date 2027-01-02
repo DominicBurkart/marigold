@@ -636,6 +636,7 @@ impl PestAstBuilder {
             Rule::range_input => Self::build_range_input(inner),
             Rule::read_file_csv_input => Self::build_read_file_csv_input(inner),
             Rule::net_http_serve_input => crate::http::server_input(inner),
+            Rule::net_http_get_input => crate::http::get(inner),
             Rule::select_all_input => Self::build_select_all_input(inner),
             _ => Err(format!("Unknown input function: {:?}", inner.as_rule())),
         }
@@ -1010,6 +1011,7 @@ impl PestAstBuilder {
                 returning: true,
             }),
             Rule::net_http_publish_fn => crate::http::publish(inner),
+            Rule::net_http_post_fn => crate::http::post(inner),
             Rule::net_http_respond_fn => crate::http::respond(inner),
             Rule::write_file_fn => {
                 // Parse write_file(path, format[, compression=none|gz])

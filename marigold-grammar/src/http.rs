@@ -11,6 +11,9 @@ use crate::nodes::{
 use crate::parser::{MarigoldPestParser, Rule};
 
 const SERVER: &str = "::marigold::marigold_impl::net::http::server";
+const CLIENT: &str = "::marigold::marigold_impl::net::http::client";
+const GET: &str = "std.net.http.get";
+const POST: &str = "std.net.http.post";
 
 fn first<'a>(pair: Pair<'a, Rule>, name: &str) -> Result<Pair<'a, Rule>, String> {
     pair.into_inner()
@@ -49,7 +52,7 @@ fn byte_size(name: &str, value: &str) -> Result<u64, String> {
     positive(name, "max", &bytes.to_string())
 }
 
-/// The configuration calls for the options of `serve` or `publish`.
+/// The configuration calls for the options of `serve`, `publish`, `get` or `post`.
 fn options<'a>(name: &str, pairs: impl Iterator<Item = Pair<'a, Rule>>) -> Result<String, String> {
     let mut config = String::new();
     let mut seen = Vec::new();
@@ -89,7 +92,11 @@ fn options<'a>(name: &str, pairs: impl Iterator<Item = Pair<'a, Rule>>) -> Resul
                 ".max_in_flight({}usize)",
                 positive(name, option_name, value)?
             ),
+            Rule::http_ca => format!(".ca({value})"),
             Rule::http_timeout => format!(".timeout({})", duration(name, value)?),
+            Rule::http_max if name == GET => {
+                format!(".max_bytes({}usize)", byte_size(name, value)?)
+            }
             Rule::http_max => format!(".max_body_bytes({}usize)", byte_size(name, value)?),
             Rule::http_callers => {
                 format!(".callers({}usize)", positive(name, option_name, value)?)
@@ -98,7 +105,8 @@ fn options<'a>(name: &str, pairs: impl Iterator<Item = Pair<'a, Rule>>) -> Resul
         };
         config.push_str(&call);
     }
-    if config.contains("Version::Http3)") && !seen.contains(&Rule::http_tls) {
+    let listens = name != GET && name != POST;
+    if listens && config.contains("Version::Http3)") && !seen.contains(&Rule::http_tls) {
         return Err(format!(
             "{name}: version=3 needs tls=std.net.tls.cert_files(..)"
         ));
@@ -137,16 +145,7 @@ pub(crate) fn server_input(pair: Pair<Rule>) -> Result<InputFunctionNode, String
     else {
         return Err(format!("{NAME}: incomplete route"));
     };
-    let mut format = "raw";
-    let mut item = String::new();
-    for part in codec.into_inner() {
-        match part.as_rule() {
-            Rule::http_codec_name if part.as_str() == "json" => format = "json",
-            Rule::http_codec_name => format = "csv",
-            Rule::http_codec_type => item = format!("::<{}>", part.as_str()),
-            _ => {}
-        }
-    }
+    let (format, item) = body_codec(codec);
     let function = match (ack, format) {
         (true, format) => format!("ingest_{format}"),
         (false, "csv") => {
@@ -167,6 +166,70 @@ pub(crate) fn server_input(pair: Pair<Rule>) -> Result<InputFunctionNode, String
         ),
         layout: Vec::new(),
         request: !ack,
+    })
+}
+
+/// The body codec as a format and, for a typed one, its turbofish.
+fn body_codec(codec: Pair<Rule>) -> (&'static str, String) {
+    let mut format = "raw";
+    let mut item = String::new();
+    for part in codec.into_inner() {
+        match part.as_rule() {
+            Rule::http_codec_name if part.as_str() == "json" => format = "json",
+            Rule::http_codec_name => format = "csv",
+            Rule::http_codec_type => item = format!("::<{}>", part.as_str()),
+            _ => {}
+        }
+    }
+    (format, item)
+}
+
+/// `client::Request::new(url)` with its options.
+fn request<'a>(
+    name: &str,
+    url: &str,
+    pairs: impl Iterator<Item = Pair<'a, Rule>>,
+) -> Result<String, String> {
+    let config = options(name, pairs)?;
+    if config.contains("Version::Http3)") && !url.starts_with("\"https://") {
+        return Err(format!("{name}: version=3 needs an https URL"));
+    }
+    Ok(format!("{CLIENT}::Request::new({url}){config}"))
+}
+
+/// `std.net.http.get(url, codec[, option]*)`
+pub(crate) fn get(pair: Pair<Rule>) -> Result<InputFunctionNode, String> {
+    let mut inner = pair.into_inner();
+    let (Some(url), Some(codec)) = (inner.next(), inner.next()) else {
+        return Err(format!("{GET}: incomplete arguments"));
+    };
+    let (format, item) = body_codec(codec);
+    let request = request(GET, url.as_str(), inner)?;
+    Ok(InputFunctionNode {
+        variability: InputVariability::Variable,
+        input_count: InputCount::Unknown,
+        code: format!("{request}.get_{format}{item}()"),
+        layout: Vec::new(),
+        request: false,
+    })
+}
+
+/// `std.net.http.post(url, format[, option]*)`
+pub(crate) fn post(pair: Pair<Rule>) -> Result<OutputFunctionNode, String> {
+    let mut inner = pair.into_inner();
+    let (Some(url), Some(format)) = (inner.next(), inner.next()) else {
+        return Err(format!("{POST}: incomplete arguments"));
+    };
+    let format = match format.as_str() {
+        "json" => "json",
+        "csv" => "csv",
+        _ => "raw",
+    };
+    let request = request(POST, url.as_str(), inner)?;
+    Ok(OutputFunctionNode {
+        stream_prefix: "{ let stream_to_write = ".to_string(),
+        stream_postfix: format!("; {CLIENT}::post_{format}(stream_to_write, {request}) }}"),
+        returning: false,
     })
 }
 
@@ -290,12 +353,13 @@ pub(crate) fn required_features(source: &str) -> Vec<&'static str> {
     let Ok(pairs) = MarigoldPestParser::parse(Rule::program, source) else {
         return Vec::new();
     };
-    let (mut server, mut http2, mut http3) = (false, false, false);
+    let (mut server, mut client, mut http2, mut http3) = (false, false, false, false);
     for pair in pairs.flatten() {
         match pair.as_rule() {
             Rule::net_http_serve_input | Rule::net_http_publish_fn | Rule::net_http_respond_fn => {
                 server = true
             }
+            Rule::net_http_get_input | Rule::net_http_post_fn => client = true,
             Rule::http_version_number => {
                 http2 |= pair.as_str() == "2";
                 http3 |= pair.as_str() == "3";
@@ -305,6 +369,7 @@ pub(crate) fn required_features(source: &str) -> Vec<&'static str> {
     }
     [
         (server, "net-http-server"),
+        (client, "net-http"),
         (http2, "net-http2"),
         (http3, "net-http3"),
     ]
@@ -430,5 +495,46 @@ std . net . http . serve ( "a:1" ) . post ( "/" , csv < Row > ) . ack ( )
             super::required_features(program),
             ["net-http-server", "net-http3"]
         );
+    }
+
+    #[test]
+    fn get_and_post() {
+        let code = generated(
+            r#"struct Row { a: i32 }
+std.net.http.get("https://h/r", csv<Row>, version=2, max=1mb, timeout=5s,
+        tls=std.net.tls.ca_file("ca.pem"))
+    .ok()
+    .std.net.http.post("http://h/w", json)"#,
+        );
+        assert!(
+            code.contains(
+                r#"client::Request::new("https://h/r").version(Version::Http2).max_bytes(1048576usize).timeout(::std::time::Duration::from_secs(5u64)).ca("ca.pem").get_csv::<Row>()"#
+            ),
+            "{code}"
+        );
+        assert!(
+            code.contains(
+                r#"client::post_json(stream_to_write, client::Request::new("http://h/w"))"#
+            ),
+            "{code}"
+        );
+        assert_eq!(
+            super::required_features(r#"std.net.http.get("http://h/", bytes).return"#),
+            ["net-http"]
+        );
+        assert_eq!(
+            super::required_features(
+                r#"range(0, 1).std.net.http.post("https://h/", json, version=3)"#
+            ),
+            ["net-http", "net-http3"]
+        );
+        for bad in [
+            r#"std.net.http.get("http://h/", bytes, version=3).return"#,
+            r#"std.net.http.get("http://h/", bytes, max_requests=1).return"#,
+            r#"range(0, 1).std.net.http.post("http://h/", json, max=1kb)"#,
+            r#"range(0, 1).std.net.http.post("http://h/", raw)"#,
+        ] {
+            assert!(parse_marigold(bad).is_err(), "{bad}");
+        }
     }
 }

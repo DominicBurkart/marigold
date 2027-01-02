@@ -305,6 +305,10 @@ pub enum SegmentKind {
     OutputHttpPublish,
     /// `respond(..)`. Two segments, like [`SegmentKind::OutputWriteFile`].
     OutputHttpRespond,
+    /// `std.net.http.get(..)` as the input of a stream.
+    InputHttpGet,
+    /// `std.net.http.post(..)`. Two segments, like [`SegmentKind::OutputWriteFile`].
+    OutputHttpPost,
     /// The name, parameters and return type of a function: `double(x: i32) -> i32`.
     FunctionSignature,
     /// The braces and body of a function. Its generated code is byte for byte its source.

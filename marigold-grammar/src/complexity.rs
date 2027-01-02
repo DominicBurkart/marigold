@@ -1583,6 +1583,8 @@ fn describe_output(out: &crate::nodes::OutputFunctionNode) -> &'static str {
         "return"
     } else if out.stream_postfix.contains("::http::server::respond_") {
         "respond(...)"
+    } else if out.stream_postfix.contains("::http::client::post_") {
+        "std.net.http.post(...)"
     } else if out.stream_postfix.contains("::http::server::publish_") {
         "std.net.http.publish(...)"
     } else {
