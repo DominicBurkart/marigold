@@ -1,0 +1,148 @@
+{
+  "version": 1,
+  "features": [
+    "io"
+  ],
+  "source": "fn parse_small(x: u32) -> Option<u32> { if x < 50 { Some(x * 2) } else { None } }\nrange(0, 100).filter_map(parse_small).return\n",
+  "rust": "async {\n    use ::marigold::marigold_impl::*;\n    fn parse_small(x: u32) -> Option<u32> { if x < 50 { Some(x * 2) } else { None } }\n\nlet returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..100).filter_map(|v| ::marigold::marigold_impl::futures::future::ready(parse_small(v)))});\n\n        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that\n        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.\n        #[inline(always)]\n        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {\n         v\n        }\n        let streams_array = typed_stream_vec(vec![\nreturning_stream_0,\n]\n);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams\n}\n",
+  "segments": [
+    {
+      "kind": "function",
+      "name": "parse_small",
+      "ident": "parse_small",
+      "expr_index": 0,
+      "parent": null,
+      "source": {
+        "start": 0,
+        "end": 81,
+        "start_line": 1,
+        "start_column": 1,
+        "end_line": 1,
+        "end_column": 82
+      },
+      "generated": {
+        "start": 50,
+        "end": 131,
+        "start_line": 3,
+        "start_column": 5,
+        "end_line": 3,
+        "end_column": 86
+      }
+    },
+    {
+      "kind": "function_signature",
+      "name": null,
+      "ident": null,
+      "expr_index": 0,
+      "parent": 0,
+      "source": {
+        "start": 3,
+        "end": 37,
+        "start_line": 1,
+        "start_column": 4,
+        "end_line": 1,
+        "end_column": 38
+      },
+      "generated": {
+        "start": 53,
+        "end": 87,
+        "start_line": 3,
+        "start_column": 8,
+        "end_line": 3,
+        "end_column": 42
+      }
+    },
+    {
+      "kind": "function_body",
+      "name": null,
+      "ident": null,
+      "expr_index": 0,
+      "parent": 0,
+      "source": {
+        "start": 38,
+        "end": 81,
+        "start_line": 1,
+        "start_column": 39,
+        "end_line": 1,
+        "end_column": 82
+      },
+      "generated": {
+        "start": 88,
+        "end": 131,
+        "start_line": 3,
+        "start_column": 43,
+        "end_line": 3,
+        "end_column": 86
+      }
+    },
+    {
+      "kind": "returning_stream",
+      "name": null,
+      "ident": "returning_stream_0",
+      "expr_index": 1,
+      "parent": null,
+      "source": {
+        "start": 82,
+        "end": 126,
+        "start_line": 2,
+        "start_column": 1,
+        "end_line": 2,
+        "end_column": 45
+      },
+      "generated": {
+        "start": 133,
+        "end": 343,
+        "start_line": 5,
+        "start_column": 1,
+        "end_line": 5,
+        "end_column": 211
+      }
+    },
+    {
+      "kind": "input_range",
+      "name": null,
+      "ident": null,
+      "expr_index": 1,
+      "parent": 3,
+      "source": {
+        "start": 82,
+        "end": 95,
+        "start_line": 2,
+        "start_column": 1,
+        "end_line": 2,
+        "end_column": 14
+      },
+      "generated": {
+        "start": 202,
+        "end": 258,
+        "start_line": 5,
+        "start_column": 70,
+        "end_line": 5,
+        "end_column": 126
+      }
+    },
+    {
+      "kind": "stream_filter_map",
+      "name": null,
+      "ident": null,
+      "expr_index": 1,
+      "parent": 3,
+      "source": {
+        "start": 96,
+        "end": 119,
+        "start_line": 2,
+        "start_column": 15,
+        "end_line": 2,
+        "end_column": 38
+      },
+      "generated": {
+        "start": 259,
+        "end": 340,
+        "start_line": 5,
+        "start_column": 127,
+        "end_line": 5,
+        "end_column": 208
+      }
+    }
+  ]
+}

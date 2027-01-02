@@ -14,6 +14,7 @@ repository = "https://github.com/DominicBurkart/marigold"
 exclude = [
     "tests/fixtures/asm/**",
     "tests/asm_parse.rs",
+    "tests/asm_map.rs",
     "tests/asm_parse.proptest-regressions",
     "tests/emit_document.rs",
     "tests/viewer_js.rs",

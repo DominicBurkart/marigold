@@ -141,7 +141,7 @@
 
 use crate::diagnostics::ByteRange;
 use crate::sub_spans::SubSpan;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
@@ -281,7 +281,7 @@ fn count(counter: &'static std::thread::LocalKey<std::cell::Cell<usize>>) {
 /// assert_eq!(serde_json::to_string(&SegmentKind::StreamVariableRunner).unwrap(), "\"stream_variable_runner\"");
 /// assert_eq!(serde_json::to_string(&SegmentKind::StreamFilterMap).unwrap(), "\"stream_filter_map\"");
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum SegmentKind {
