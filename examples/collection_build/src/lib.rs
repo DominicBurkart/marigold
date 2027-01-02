@@ -328,16 +328,17 @@ pub fn assert_prelude_in_sync(root: impl AsRef<Path>) {
 }
 
 /// Check that a collection has the layout its README promises: the README
-/// lists `expected_members` programs, and every program is listed, tested and
-/// documented.
+/// lists `expected_members` programs, those are the programs there are, and
+/// every program is tested and documented.
 ///
 /// The members are the distinct names that are the first text in backticks
 /// in a row of any table of the README, except names that hold `/` or `<`.
 /// So a table of file patterns such as `programs/<name>.marigold` does not
 /// count, but any other table whose rows start their backticks with a plain
-/// name does: keep backticks out of the columns before the program. For every
-/// `programs/<name>.marigold` there must be a row in that list, a
-/// `tests/<name>.rs` and a `docs/<name>.md`. A program may have
+/// name does: keep backticks out of the columns before the program. The names
+/// must be those of the files `programs/<name>.marigold`, and each needs a
+/// `docs/<name>.md` and a `tests/<name>.rs` with a line that is exactly
+/// `#[test]`, indentation aside. A program may have
 /// `programs/<name>.instance` in place of `programs/<name>/`, see
 /// [`Collection::generate`]: the file must belong to a program, name a
 /// directory relative to the crate root, and not sit beside
@@ -357,16 +358,16 @@ pub fn assert_prelude_in_sync(root: impl AsRef<Path>) {
 /// for directory in ["programs", "tests", "docs"] {
 ///     std::fs::create_dir(root.path().join(directory)).unwrap();
 /// }
-/// let readme = "| No. | Program |\n| --: | ------- |\n|   1 | `first` |\n|   2 | `second` |\n";
+/// let readme = "| No. | Program |\n| --: | ------- |\n|   1 | `first` |\n";
 /// std::fs::write(root.path().join("README.md"), readme).unwrap();
 /// std::fs::write(root.path().join("programs/first.marigold"), "range(0, 3).return\n").unwrap();
-/// std::fs::write(root.path().join("tests/first.rs"), "").unwrap();
+/// std::fs::write(root.path().join("tests/first.rs"), "#[test]\nfn runs() {}\n").unwrap();
 ///
 /// let missing = root.path().to_path_buf();
-/// assert!(std::panic::catch_unwind(|| assert_layout(missing, 2)).is_err());
+/// assert!(std::panic::catch_unwind(|| assert_layout(missing, 1)).is_err());
 ///
 /// std::fs::write(root.path().join("docs/first.md"), "# First\n").unwrap();
-/// assert_layout(root.path(), 2);
+/// assert_layout(root.path(), 1);
 /// ```
 pub fn assert_layout(root: impl AsRef<Path>, expected_members: usize) {
     let root = root.as_ref();
@@ -390,6 +391,9 @@ pub fn assert_layout(root: impl AsRef<Path>, expected_members: usize) {
     if programs.is_empty() {
         problems.push("there is no program in programs/".to_string());
     }
+    for name in listed.iter().filter(|name| !programs.contains(name)) {
+        problems.push(format!("the README lists {name}, which has no program"));
+    }
     for name in &programs {
         if !listed.contains(name) {
             problems.push(format!("{name} is not in the README table"));
@@ -398,6 +402,10 @@ pub fn assert_layout(root: impl AsRef<Path>, expected_members: usize) {
             if !root.join(&file).is_file() {
                 problems.push(format!("{file} is missing"));
             }
+        }
+        let tests = fs::read_to_string(root.join(format!("tests/{name}.rs")));
+        if tests.is_ok_and(|source| !source.lines().any(|line| line.trim() == "#[test]")) {
+            problems.push(format!("tests/{name}.rs has no test"));
         }
     }
     for name in files(root, "instance").iter().map(stem) {
