@@ -10,7 +10,11 @@
 // - **Type Declarations**: Struct and enum definitions for data transformation
 // - **Function Declarations**: User-defined functions for custom stream processing logic
 
-WHITESPACE = _{ " " | "\t" | "\r" | "\n" }
+// `//` line comments are part of whitespace, so they are allowed between any two
+// tokens. Pest never applies this inside atomic rules, so `//` in a quoted string
+// is text, and function bodies keep their own comment rules. A separate `COMMENT`
+// rule would accept the same programs but slows every parse.
+WHITESPACE = _{ " " | "\t" | "\r" | "\n" | "//" ~ (!"\n" ~ ANY)* }
 
 // === Program Structure ===
 //
@@ -597,6 +601,7 @@ fn_param = {
 // Supports: simple types (i32), generics (Vec<T>), array types ([T; N], [[T; N]; M]),
 // and path types (std::cmp::Ordering). No spaces allowed outside brackets.
 fn_param_type_inner_segment = @{
+    fn_line_comment |
     ("[" ~ fn_param_type_inner_segment* ~ "]") |
     ("<" ~ fn_param_type_inner_segment* ~ ">") |
     (!("[" | "]" | "<" | ">") ~ ANY)
@@ -604,7 +609,7 @@ fn_param_type_inner_segment = @{
 fn_param_type_segment = @{
     ("[" ~ fn_param_type_inner_segment* ~ "]") |
     ("<" ~ fn_param_type_inner_segment* ~ ">") |
-    (!("[" | "]" | "<" | ">" | "," | ")" | "{" | "}" | " " | "\t" | "\n" | "\r") ~ ANY)
+    (!("//" | "[" | "]" | "<" | ">" | "," | ")" | "{" | "}" | " " | "\t" | "\n" | "\r") ~ ANY)
 }
 fn_param_type = @{ fn_param_type_segment+ }
 

@@ -21,14 +21,25 @@ fn continues_previous_line(before: &str) -> bool {
         || ends_with_declaration_keyword(trimmed)
 }
 
+fn next_boundary(src: &str, mut i: usize) -> usize {
+    while !src.is_char_boundary(i) {
+        i += 1;
+    }
+    i
+}
+
 pub(crate) fn top_level_chunks(src: &str) -> Vec<Range<usize>> {
     let bytes = src.as_bytes();
     let mut starts = vec![0usize];
     let mut depth = 0usize;
     let mut in_string = false;
+    let mut code_end = 0usize;
     let mut i = 0usize;
     while i < bytes.len() {
         let b = bytes[i];
+        if !b.is_ascii_whitespace() && !bytes[i..].starts_with(b"//") {
+            code_end = i + 1;
+        }
         if in_string {
             if b == b'\\' && depth > 0 {
                 i += 1;
@@ -42,7 +53,7 @@ pub(crate) fn top_level_chunks(src: &str) -> Vec<Range<usize>> {
             b'"' => in_string = true,
             b'(' | b'[' | b'{' => depth += 1,
             b')' | b']' | b'}' => depth = depth.saturating_sub(1),
-            b'/' if depth > 0 && bytes.get(i + 1) == Some(&b'/') => {
+            b'/' if bytes.get(i + 1) == Some(&b'/') => {
                 while i < bytes.len() && bytes[i] != b'\n' {
                     i += 1;
                 }
@@ -73,7 +84,7 @@ pub(crate) fn top_level_chunks(src: &str) -> Vec<Range<usize>> {
                 let rest = &src[i + 1..];
                 let next = rest.trim_start();
                 if next.chars().next().is_some_and(starts_expression)
-                    && !continues_previous_line(&src[..i])
+                    && !continues_previous_line(&src[..next_boundary(src, code_end)])
                 {
                     let line_start = i
                         + 1
@@ -139,6 +150,16 @@ mod tests {
             pieces("fn f() { /* }\nx */ }\nb"),
             vec!["fn f() { /* }\nx */ }\n", "b"]
         );
+    }
+
+    #[test]
+    fn brackets_and_quotes_in_comments_are_ignored() {
+        assert_eq!(pieces("// ( \"\na\nb"), vec!["// ( \"\n", "a\n", "b"]);
+        assert_eq!(
+            pieces("a // see.\nb // =\n// c\nd"),
+            vec!["a // see.\n", "b // =\n// c\n", "d"]
+        );
+        assert_eq!(pieces("x = // c\ny"), vec!["x = // c\ny"]);
     }
 
     #[test]

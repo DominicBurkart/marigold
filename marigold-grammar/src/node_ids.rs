@@ -37,7 +37,7 @@
 //!
 //! Ids and content hashes depend on the program text only through the normalised text: every
 //! ASCII whitespace character outside double-quoted string literals is dropped and everything
-//! else is kept verbatim. Tokenising a program, as the `m!` macro does before it hands the text to
+//! else is kept verbatim. `//` comments are left out too. Tokenising a program, as the `m!` macro does before it hands the text to
 //! the code generator, can change which whitespace separates tokens but never the non-whitespace
 //! characters or the contents of string literals, so the normalised text, the occurrence indices
 //! and the ordinals are identical. The ids that `marigold_parse_instrumented` embeds in generated
@@ -51,7 +51,7 @@
 //! elements after it; and editing an unnamed expression gives all of its nodes new ids.
 
 use crate::diagnostics::ByteRange;
-use crate::parser::{MarigoldPestParser, Rule};
+use crate::parser::{code_len, MarigoldPestParser, Rule};
 use pest::iterators::{Pair, Pairs};
 use pest::Parser;
 use serde::Serialize;
@@ -88,7 +88,17 @@ impl Fnv {
 fn normalise(src: &str) -> String {
     let mut out = String::with_capacity(src.len());
     let mut in_string = false;
-    for c in src.chars() {
+    let mut in_comment = false;
+    let mut chars = src.chars().peekable();
+    while let Some(c) = chars.next() {
+        in_comment = if in_comment {
+            c != '\n'
+        } else {
+            !in_string && c == '/' && chars.peek() == Some(&'/')
+        };
+        if in_comment {
+            continue;
+        }
         if c == '"' {
             in_string = !in_string;
         }
@@ -253,7 +263,7 @@ impl Builder<'_> {
             ordinal,
             range: ByteRange {
                 start: span.start() + shift,
-                end: span.end() + shift,
+                end: span.start() + code_len(pair.as_str()) + shift,
             },
             content_hash: hex(content_hash_value(pair.as_str())),
         });

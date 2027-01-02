@@ -12,7 +12,7 @@
 //! does not know produces fewer parts, never an error.
 
 use crate::diagnostics::ByteRange;
-use crate::parser::Rule;
+use crate::parser::{code_len, Rule};
 use crate::source_map::{Role, SegmentKind};
 use pest::iterators::{Pair, Pairs};
 
@@ -61,16 +61,18 @@ fn kind_of(rule: Rule) -> Option<SegmentKind> {
     })
 }
 
-/// The range of `pair` without trailing ASCII whitespace (the whitespace of the grammar:
-/// space, tab, `\r`, `\n`). Several rules include the blanks that follow them in their span.
+/// The range of `pair` without the trailing whitespace and comments of the grammar.
 /// `str::trim_end` would also cut a trailing U+00A0, which is legal at the end of a
 /// function's return type.
 fn trimmed(pair: &Pair<'_, Rule>) -> ByteRange {
     let span = pair.as_span();
-    let text = pair.as_str().trim_end_matches([' ', '\t', '\r', '\n']);
+    let len = match pair.as_rule() {
+        Rule::fn_body => pair.as_str().len(),
+        _ => code_len(pair.as_str()),
+    };
     ByteRange {
         start: span.start(),
-        end: span.start() + text.len(),
+        end: span.start() + len,
     }
 }
 

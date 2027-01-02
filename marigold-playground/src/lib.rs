@@ -216,7 +216,13 @@ fn invalid_rust_range(source: &str) -> ByteRange {
 
 fn label(name: Option<String>, text: &str) -> String {
     name.unwrap_or_else(|| {
-        let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut code = text.to_string();
+        for token in lex::lex(text).iter().rev() {
+            if token.class == TokenClass::Comment {
+                code.replace_range(token.start..token.end, "");
+            }
+        }
+        let flat = code.split_whitespace().collect::<Vec<_>>().join(" ");
         match flat.char_indices().nth(MAX_LABEL_CHARS) {
             Some((cut, _)) => format!("{}…", &flat[..cut]),
             None => flat,
