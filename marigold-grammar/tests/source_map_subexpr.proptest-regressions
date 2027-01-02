@@ -1,7 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc 89104bb65b302fd201550f210207a7965091c1b202ca969e57e04717e3f27c21 # shrinks to base = "select_all(\r\nselect_all(  \r\n \tread_file(\"in0.csv\" ,csv,struct=R0) .\tfilter(f0\r\n)\t  \r\n \t) .  \r\n \tfilter_map(f0)  \r\n \t,\r\nselect_all(\trange(  \r\n \t7, 10)\r\n,\tselect_all( range(\r\n0,  \r\n \t3) .fold( 1 , f0 ) .keep_first_n( 1 , f0 ) ) .\r\npermutations_with_replacement(1) .\r\nmap( f0 )\r\n\t)\r\n\r\n)\t.\r\nfold( g0 , f0 )\t.\r\nfilter(\r\nf0)\t.\r\nmap( f0 )  \r\n \t. write_file(\"o0.csv.gz\",csv)  \r\n \tw0_0 . ok_or_panic() . std.net.kafka.produce(\"h:0\", \"t\", bytes) select_all( range(0,  \r\n \t=\t3)  \r\n \t. filter( f0) , select_all( range(0,=  \r\n \t3). filter( f0 ). filter(\tf0)  ) , select_all( range(0, =3)  \r\n \t. filter(\r\nf0\r\n)  \r\n \t. map( f0 )  )  \r\n \t.\tfold( g0,f0 )\t )\t.\r\nreturn ", edits = [(Index(8946218521092215700), Some("-")), (Index(11321744298992111740), Some("\r\n"))]
