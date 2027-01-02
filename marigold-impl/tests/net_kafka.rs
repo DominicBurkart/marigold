@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use futures::stream::{self, StreamExt};
 use marigold_impl::net::kafka::{
-    consume, consume_records, produce, Bytes, Commit, Compression, ConsumerOptions, Error,
+    consume, consume_records, produce, Bytes, Commit, Compression, ConsumerOptions, Error, Json,
     Mechanism, Outgoing, ProducerOptions, Record, Security, Start,
 };
 use rdkafka::mocking::MockCluster;
@@ -103,6 +103,59 @@ async fn behaves(brokers: &str, topic: impl Fn(&str, i32) -> String) {
     assert_eq!(records[1].key.as_deref(), Some(&b"default"[..]));
     assert!(records[2].tombstone && records[2].value.is_empty());
     assert!(records[0].commit().is_err());
+
+    // Items share a message only while their key and headers are the same, and a tombstone
+    // is a message of its own.
+    let name = topic("batches", 1);
+    let numbers = |n: u32| Outgoing::new(n);
+    let outgoing = vec![
+        numbers(0),
+        numbers(1),
+        numbers(2),
+        numbers(3),
+        numbers(4).key("k"),
+        numbers(5).key("k").header("h", b"v".to_vec()),
+        Outgoing {
+            tombstone: true,
+            ..numbers(6)
+        },
+        numbers(7),
+    ];
+    let report = produce(
+        stream::iter(outgoing),
+        brokers,
+        &name,
+        ProducerOptions::default().batch(3),
+        Json::<()>::new(),
+        |_: &u32| None,
+    )
+    .await
+    .unwrap();
+    assert_eq!((report.delivered, report.failed), (6, 0));
+    let items: Vec<(i64, Option<u32>)> =
+        consume_records(brokers, &*name, finite(), Json::<u32>::new())
+            .map(|r| match r {
+                Ok(record) => (record.offset, Some(record.value)),
+                Err(Error::Decode { offset, .. }) => (offset, None),
+                Err(e) => panic!("{e}"),
+            })
+            .collect()
+            .await;
+    let expected = [(0, 0), (0, 1), (0, 2), (1, 3), (2, 4), (3, 5), (5, 7)];
+    let mut expected: Vec<(i64, Option<u32>)> =
+        expected.iter().map(|&(o, n)| (o, Some(n))).collect();
+    expected.insert(6, (4, None));
+    assert_eq!(items, expected);
+    let refused = produce(
+        stream::iter([b"a".to_vec()]),
+        brokers,
+        &name,
+        ProducerOptions::default().batch(2),
+        Bytes,
+        |_: &Vec<u8>| None,
+    )
+    .await;
+    assert!(matches!(refused, Err(Error::Config(_))), "{refused:?}");
 
     // Every codec, several partitions and topics, and every start position.
     for compression in [

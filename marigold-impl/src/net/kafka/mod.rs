@@ -3,7 +3,8 @@
 //! The client is [librdkafka](https://github.com/confluentinc/librdkafka) through the
 //! `rdkafka` crate, which is built from source. How payload bytes become items is decided
 //! by a codec ([`Decode`] and [`Encode`]), which knows nothing about Kafka; [`Bytes`]
-//! leaves them as they are.
+//! leaves them as they are, and [`Json`], [`Jsonl`], [`Csv`], [`JsonApi`] and, with their
+//! features, `Protobuf`, `Parquet` and `Vortex` read and write structs.
 //!
 //! Everything here needs a Tokio runtime, and nothing panics when the network fails:
 //! failures are [`Error`] values.
@@ -29,7 +30,13 @@ mod context;
 mod producer;
 mod record;
 
-pub use codec::{Bytes, Decode, Encode};
+#[cfg(feature = "parquet")]
+pub use codec::Parquet;
+#[cfg(feature = "protobuf")]
+pub use codec::Protobuf;
+#[cfg(feature = "vortex")]
+pub use codec::Vortex;
+pub use codec::{Bytes, Csv, Decode, Encode, Json, JsonApi, Jsonl};
 pub use consumer::{consume, consume_records, Commit, ConsumerOptions, Start};
 pub use producer::{produce, sink, Compression, ProduceReport, ProducerOptions};
 pub use record::{Header, IntoOutgoing, Outgoing, Record};

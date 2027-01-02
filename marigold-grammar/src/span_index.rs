@@ -111,7 +111,7 @@ impl SpanIndex {
                         index.push_reference(&target, ReferenceSource::ReadFileStruct, expr_index);
                     }
                 }
-                Rule::http_codec_type => {
+                Rule::http_codec_type | Rule::kafka_codec_type => {
                     if let Some(target) = pair.into_inner().next() {
                         index.push_reference(&target, ReferenceSource::ReadFileStruct, expr_index);
                     }

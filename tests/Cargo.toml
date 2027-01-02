@@ -13,6 +13,7 @@ async-std = ["marigold/async-std"]
 io = ["marigold/io", "marigold/tokio"]
 net-kafka = ["marigold/net-kafka", "marigold/tokio", "dep:rdkafka"]
 parquet = ["marigold/parquet", "io"]
+protobuf = ["marigold/protobuf", "io"]
 vortex = ["io", "marigold/vortex"]
 net-grpc = [
   "marigold/net-grpc",

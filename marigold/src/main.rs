@@ -473,6 +473,13 @@ fn marigold_features(program: &str) -> Vec<&'static str> {
     if code.contains("::marigold::marigold_impl::vortex_io::") {
         features.push("vortex");
     }
+    // A feature may be found both ways.
+    let mut seen = Vec::new();
+    features.retain(|feature| {
+        let new = !seen.contains(feature);
+        seen.push(*feature);
+        new
+    });
     features
 }
 
@@ -1085,6 +1092,11 @@ mod manifest_dependency {
         assert_eq!(
             marigold_dependency(None, "1.2.3", &marigold_features(program)),
             r#"marigold = { version = "=1.2.3", features = ["tokio", "io", "net-kafka"]}"#
+        );
+        let formats = r#"std.net.kafka.consume("h:1", "t", protobuf<R>).std.net.kafka.produce("h:1", "u", vortex)"#;
+        assert_eq!(
+            marigold_features(formats),
+            ["tokio", "io", "net-kafka", "protobuf", "vortex"]
         );
     }
 

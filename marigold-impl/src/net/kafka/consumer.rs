@@ -540,7 +540,7 @@ impl<V: Send + 'static> Open<V> {
                     let payload = if size > self.max_bytes {
                         Err(size)
                     } else {
-                        Ok(codec.decode(message.payload()))
+                        Ok(message.payload().map(<[u8]>::to_vec))
                     };
                     (received, payload)
                 }
@@ -558,6 +558,10 @@ impl<V: Send + 'static> Open<V> {
                 }
             }
             self.messages += 1;
+            let payload = match payload {
+                Ok(payload) => Ok(codec.decode(payload).await),
+                Err(size) => Err(size),
+            };
             self.accept(received, payload);
         }
     }

@@ -58,11 +58,19 @@ struct Sasl<'a> {
     password: Option<&'a str>,
 }
 
-/// The options of `consume` or `produce` as builder calls, and the function named by `key=`.
+/// What the options of `consume` or `produce` say.
+struct Options<'a> {
+    /// Builder calls on the consumer's or producer's options.
+    config: String,
+    /// The function named by `key=`.
+    key: Option<&'a str>,
+}
+
 fn options<'a>(
     name: &str,
+    format: &mut Format<'a>,
     pairs: impl Iterator<Item = Pair<'a, Rule>>,
-) -> Result<(String, Option<&'a str>), String> {
+) -> Result<Options<'a>, String> {
     let consumer = name == CONSUME;
     let mut config = String::new();
     let mut security = String::new();
@@ -163,6 +171,24 @@ fn options<'a>(
                     ".compression({RUNTIME}::Compression::{compression})"
                 ));
             }
+            Rule::kafka_batch => {
+                only(!consumer)?;
+                let items = positive(name, option_name, value)?;
+                if items > 1 && !format.batches() {
+                    return Err(format!(
+                        "{name}: a {} message holds one item, so it cannot be batched",
+                        format.name
+                    ));
+                }
+                config.push_str(&format!(".batch({items}usize)"));
+            }
+            Rule::kafka_resource_type => {
+                only(!consumer)?;
+                if format.name != "jsonapi" {
+                    return Err(format!("{name}: only jsonapi has a `type` option"));
+                }
+                format.resource_type = Some(value);
+            }
             Rule::kafka_key => {
                 only(!consumer)?;
                 key = Some(value);
@@ -205,7 +231,7 @@ fn options<'a>(
             ".security({RUNTIME}::Security::default(){security})"
         ));
     }
-    Ok((config, key))
+    Ok(Options { config, key })
 }
 
 fn number<T: std::str::FromStr>(name: &str, option: &str, value: &str) -> Result<T, String> {
@@ -232,11 +258,69 @@ fn target<'a>(
     Ok((next("brokers")?, next("topic")?))
 }
 
-/// The codec expression for the format of `consume` or `produce`.
-fn codec(pair: Pair<'_, Rule>) -> Result<String, String> {
-    match pair.into_inner().next().map(|p| p.as_rule()) {
-        Some(Rule::kafka_bytes) => Ok(format!("{RUNTIME}::Bytes")),
-        other => Err(format!("std.net.kafka: unsupported format {other:?}")),
+/// The payload format of `consume` or `produce`.
+struct Format<'a> {
+    name: &'a str,
+    /// The type decoded, as written in `json<T>`.
+    item: Option<&'a str>,
+    resource_type: Option<&'a str>,
+}
+
+impl<'a> Format<'a> {
+    /// `consume` needs the type of the items of every format but `bytes`. `produce` takes it
+    /// from its stream.
+    fn parse(construct: &str, pair: Pair<'a, Rule>) -> Result<Self, String> {
+        let mut parts = pair.into_inner();
+        let name = parts
+            .next()
+            .ok_or_else(|| format!("{construct}: missing format"))?
+            .as_str();
+        let item = parts.next().map(|p| p.as_str());
+        if name != "bytes" {
+            match (construct == CONSUME, item) {
+                (true, None) => {
+                    return Err(format!(
+                        "{construct}: name the type of the items, as in {name}<Order>"
+                    ))
+                }
+                (false, Some(item)) => {
+                    return Err(format!(
+                        "{construct}: write {name}, not {name}<{item}>: the type is the \
+                         stream's"
+                    ))
+                }
+                _ => {}
+            }
+        }
+        Ok(Format {
+            name,
+            item,
+            resource_type: None,
+        })
+    }
+
+    fn batches(&self) -> bool {
+        !matches!(self.name, "bytes" | "protobuf")
+    }
+
+    /// The codec expression.
+    fn codec(&self) -> String {
+        let format = match self.name {
+            "bytes" => return format!("{RUNTIME}::Bytes"),
+            "json" => "Json",
+            "jsonl" => "Jsonl",
+            "csv" => "Csv",
+            "jsonapi" => "JsonApi",
+            "protobuf" => "Protobuf",
+            "parquet" => "Parquet",
+            _ => "Vortex",
+        };
+        let item = self.item.unwrap_or("()");
+        let resource_type = self
+            .resource_type
+            .map(|t| format!(".resource_type({t})"))
+            .unwrap_or_default();
+        format!("{RUNTIME}::{format}::<{item}>::new(){resource_type}")
     }
 }
 
@@ -251,8 +335,9 @@ pub(crate) fn consume(pair: Pair<'_, Rule>) -> Result<InputFunctionNode, String>
     let format = inner
         .next()
         .ok_or_else(|| format!("{CONSUME}: missing format"))?;
-    let codec = codec(format)?;
-    let (config, _) = options(CONSUME, inner)?;
+    let mut format = Format::parse(CONSUME, format)?;
+    let Options { config, .. } = options(CONSUME, &mut format, inner)?;
+    let codec = format.codec();
     let guard = wasm_guard(CONSUME);
     Ok(InputFunctionNode {
         request: false,
@@ -273,8 +358,9 @@ pub(crate) fn produce(pair: Pair<'_, Rule>) -> Result<OutputFunctionNode, String
     let format = inner
         .next()
         .ok_or_else(|| format!("{PRODUCE}: missing format"))?;
-    let codec = codec(format)?;
-    let (config, key) = options(PRODUCE, inner)?;
+    let mut format = Format::parse(PRODUCE, format)?;
+    let Options { config, key } = options(PRODUCE, &mut format, inner)?;
+    let codec = format.codec();
     let key = match key {
         Some(function) => format!(
             "|item| ::std::option::Option::Some(\
@@ -293,19 +379,27 @@ pub(crate) fn produce(pair: Pair<'_, Rule>) -> Result<OutputFunctionNode, String
 }
 
 pub(crate) fn required_features(source: &str) -> Vec<&'static str> {
-    let uses_kafka = MarigoldPestParser::parse(Rule::program, source).is_ok_and(|pairs| {
-        pairs.flatten().any(|pair| {
-            matches!(
-                pair.as_rule(),
-                Rule::net_kafka_consume_input | Rule::net_kafka_produce_fn
-            )
-        })
-    });
-    if uses_kafka {
-        vec!["net-kafka"]
-    } else {
-        Vec::new()
+    let mut features = Vec::new();
+    let Ok(pairs) = MarigoldPestParser::parse(Rule::program, source) else {
+        return features;
+    };
+    for pair in pairs.flatten() {
+        let feature = match pair.as_rule() {
+            Rule::net_kafka_consume_input | Rule::net_kafka_produce_fn => "net-kafka",
+            // Formats with dependencies of their own.
+            Rule::kafka_format => match pair.as_str() {
+                "protobuf" => "protobuf",
+                "parquet" => "parquet",
+                "vortex" => "vortex",
+                _ => continue,
+            },
+            _ => continue,
+        };
+        if !features.contains(&feature) {
+            features.push(feature);
+        }
     }
+    features
 }
 
 #[cfg(test)]
@@ -386,6 +480,63 @@ range(0, 3).std.net.kafka.produce("a:1", "t", bytes, compression=zstd, max_in_fl
             format!("{source}, until=start).return"),
             format!("{sink}, group=\"g\")"),
             format!("{sink}, compression=brotli)"),
+        ] {
+            assert!(parse_marigold(&program).is_err(), "{program}");
+        }
+    }
+
+    #[test]
+    fn every_format() {
+        for (name, codec) in [
+            ("json", "Json"),
+            ("jsonl", "Jsonl"),
+            ("csv", "Csv"),
+            ("jsonapi", "JsonApi"),
+            ("protobuf", "Protobuf"),
+            ("parquet", "Parquet"),
+            ("vortex", "Vortex"),
+        ] {
+            let source = format!(r#"std.net.kafka.consume("a:1", "t", {name}<Row>).return"#);
+            let code = generated(&source);
+            assert!(code.contains(&format!("{codec}::<Row>::new())")), "{code}");
+            let sink = format!(r#"range(0, 1).std.net.kafka.produce("a:1", "t", {name})"#);
+            let code = generated(&sink);
+            assert!(code.contains(&format!("{codec}::<()>::new()")), "{code}");
+
+            let mut features = vec!["net-kafka"];
+            if matches!(name, "protobuf" | "parquet" | "vortex") {
+                features.push(name);
+            }
+            assert_eq!(super::required_features(&source), features);
+            assert_eq!(super::required_features(&sink), features);
+        }
+    }
+
+    #[test]
+    fn batches_and_resource_types() {
+        let code = generated(
+            r#"range(0, 9).std.net.kafka.produce("a:1", "t", jsonapi, batch=4, type="rows")"#,
+        );
+        assert!(code.contains(".batch(4usize)"), "{code}");
+        assert!(
+            code.contains(r#"JsonApi::<()>::new().resource_type("rows")"#),
+            "{code}"
+        );
+        // A batch of one is what every format does anyway.
+        generated(r#"range(0, 9).std.net.kafka.produce("a:1", "t", bytes, batch=1)"#);
+
+        let source = r#"std.net.kafka.consume("a:1", "t", "#;
+        let sink = r#"range(0, 1).std.net.kafka.produce("a:1", "t", "#;
+        for program in [
+            format!("{source}json).return"),
+            format!("{source}bytes<Row>).return"),
+            format!("{source}json<Row>, batch=2).return"),
+            format!("{source}jsonapi<Row>, type=\"rows\").return"),
+            format!("{sink}json<Row>)"),
+            format!("{sink}bytes, batch=2)"),
+            format!("{sink}protobuf, batch=2)"),
+            format!("{sink}json, type=\"rows\")"),
+            format!("{sink}json, batch=0)"),
         ] {
             assert!(parse_marigold(&program).is_err(), "{program}");
         }
