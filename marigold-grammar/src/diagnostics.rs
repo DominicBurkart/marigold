@@ -369,8 +369,10 @@ fn rule_phrase(rule: &str) -> Option<&'static str> {
 }
 
 /// The offset of the first `/*` at or after `from` that never closes, skipping line comments and
-/// double-quoted strings (which the grammar reads without escapes). rustc reports such a comment
-/// as the error whatever else is wrong, and pest's own error sits at the token before it.
+/// closed block comments. rustc reports such a comment as the error whatever else is wrong, and
+/// pest's own error sits at the token before it. The scan gives up at the first `"`, `'` or `\`
+/// outside a comment: past that point the text may be the body of a function, where Rust's string
+/// and character rules apply (`"\"/*"`, `'"'`, `r#"a"b"#`), and a generic message beats a wrong one.
 fn first_unclosed_block_comment(src: &str, from: usize) -> Option<usize> {
     let mut at = from;
     while at < src.len() {
@@ -382,8 +384,8 @@ fn first_unclosed_block_comment(src: &str, from: usize) -> Option<usize> {
                 Some(len) => at += len,
                 None => return Some(at),
             }
-        } else if let Some(body) = rest.strip_prefix('"') {
-            at += 1 + body.find('"').map_or(body.len(), |i| i + 1);
+        } else if rest.starts_with(['"', '\'', '\\']) {
+            return None;
         } else {
             at += rest.chars().next().map_or(1, char::len_utf8);
         }

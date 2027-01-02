@@ -1193,7 +1193,10 @@ mod tests {
         let marigold_file = tmp.join("test_install.marigold");
         fs::write(
             &marigold_file,
-            format!(r#"range(0, 3).write_file("{}", csv)"#, literal(&csv_file)),
+            format!(
+                "range(0, 3).write_file(\"{}\", csv) // a last line that is a comment",
+                literal(&csv_file)
+            ),
         )
         .expect("could not write test file");
 
