@@ -627,6 +627,7 @@ impl PestAstBuilder {
         match inner.as_rule() {
             Rule::range_input => Self::build_range_input(inner),
             Rule::read_file_csv_input => Self::build_read_file_csv_input(inner),
+            Rule::read_file_parquet_input => Self::build_read_file_parquet_input(inner),
             Rule::select_all_input => Self::build_select_all_input(inner),
             _ => Err(format!("Unknown input function: {:?}", inner.as_rule())),
         }
@@ -744,6 +745,22 @@ impl PestAstBuilder {
             variability: InputVariability::Variable,
             input_count: InputCount::Unknown,
             code,
+            layout: Vec::new(),
+        })
+    }
+
+    fn build_read_file_parquet_input(pair: Pair<Rule>) -> Result<InputFunctionNode, String> {
+        let mut inner = pair.into_inner();
+        let path = next_pair(&mut inner, "Missing path in read_file")?.as_str();
+        let deserialization_struct =
+            next_pair(&mut inner, "Missing struct type in read_file")?.as_str();
+
+        Ok(InputFunctionNode {
+            variability: InputVariability::Variable,
+            input_count: InputCount::Unknown,
+            code: format!(
+                "::marigold::marigold_impl::parquet_format::read_parquet::<{deserialization_struct}>({path}).await"
+            ),
             layout: Vec::new(),
         })
     }

@@ -194,6 +194,11 @@ fn check_input_text(kind: K, slice: &str, text: &str) {
             let path = a[0];
             let squash = |x: &str| x.split_whitespace().collect::<String>();
             let strukt = squash(a[2]).strip_prefix("struct=").unwrap().to_string();
+            if squash(a[1]) == "parquet" {
+                let expected = format!("::marigold::marigold_impl::parquet_format::read_parquet::<{strukt}>({path}).await");
+                assert_eq!(norm(text), norm(&expected), "{slice}");
+                return;
+            }
             let infer = a
                 .get(3)
                 .and_then(|x| {
@@ -1748,6 +1753,11 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "ok_or_panic()",
     ),
     (
+        "read_file_parquet_input",
+        "struct R { a: i32 }\nread_file(\"a.parquet\", parquet, struct=R).return",
+        "read_file(",
+    ),
+    (
         "write_file_fn",
         "range(0, 3).write_file(\"a.csv\", csv)",
         "write_file(",
@@ -2112,7 +2122,8 @@ fn json_has_a_stable_shape_for_nested_segments() {
             let s = serde_json::to_value(k).unwrap();
             let s = s.as_str().unwrap().to_string();
             assert!(s.chars().all(|c| c.is_ascii_lowercase() || c == '_'), "{s}");
-            assert!(seen.insert(s));
+            // Both `read_file` formats are the same kind of segment.
+            assert!(seen.insert(s) || *k == K::InputReadFile);
         }
     }
     for k in [

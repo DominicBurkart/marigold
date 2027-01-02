@@ -906,6 +906,23 @@ mod tests {
     }
 
     #[test]
+    fn test_parser_read_file_parquet() {
+        let output = parse_marigold(r#"read_file("d.parquet", parquet, struct=Data).return"#)
+            .expect("Pest should parse read_file of a Parquet file");
+        assert!(output.contains(r#"parquet_format::read_parquet::<Data>("d.parquet").await"#));
+    }
+
+    #[test]
+    fn test_reject_read_file_parquet_with_csv_arguments() {
+        for program in [
+            r#"read_file("d.parquet", parquet).return"#,
+            r#"read_file("d.parquet", parquet, struct=Data, infer_compression=false).return"#,
+        ] {
+            assert!(parse_marigold(program).is_err(), "{program}");
+        }
+    }
+
+    #[test]
     fn test_parser_read_file_gzip() {
         let input = r#"read_file("data.csv.gz", csv, struct=Data).return"#;
         let pest_parser = PestParser::new();
