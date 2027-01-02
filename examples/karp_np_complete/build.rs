@@ -186,7 +186,9 @@ fn item_type(path: &Path, source: &str, program: &GeneratedProgram) -> String {
             .unwrap()
             .trim();
         match stage.kind {
-            SegmentKind::StreamFilter | SegmentKind::StreamKeepFirstN => continue,
+            SegmentKind::StreamFilter
+            | SegmentKind::StreamTakeWhile
+            | SegmentKind::StreamKeepFirstN => continue,
             SegmentKind::StreamMap | SegmentKind::StreamFold => {
                 return return_type(path, program, function)
             }
@@ -205,7 +207,7 @@ fn item_type(path: &Path, source: &str, program: &GeneratedProgram) -> String {
     }
     panic!(
         "{}: the item type of a discovered program is the return type of its last `map`, `fold` \
-         or `filter_map` function, and only `filter` and `keep_first_n` may follow that stage",
+         or `filter_map` function, and only `filter`, `take_while` and `keep_first_n` may follow that stage",
         path.display()
     )
 }

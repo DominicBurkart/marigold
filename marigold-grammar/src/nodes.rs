@@ -277,6 +277,7 @@ pub enum StreamFunctionKind {
     Map,
     Filter,
     FilterMap,
+    TakeWhile,
     Permutations(u64),
     PermutationsWithReplacement(u64),
     Combinations(u64),
@@ -298,6 +299,7 @@ impl StreamFunctionKind {
             StreamFunctionKind::Map
             | StreamFunctionKind::Filter
             | StreamFunctionKind::FilterMap
+            | StreamFunctionKind::TakeWhile
             | StreamFunctionKind::Skip(_)
             | StreamFunctionKind::Take(_)
             | StreamFunctionKind::Fold

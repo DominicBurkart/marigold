@@ -316,6 +316,7 @@ mod single_variable {
         filter_var_zero_funs_return => "x = range(0, 5).filter(keep)\nx.return";
         filter_var_streaming_consumer => "x = range(0, 5).filter(keep)\nx.map(f).return";
         filter_map_var_return => "x = range(0, 5).filter_map(f)\nx.return";
+        take_while_var_return => "x = range(0, 5).take_while(f)\nx.return";
         permutations_var_zero_funs_return => "x = range(0, 5).permutations(2)\nx.return";
         permutations_var_streaming_consumer => "x = range(0, 5).permutations(2)\nx.map(f).return";
         permutations_var_filter_consumer => "x = range(0, 5).permutations(2)\nx.filter(keep).return";

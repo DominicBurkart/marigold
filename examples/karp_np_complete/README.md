@@ -58,8 +58,8 @@ Adding a program adds these files and edits no existing file:
   and reads the fields of its structs.
 - `run()`, which runs the stream and collects its items. The item type is the
   return type of the last `map`, `fold` or `filter_map` function in the
-  stream; only `filter` and `keep_first_n` may follow that stage. A program
-  has exactly one stream that ends in `.return`.
+  stream; only `filter`, `take_while` and `keep_first_n` may follow that stage.
+  A program has exactly one stream that ends in `.return`.
 - `SOURCE`, the program text, for the analyzer.
 - A Criterion benchmark named `<name>` in `karp_np_complete_bench`, with the
   default sample size.

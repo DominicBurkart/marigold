@@ -243,6 +243,7 @@ pub(crate) fn warnings(index: &SpanIndex) -> Vec<Diagnostic> {
             ReferenceSource::MapFn
             | ReferenceSource::FilterFn
             | ReferenceSource::FilterMapFn
+            | ReferenceSource::TakeWhileFn
             | ReferenceSource::FoldFn
             | ReferenceSource::KeepFirstNFn => {
                 if !functions.contains(name) {

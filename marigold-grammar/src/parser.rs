@@ -2606,3 +2606,49 @@ mod function_grammar_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod take_while_tests {
+    use super::*;
+
+    #[test]
+    fn test_take_while_generates_a_sequential_take_while() {
+        let code = parse_marigold("range(0, 10).take_while(less_than_4).return").unwrap();
+        assert!(code.contains(
+            "take_while(|v| ::marigold::marigold_impl::futures::future::ready(less_than_4(v)))"
+        ));
+    }
+
+    #[test]
+    fn test_take_while_in_every_stream_position() {
+        for source in [
+            "x = range(0, 10).take_while(p)\nx.return",
+            "x = range(0, 10)\ny = x.take_while(p)\ny.take_while(p).return",
+            "select_all(range(0, 3).take_while(p), range(0, 3)).return",
+            "range(0, 3).take_while( p ).write_file(\"out.csv\", csv)",
+        ] {
+            assert!(parse_marigold(source).is_ok(), "{source}");
+        }
+    }
+
+    #[test]
+    fn test_take_while_requires_a_predicate() {
+        assert!(parse_marigold("range(0, 10).take_while().return").is_err());
+        assert!(parse_marigold("range(0, 10).take_while(1).return").is_err());
+    }
+
+    #[test]
+    fn test_negative_range_bounds_parse() {
+        for (source, range) in [
+            ("range(-3, 3).return", "iter(-3..3)"),
+            ("range(-5, -2).return", "iter(-5..-2)"),
+            ("range(-3, =-1).return", "iter(-3..=-1)"),
+        ] {
+            let code = parse_marigold(source).unwrap();
+            assert!(code.contains(range), "{source}: {code}");
+        }
+        assert!(parse_marigold("range(- 3, 3).return").is_err());
+        assert!(parse_marigold("range(-a, 3).return").is_err());
+        assert!(parse_marigold("range(3, -3).return").is_err());
+    }
+}

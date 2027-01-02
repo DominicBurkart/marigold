@@ -176,3 +176,50 @@ fn run_handles_returning_writing_and_mixed_programs() {
     assert_eq!(stdout(&out), "0\n1\n2\n");
     assert_eq!(std::fs::read_to_string(&mixed_written).unwrap(), "10\n11\n");
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn run_take_while_programs() {
+    let sandbox = Sandbox::new("take-while");
+
+    for (name, predicate, body, range, expected) in [
+        (
+            "basic",
+            "less_than_4",
+            "*i < 4",
+            "range(0, 10)",
+            "0\n1\n2\n3\n",
+        ),
+        (
+            "negative",
+            "is_negative",
+            "*i < 0",
+            "range(-3, 3)",
+            "-3\n-2\n-1\n",
+        ),
+        ("no_resume", "is_even", "*i % 2 == 0", "range(0, 5)", "0\n"),
+        (
+            "always_true",
+            "always_true",
+            "true",
+            "range(0, 5)",
+            "0\n1\n2\n3\n4\n",
+        ),
+        ("always_false", "always_false", "false", "range(0, 5)", ""),
+    ] {
+        let argument = if body.contains('i') && body.contains('*') {
+            "i"
+        } else {
+            "_i"
+        };
+        let program = sandbox.write(
+            &format!("take_while_{name}.marigold"),
+            &format!(
+                "fn {predicate}({argument}: &i32) -> bool {{\n  {body}\n}}\n\n{range}.take_while({predicate}).write_file(\"/dev/stdout\", csv)\n"
+            ),
+        );
+        let out = marigold_run(&sandbox, &program);
+        assert!(out.status.success(), "{name}: {}", stderr(&out));
+        assert_eq!(stdout(&out), expected, "{name}");
+    }
+}
