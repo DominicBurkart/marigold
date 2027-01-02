@@ -424,6 +424,7 @@ mod hardening {
             "ok_or_panic",
             "write_file",
             "csv",
+            "jsonapi",
         ] {
             assert_invalid(name);
         }
