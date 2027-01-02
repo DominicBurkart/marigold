@@ -290,6 +290,10 @@ pub enum SegmentKind {
     StreamCombinations,
     /// `keep_first_n(n, f)`
     StreamKeepFirstN,
+    /// `skip(n)`
+    StreamSkip,
+    /// `take(n)`
+    StreamTake,
     /// `fold(init, f)`
     StreamFold,
     /// `ok()`. One segment, although the generated code makes two calls.

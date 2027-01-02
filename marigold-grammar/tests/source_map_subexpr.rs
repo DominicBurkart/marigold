@@ -71,6 +71,8 @@ fn is_stream_fn(k: K) -> bool {
             | K::StreamPermutationsWithReplacement
             | K::StreamCombinations
             | K::StreamKeepFirstN
+            | K::StreamSkip
+            | K::StreamTake
             | K::StreamFold
             | K::StreamOk
             | K::StreamOkOrPanic
@@ -147,6 +149,8 @@ fn expected_fn_text(kind: K, slice: &str) -> String {
             a[0]
         ),
         K::StreamKeepFirstN => format!("keep_first_n({}, {}).await", a[0], a[1]),
+        K::StreamSkip => format!("skip({})", a[0]),
+        K::StreamTake => format!("take({})", a[0]),
         K::StreamFold => {
             let init = if a[0].parse::<f64>().is_ok() {
                 a[0].to_string()
@@ -1729,6 +1733,8 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "range(0, 3).keep_first_n(2, cmp).return",
         "keep_first_n(",
     ),
+    ("skip_fn", "range(0, 3).skip(2).return", "skip("),
+    ("take_fn", "range(0, 3).take(2).return", "take("),
     ("filter_fn", "range(0, 3).filter(g).return", "filter(g)"),
     (
         "filter_map_fn",
@@ -2412,7 +2418,7 @@ fn name(prefix: &'static str) -> impl Strategy<Value = String> {
 
 /// One stream function with random inner whitespace where the grammar allows it.
 fn arb_fn() -> impl Strategy<Value = String> {
-    (0u8..11, name("f"), name("g"), 1u32..4, ws(), ws()).prop_map(|(k, f, g, n, w1, w2)| match k {
+    (0u8..13, name("f"), name("g"), 1u32..4, ws(), ws()).prop_map(|(k, f, g, n, w1, w2)| match k {
         0 => format!("map({w1}{f}{w2})"),
         1 => format!("filter({w1}{f}{w2})"),
         2 => format!("filter_map({w1}{f}{w2})"),
@@ -2423,6 +2429,8 @@ fn arb_fn() -> impl Strategy<Value = String> {
         7 => format!("fold({w1}{n}{w2},{w1}{f}{w2})"),
         8 => format!("fold({w1}{g}{w2},{w2}{f}{w1})"),
         9 => "ok()".to_string(),
+        10 => format!("skip({w1}{n}{w2})"),
+        11 => format!("take({w1}{n}{w2})"),
         _ => "ok_or_panic()".to_string(),
     })
 }

@@ -1366,7 +1366,31 @@ fn propagate_cardinality(cardinality: Symbolic, kind: &StreamFunctionKind) -> Sy
             Box::new(cardinality),
             Box::new(Symbolic::Constant(BigUint::from(*k))),
         ),
+        StreamFunctionKind::Skip(k) => skipped(cardinality, *k),
+        StreamFunctionKind::Take(k) => Symbolic::Min(
+            Box::new(cardinality),
+            Box::new(Symbolic::Constant(BigUint::from(*k))),
+        ),
         StreamFunctionKind::Fold => Symbolic::Constant(BigUint::one()),
+    }
+}
+
+/// The count after `skip(k)`: `max(0, n - k)` when `n` is a number. A count that is only known
+/// symbolically cannot be subtracted from, so it is kept as an upper bound.
+fn skipped(cardinality: Symbolic, k: u64) -> Symbolic {
+    if k == 0 || cardinality.contains_unknown() {
+        return cardinality;
+    }
+    if let Some(n) = cardinality.try_evaluate() {
+        let k = BigUint::from(k);
+        return Symbolic::Constant(if n > k { n - k } else { BigUint::zero() });
+    }
+    match cardinality {
+        Symbolic::Filtered(inner) => match skipped(*inner, k) {
+            bound @ Symbolic::Filtered(_) => bound,
+            bound => Symbolic::Filtered(Box::new(bound)),
+        },
+        other => Symbolic::Filtered(Box::new(other)),
     }
 }
 
@@ -1380,6 +1404,8 @@ fn space_for_kind(kind: &StreamFunctionKind) -> ComplexityClass {
         StreamFunctionKind::Map
         | StreamFunctionKind::Filter
         | StreamFunctionKind::FilterMap
+        | StreamFunctionKind::Skip(_)
+        | StreamFunctionKind::Take(_)
         | StreamFunctionKind::Fold
         | StreamFunctionKind::Ok
         | StreamFunctionKind::OkOrPanic => ComplexityClass::O1,
@@ -1572,6 +1598,8 @@ fn describe_stream_fn(kind: &StreamFunctionKind) -> String {
         }
         StreamFunctionKind::Combinations(k) => format!("combinations({k})"),
         StreamFunctionKind::KeepFirstN(k) => format!("keep_first_n({k}, ...)"),
+        StreamFunctionKind::Skip(k) => format!("skip({k})"),
+        StreamFunctionKind::Take(k) => format!("take({k})"),
         StreamFunctionKind::Fold => "fold(...)".to_string(),
         StreamFunctionKind::Ok => "ok()".to_string(),
         StreamFunctionKind::OkOrPanic => "ok_or_panic()".to_string(),
@@ -1802,6 +1830,8 @@ mod tests {
             StreamFunctionKind::PermutationsWithReplacement(2),
             StreamFunctionKind::Combinations(2),
             StreamFunctionKind::KeepFirstN(2),
+            StreamFunctionKind::Skip(2),
+            StreamFunctionKind::Take(2),
             StreamFunctionKind::Fold,
             StreamFunctionKind::Ok,
             StreamFunctionKind::OkOrPanic,
@@ -1815,6 +1845,8 @@ mod tests {
                 | StreamFunctionKind::PermutationsWithReplacement(_)
                 | StreamFunctionKind::Combinations(_)
                 | StreamFunctionKind::KeepFirstN(_)
+                | StreamFunctionKind::Skip(_)
+                | StreamFunctionKind::Take(_)
                 | StreamFunctionKind::Fold
                 | StreamFunctionKind::Ok
                 | StreamFunctionKind::OkOrPanic => {}
@@ -2073,6 +2105,48 @@ mod tests {
         let card = Symbolic::Constant(BigUint::from(100u64));
         let result = propagate_cardinality(card, &StreamFunctionKind::Fold);
         assert_eq!(result, Symbolic::Constant(BigUint::one()));
+    }
+
+    #[test]
+    fn test_skip_cardinality_subtracts_and_floors_at_zero() {
+        let constant = |v: u32| Symbolic::Constant(BigUint::from(v));
+        for (input, k, expected) in [(10, 4, 6), (3, 10, 0), (3, 3, 0), (3, 0, 3)] {
+            assert_eq!(
+                propagate_cardinality(constant(input), &StreamFunctionKind::Skip(k)),
+                constant(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn test_skip_cardinality_of_inexact_inputs() {
+        let filtered = |s: Symbolic| Symbolic::Filtered(Box::new(s));
+        let constant = |v: u32| Symbolic::Constant(BigUint::from(v));
+        let rows = Symbolic::Param(SizeName::new("rows").unwrap());
+        let skip = StreamFunctionKind::Skip(4);
+        assert_eq!(
+            propagate_cardinality(filtered(constant(10)), &skip),
+            filtered(constant(6))
+        );
+        assert_eq!(
+            propagate_cardinality(rows.clone(), &skip),
+            filtered(rows.clone())
+        );
+        assert_eq!(
+            propagate_cardinality(rows.clone(), &StreamFunctionKind::Skip(0)),
+            rows
+        );
+        assert_eq!(
+            propagate_cardinality(Symbolic::Unknown, &skip),
+            Symbolic::Unknown
+        );
+    }
+
+    #[test]
+    fn test_take_cardinality_is_an_upper_bound() {
+        let constant = |v: u32| Symbolic::Constant(BigUint::from(v));
+        let taken = propagate_cardinality(constant(5), &StreamFunctionKind::Take(10));
+        assert_eq!(taken.try_evaluate(), Some(BigUint::from(5u32)));
     }
 
     #[test]

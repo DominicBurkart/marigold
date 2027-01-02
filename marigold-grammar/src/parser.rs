@@ -1641,6 +1641,37 @@ mod negative_tests {
     }
 
     #[test]
+    fn test_parse_skip_and_take() {
+        let code = parse_marigold("range(0, 10).skip(3).take(2).return").expect("Should parse");
+        assert!(code.contains(".skip(3).take(2)"), "got: {code}");
+        assert!(parse_marigold("x = range(0, 10).skip(1)\nx.take(1).return").is_ok());
+        assert!(parse_marigold("select_all(range(0, 3).skip(1), range(0, 3)).return").is_ok());
+    }
+
+    #[test]
+    fn test_reject_invalid_skip_and_take_arguments() {
+        for source in [
+            "range(0, 10).skip().return",
+            "range(0, 10).skip(-1).return",
+            "range(0, 10).skip(n).return",
+            "range(0, 10).take().return",
+            "range(0, 10).take(-1).return",
+        ] {
+            assert!(parse_marigold(source).is_err(), "{source}");
+        }
+    }
+
+    #[test]
+    fn test_parse_negative_range_bounds() {
+        let code = parse_marigold("range(-5, -1).return").expect("Should parse");
+        assert!(code.contains("iter(-5..-1)"), "got: {code}");
+        let code = parse_marigold("range(-5, =0).return").expect("Should parse");
+        assert!(code.contains("iter(-5..=0)"), "got: {code}");
+        assert!(parse_marigold("range(0, -5).return").is_err());
+        assert!(parse_marigold("range(- 5, 0).return").is_err());
+    }
+
+    #[test]
     fn test_accept_numeric_permutations_argument() {
         let result = parse_marigold("range(0, 10).permutations(3).return");
         assert!(

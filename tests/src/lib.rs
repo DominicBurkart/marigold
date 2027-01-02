@@ -24,6 +24,74 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn skip_drops_the_first_items() {
+        let r = m!(range(0, 6).skip(3).return)
+            .await
+            .collect::<Vec<_>>()
+            .await;
+        assert_eq!(r, vec![3, 4, 5]);
+    }
+
+    #[tokio::test]
+    async fn skip_zero_is_a_no_op() {
+        let r = m!(range(0, 3).skip(0).return)
+            .await
+            .collect::<Vec<_>>()
+            .await;
+        assert_eq!(r, vec![0, 1, 2]);
+    }
+
+    #[tokio::test]
+    async fn skip_past_the_end_is_empty() {
+        let r = m!(range(0, 3).skip(10).return)
+            .await
+            .collect::<Vec<_>>()
+            .await;
+        assert_eq!(r, Vec::<i32>::new());
+    }
+
+    #[tokio::test]
+    async fn skip_over_a_negative_range() {
+        let r = m!(range(-5, 0).skip(2).return)
+            .await
+            .collect::<Vec<_>>()
+            .await;
+        assert_eq!(r, vec![-3, -2, -1]);
+    }
+
+    #[tokio::test]
+    async fn skip_then_take_is_a_window() {
+        let r = m!(range(0, 10).skip(3).take(2).return)
+            .await
+            .collect::<Vec<_>>()
+            .await;
+        assert_eq!(r, vec![3, 4]);
+    }
+
+    #[tokio::test]
+    async fn take_past_the_end_keeps_everything() {
+        let r = m!(range(0, 3).take(10).return)
+            .await
+            .collect::<Vec<_>>()
+            .await;
+        assert_eq!(r, vec![0, 1, 2]);
+    }
+
+    #[tokio::test]
+    async fn skip_and_take_on_a_stream_variable_with_several_consumers() {
+        let mut r = m!(
+            x = range(0, 1000)
+            x.take(2).return
+            x.skip(998).return
+        )
+        .await
+        .collect::<Vec<_>>()
+        .await;
+        r.sort();
+        assert_eq!(r, vec![0, 1, 998, 999]);
+    }
+
+    #[tokio::test]
     async fn map_with_external_rust_function() {
         fn double(i: i32) -> i32 {
             i * 2
