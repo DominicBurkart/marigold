@@ -281,7 +281,8 @@ input_function = {
     range_input |
     read_file_csv_input |
     select_all_input |
-    grpc_serve_input
+    grpc_serve_input |
+    grpc_call_input
 }
 
 // range(start, end) - Generate integers from start to end-1 (exclusive)
@@ -328,8 +329,17 @@ grpc_serve_input = {
     grpc_option* ~ ")"
 }
 
-// An option of std.net.grpc.serve. The names allowed, which differ between the source and
-// the sink, and their kinds of value are checked when the code is generated.
+// A call of a remote gRPC method as a source: every reply is an item. `request` names a
+// function without arguments that makes the request message.
+// Example: std.net.grpc.call("http://host:50051/pkg.Service/Watch", struct=Reading, request=filter)
+grpc_call_input = {
+    "std.net.grpc.call(" ~ quoted_string ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~
+    grpc_request? ~ grpc_option* ~ ")"
+}
+grpc_request = { "," ~ "request" ~ "=" ~ free_text_identifier }
+
+// An option of std.net.grpc. The names allowed, which differ between the sources and
+// the sinks, and their kinds of value are checked when the code is generated.
 grpc_option = { "," ~ identifier ~ "=" ~ (number | quoted_string) }
 
 select_all_input = {
@@ -445,7 +455,8 @@ ok_or_panic_fn = { "ok_or_panic()" }
 output_function = {
     return_fn |
     write_file_fn |
-    grpc_serve_output
+    grpc_serve_output |
+    grpc_send_output
 }
 
 // return - Return stream items as output
@@ -468,6 +479,12 @@ return_fn = { "return" }
 // Example: std.net.grpc.serve(":50051/pkg.Service/Watch", subscribers=2)
 grpc_serve_output = {
     "std.net.grpc.serve(" ~ quoted_string ~ grpc_option* ~ ")"
+}
+
+// A client-streaming gRPC call as a sink: the items are its request messages.
+// Example: std.net.grpc.send("http://host:50051/pkg.Service/Upload")
+grpc_send_output = {
+    "std.net.grpc.send(" ~ quoted_string ~ grpc_option* ~ ")"
 }
 
 write_file_fn = {

@@ -22,6 +22,7 @@ pub struct Token {
 }
 
 const FUNCTIONS: &[&str] = &[
+    "call",
     "cardinality",
     "combinations",
     "filter",
@@ -39,6 +40,7 @@ const FUNCTIONS: &[&str] = &[
     "range",
     "read_file",
     "select_all",
+    "send",
     "serve",
     "write_file",
 ];
@@ -77,6 +79,7 @@ const KEYWORDS: &[&str] = &[
     "none",
     "pub",
     "ref",
+    "request",
     "return",
     "self",
     "static",

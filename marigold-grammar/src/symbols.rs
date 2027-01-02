@@ -148,7 +148,8 @@ fn kind_of(source: ReferenceSource) -> SymbolKind {
         | ReferenceSource::FilterFn
         | ReferenceSource::FilterMapFn
         | ReferenceSource::FoldFn
-        | ReferenceSource::KeepFirstNFn => SymbolKind::Function,
+        | ReferenceSource::KeepFirstNFn
+        | ReferenceSource::RequestFn => SymbolKind::Function,
         ReferenceSource::ReadFileStruct => SymbolKind::Struct,
         ReferenceSource::StreamStart | ReferenceSource::VariableSource => {
             SymbolKind::StreamVariable

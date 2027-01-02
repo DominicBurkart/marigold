@@ -60,6 +60,8 @@ fn kind_of(s: &str) -> SegmentKind {
         "output_write_file" => SegmentKind::OutputWriteFile,
         "input_grpc_serve" => SegmentKind::InputGrpcServe,
         "output_grpc_serve" => SegmentKind::OutputGrpcServe,
+        "input_grpc_call" => SegmentKind::InputGrpcCall,
+        "output_grpc_send" => SegmentKind::OutputGrpcSend,
         "function_signature" => SegmentKind::FunctionSignature,
         "function_body" => SegmentKind::FunctionBody,
         "struct_field" => SegmentKind::StructField,
