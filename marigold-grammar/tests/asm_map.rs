@@ -1789,6 +1789,7 @@ fn a_cut_listing_says_so_in_the_report_and_the_document() {
     let (listing, report) = map_listing(&program, NEST_SRC, &long);
     assert!(listing.stats.truncated);
     assert_eq!(report.counts.mapped, 1, "what was read is mapped");
+    assert_eq!(report.rows.len(), listing.rows.len());
     assert!(report.truncated);
     let doc = AsmDocument::new(&listing, &report, &program, NEST_SRC, None, None, &|_| None);
     assert!(doc.truncated);
@@ -1827,6 +1828,47 @@ fn the_document_says_what_the_parser_did_not_understand() {
     assert_eq!(json["parse"]["locs"], listing.stats.locs);
     assert_eq!(json["parse"]["lines"], listing.stats.lines);
     assert_eq!(json["parse"]["bad_files"], 0);
+}
+
+#[test]
+fn every_parse_counter_is_its_own_value_and_problems_are_not_a_cut() {
+    let program = marigold_generate(NEST_SRC).unwrap();
+    let text = "\t.file 1 \"/g\" \"gen.rs\"\n\t.file 1 \"/g\" \"other.rs\"\n\t.file zz \"a\" \"b\"\n\t.file qq \"a\" \"b\"\nf:\n\t.loc 1 zz 1\n\t.loc 1 yy 1\n\t.loc 1 xx 1\n\tnop\n\t.loc 1 5 5\n\tnop\n%%\n!!\n%%\n%%\n";
+    let (listing, report) = map_listing(&program, NEST_SRC, text);
+    let doc = AsmDocument::new(&listing, &report, &program, NEST_SRC, None, None, &|_| None);
+    let json = serde_json::to_value(&doc).unwrap();
+    assert_eq!(json["parse"]["bad_locs"], 3);
+    assert_eq!(json["parse"]["bad_files"], 2);
+    assert_eq!(json["parse"]["conflicting_files"], 1);
+    assert_eq!(json["parse"]["unrecognized_lines"], 4);
+    assert_eq!(json["parse"]["locs"], 1);
+    assert_eq!(json["parse"]["lines"], text.lines().count());
+    assert_eq!(
+        json["truncated"], false,
+        "problems in the text are not a cut"
+    );
+    assert!(!report.truncated);
+    assert!(!listing.stats.truncated);
+}
+
+#[test]
+fn a_module_name_file_directive_does_not_touch_the_file_table() {
+    let program = marigold_generate(NEST_SRC).unwrap();
+    let (l, c) = position(&program, program.map.segments()[1].generated.start);
+    let plain = format!("\t.file 1 \"/g\" \"gen.rs\"\nf:\n\t.loc 1 {l} {c}\n\tnop\n");
+    let named =
+        format!("\t.file 1 \"/g\" \"gen.rs\"\n\t.file \"module\"\nf:\n\t.loc 1 {l} {c}\n\tnop\n");
+    let (plain_listing, plain_report) = map_listing(&program, NEST_SRC, &plain);
+    let (named_listing, named_report) = map_listing(&program, NEST_SRC, &named);
+    assert_eq!(named_listing.files.len(), 1);
+    assert_eq!(named_listing.stats.bad_files, 0);
+    assert_eq!(named_listing.stats.conflicting_files, 0);
+    assert_eq!(plain_listing.rows.len(), 1);
+    assert_eq!(named_listing.rows.len(), 1);
+    assert_eq!(named_report.rows[0].class, plain_report.rows[0].class);
+    assert_eq!(named_report.counts, plain_report.counts);
+    assert!(named_listing.rows[0].loc.is_some());
+    assert_eq!(named_report.rows[0].class, RowClass::Mapped);
 }
 
 fn rank(p: Precision) -> u8 {
