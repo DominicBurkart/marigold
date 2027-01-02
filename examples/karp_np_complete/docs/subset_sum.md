@@ -119,11 +119,18 @@ Survivors:
 
 ## Missing abstractions
 
+The extensions named E1, E4 and E7 are proposals in [#499][i499], not part of
+the language.
+
 - A function used in a stream cannot take data from another stream or from a
   file. The numbers therefore live in a function of the program, not in a
   CSV file, and the size of the instance is a literal in the program text.
-- There is no stream function for the subsets of a stream. With one, the
-  candidates could be `read_file(...).subsets()` and the analyzer could
+  E4 `fold_each` would sum a second stream of numbers for each candidate,
+  with E7 `enumerate` giving each number its position.
+- There is no stream function for the subsets of a stream. With E1 `subsets`,
+  the candidates could be `read_file(...).subsets()` and the analyzer could
   report `2^$n`.
 - The candidate count is exact but the analyzer has no exponential class
   ([#435](https://github.com/DominicBurkart/marigold/issues/435)).
+
+[i499]: https://github.com/DominicBurkart/marigold/issues/499

@@ -39,6 +39,7 @@ A program named `<name>` owns these files in this crate:
 | `docs/<name>.md`              | references, complexity and notes       |
 | `data/<name>/`                | instance files, if it has its own      |
 | `tests/<name>*_inputs.rs`     | tests on other inputs, if it has any   |
+| `tests/<name>*_rows.rs`       | row-count tests, if it has any         |
 
 It also owns one golden file outside the crate,
 `marigold-grammar/tests/golden_analyze/algorithms__<name>.json`, because
@@ -62,9 +63,9 @@ programs get a file of their own there, such as
 such as the test fixture `src/tsp.rs`, is declared by hand in `src/lib.rs`.
 The TSP programs share `data/tsp/cities.csv`.
 
-A file in `tests/` whose name ends in `_inputs.rs` is its own test binary with
-one test, because it changes the working directory to a temporary one to run
-the program on files it writes.
+A file in `tests/` whose name ends in `_inputs.rs` or `_rows.rs` is its own
+test binary with one test, because it changes the working directory to a
+temporary one to run the program on files it writes.
 
 `cargo fmt` follows `mod` declarations in the sources, so it does not reach
 the discovered files. The pre-commit hook and the style workflow check them
@@ -76,8 +77,8 @@ rustfmt --check --edition 2021 examples/algorithms/src/*.rs \
   examples/algorithms/tests/complexity/*.rs
 ```
 
-That command does not cover `tests/<name>_inputs.rs`, which `cargo fmt`
-reaches.
+That command does not cover `tests/<name>_inputs.rs` or `tests/<name>_rows.rs`,
+which `cargo fmt` reaches.
 
 ## Changing a program
 
@@ -116,7 +117,7 @@ results by ID.
 
 A program without `src/<name>.rs` fails the build with the missing path.
 After these steps `git status` shows six new files, plus any instance files
-and `_inputs.rs` test, and no change to a tracked file.
+and `_inputs.rs` or `_rows.rs` tests, and no change to a tracked file.
 
 ## Writing a program
 
