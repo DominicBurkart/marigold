@@ -248,6 +248,7 @@ fn a_capped_part_does_not_add_to_the_class_of_a_product() {
         ("\u{2264}min($n, 5) * $m", ComplexityClass::ON),
         ("min($n, 5) * min($m, 3)", ComplexityClass::O1),
         ("min($n, $m) * $k", ComplexityClass::OPolynomial(2)),
+        ("(min($n, 5) + 3) * $m", ComplexityClass::ON),
     ] {
         assert_eq!(parse(text).classify_as_time(), class, "{text}");
     }

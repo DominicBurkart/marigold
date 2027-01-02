@@ -112,6 +112,13 @@ fn choosing_none_takes_constant_work() {
 }
 
 #[test]
+fn choosing_none_from_an_undeclared_source_takes_constant_time() {
+    let stream = unsized_stream("nope.combinations(0).return");
+    assert_eq!(stream.time_class.to_string(), "O(1)");
+    assert_eq!(stream.space_class.to_string(), "O(?)");
+}
+
+#[test]
 fn a_filtered_constant_keeps_its_combinatorial_class() {
     let stream = unsized_stream("range(0, 256).filter(f).permutations(2).return");
     assert_eq!(stream.time_class.to_string(), "O(n!/(n-2)!)");
