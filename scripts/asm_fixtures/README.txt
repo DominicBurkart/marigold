@@ -11,6 +11,19 @@ marigold-grammar/src/asm.rs) read marigold-grammar/tests/fixtures/asm:
   adversarial.json          the hand-written cases, written by make_adversarial.py
   programs/*.mg             the Marigold programs the p*.s files come from
 
+The tests of marigold_grammar::asm_map (marigold-grammar/tests/asm_map.rs and the unit tests in
+marigold-grammar/src/asm_map.rs) read, besides the listings:
+
+  programs/*.emit.json      the emit document (`marigold emit`) of each program, frozen: the
+                            source map they rebuild is independent of the features the grammar is
+                            built with. A test compares them with what this build generates and
+                            fails on a difference when only the `io` feature is on
+  compose/*.json            for every debug/release listing, the class of every instruction row
+                            (compose.py, one character per row) and the counts per segment,
+                            worked out WITHOUT the Remapper (asmref/compose.py)
+  coverage.json             the untrimmed totals of every listing (asmref/measure.py), the numbers
+                            of the honest coverage paragraph of the asm_map docs
+
 Nothing in the repository's CI assembles or compiles anything: the .s files are inputs and the
 oracle is data. The tools below run by hand (or from a future CI job; see "Checks").
 
@@ -66,5 +79,11 @@ Checks (all by hand; none runs in CI yet)
   python3 -I asmref/dump.py FILE.s [--compact]    writes the oracle JSON for a listing
   python3 -I make_adversarial.py                  rewrites adversarial.json
   CARGO_TARGET_DIR=/scratch python3 -I mutate.py  mutation testing of asm.rs against the tests
+  CARGO_TARGET_DIR=/scratch python3 -I mutate_map.py  the same for asm_map.rs (49 mutants)
+  python3 -I asmref/make_compose_oracle.py MARIGOLD_BIN PROGRAMS_DIR ASM_DIR OUT_DIR
+      rewrites compose/*.json from the listings and the emit document of each program
+      (programs/PNN_x.emit.json is `marigold emit --format json programs/PNN_x.mg`)
+  MARIGOLD=BIN python3 -I asmref/measure.py PROGRAM.mg LISTING.s ...
+      prints the composition of each listing; coverage.json holds its totals
 The NVPTX listing cannot be assembled by llvm-mc (the PTX assembler is a separate program), so
 its instruction count rests on the Python parser and on reading the listing.

@@ -41,8 +41,9 @@
 //!
 //! # Joining with the other documents
 //!
-//! The join key is the **index of a segment in the [`SourceMap`]**, which is also the index in
-//! the `segments` of [`crate::emit::EmitDocument`] (same program, same order):
+//! The join key is the **index of a segment in the
+//! [`SourceMap`](crate::source_map::SourceMap)**, which is also the index in the `segments` of
+//! [`crate::emit::EmitDocument`] (same program, same order):
 //!
 //! * [`AsmSegment::segment`] in the JSON of [`AsmDocument`] indexes the emit document, so a
 //!   viewer joins by index and the emit JSON v1 does not change;
@@ -314,7 +315,64 @@ impl<'r, 'a> AsmMapper<'r, 'a> {
     /// Map every row of `listing`. The [`Remapper::locate`] of a `(file, line, column)` runs
     /// once however many instructions share it.
     pub fn map(&self, listing: &AsmListing<'_>) -> AsmReport {
-        unimplemented!("T8 slice 2: red stub")
+        let program = self.remapper.program();
+        let n = program.map.segments().len();
+        let mut memo = Memo::new();
+        let mut rows = Vec::with_capacity(listing.rows.len());
+        let mut counts = ClassCounts::default();
+        let mut reasons: Vec<(UnmappedReason, usize)> = Vec::new();
+        let mut exclusive = vec![0usize; n];
+        for row in &listing.rows {
+            let (class, located) = match &row.loc {
+                None => (RowClass::NoLocation, None),
+                Some(loc) => self.classify(listing, loc, &mut memo),
+            };
+            match class {
+                RowClass::Mapped => {
+                    counts.mapped += 1;
+                    let index = located
+                        .as_ref()
+                        .and_then(|l| l.segment.as_ref())
+                        .map(|s| s.index);
+                    if let Some(slot) = index.and_then(|i| exclusive.get_mut(i)) {
+                        *slot += 1;
+                    }
+                }
+                RowClass::GeneratedUnmapped { reason } => {
+                    counts.generated_unmapped += 1;
+                    match reasons.iter_mut().find(|(r, _)| *r == reason) {
+                        Some((_, c)) => *c += 1,
+                        None => reasons.push((reason, 1)),
+                    }
+                }
+                RowClass::Wrapper => counts.wrapper += 1,
+                RowClass::Library => counts.library += 1,
+                RowClass::CompilerGenerated => counts.compiler_generated += 1,
+                RowClass::NoLocation => counts.no_location += 1,
+                RowClass::UnknownFile => counts.unknown_file += 1,
+            }
+            rows.push(MappedRow { class, located });
+        }
+        let mut inclusive = exclusive.clone();
+        for i in (0..n).rev() {
+            if let Some(p) = program.map.parent(i) {
+                inclusive[p] += inclusive[i];
+            }
+        }
+        let segments = exclusive
+            .iter()
+            .zip(&inclusive)
+            .map(|(&exclusive, &inclusive)| SegmentCount {
+                exclusive,
+                inclusive,
+            })
+            .collect();
+        AsmReport {
+            rows,
+            counts,
+            unmapped_reasons: reasons,
+            segments,
+        }
     }
 }
 
@@ -356,7 +414,23 @@ impl AsmReport {
         segment: usize,
         inclusive: bool,
     ) -> Vec<InstructionRun> {
-        unimplemented!("T8 slice 2: red stub")
+        self.runs_where(listing, |i| {
+            let Some(mut at) = self.segment_of(i) else {
+                return false;
+            };
+            loop {
+                if at == segment {
+                    return true;
+                }
+                if !inclusive {
+                    return false;
+                }
+                match program.map.parent(at) {
+                    Some(p) => at = p,
+                    None => return false,
+                }
+            }
+        })
     }
 
     /// The runs of instructions whose Marigold range matches `range`, for the question "which
@@ -376,7 +450,26 @@ impl AsmReport {
         range: ByteRange,
         how: SourceMatch,
     ) -> Vec<InstructionRun> {
-        unimplemented!("T8 slice 2: red stub")
+        self.runs_where(listing, |i| {
+            let Some(r) = self.mapped_range(i) else {
+                return false;
+            };
+            match how {
+                SourceMatch::Within => range.start <= r.start && r.end <= range.end,
+                SourceMatch::Overlapping => {
+                    let (q_start, q_end) = if range.start == range.end {
+                        (range.start, range.start.saturating_add(1))
+                    } else {
+                        (range.start, range.end)
+                    };
+                    if r.start == r.end {
+                        q_start <= r.start && r.start < q_end
+                    } else {
+                        r.start < q_end && q_start < r.end
+                    }
+                }
+            }
+        })
     }
 
     /// The instructions of a set of segments, for example the ones [`crate::node_join::NodeJoin`]
@@ -384,7 +477,30 @@ impl AsmReport {
     /// counts each instruction once, so a listed segment that lies inside another listed segment
     /// adds nothing. Indexes that are not in the report and repeated indexes are ignored.
     pub fn for_segments(&self, program: &GeneratedProgram, segments: &[usize]) -> SegmentCount {
-        unimplemented!("T8 slice 2: red stub")
+        let mut listed: Vec<usize> = segments
+            .iter()
+            .copied()
+            .filter(|&i| i < self.segments.len())
+            .collect();
+        listed.sort_unstable();
+        listed.dedup();
+        let mut total = SegmentCount::default();
+        for &i in &listed {
+            total.exclusive += self.segments[i].exclusive;
+            let mut above = program.map.parent(i);
+            let mut covered = false;
+            while let Some(p) = above {
+                if listed.binary_search(&p).is_ok() {
+                    covered = true;
+                    break;
+                }
+                above = program.map.parent(p);
+            }
+            if !covered {
+                total.inclusive += self.segments[i].inclusive;
+            }
+        }
+        total
     }
 
     /// The lines for the assembly pane of [`crate::viewer`]: one per instruction of `listing`,
@@ -397,7 +513,19 @@ impl AsmReport {
         listing: &AsmListing<'_>,
         program: &GeneratedProgram,
     ) -> Vec<AsmLine> {
-        unimplemented!("T8 slice 2: red stub")
+        let segments = program.map.segments();
+        listing
+            .rows
+            .iter()
+            .enumerate()
+            .map(|(i, row)| {
+                let generated = self
+                    .segment_of(i)
+                    .and_then(|s| segments.get(s))
+                    .map(|s| s.generated.start..s.generated.end);
+                AsmLine::new(row.text, generated)
+            })
+            .collect()
     }
 
     fn runs_where(
@@ -570,7 +698,90 @@ impl AsmDocument {
         profile: Option<&str>,
         demangle: &dyn Fn(&str) -> Option<String>,
     ) -> AsmDocument {
-        unimplemented!("T8 slice 2: red stub")
+        let index = LineIndex::new(source);
+        let name_of = |s: Option<usize>| {
+            s.and_then(|i| listing.symbols.get(i))
+                .map(|s| s.name.clone())
+        };
+        let demangled_of = |s: Option<usize>| {
+            s.and_then(|i| listing.symbols.get(i))
+                .and_then(|s| demangle(&s.name))
+        };
+        let all_runs = report.exclusive_runs(listing);
+        let mut segments = Vec::new();
+        for (i, count) in report.segments.iter().enumerate() {
+            if count.inclusive == 0 {
+                continue;
+            }
+            let Some(segment) = program.map.segments().get(i) else {
+                continue;
+            };
+            let runs = all_runs[i]
+                .iter()
+                .map(|run| {
+                    let precision = (run.first_row..=run.last_row)
+                        .filter_map(|r| report.rows.get(r)?.located.as_ref())
+                        .map(|l| l.precision)
+                        .max_by_key(|p| precision_rank(*p))
+                        .unwrap_or(Precision::Segment);
+                    AsmRun {
+                        symbol: name_of(run.symbol),
+                        demangled: demangled_of(run.symbol),
+                        first_line: run.first_line,
+                        last_line: run.last_line,
+                        instructions: run.instructions(),
+                        precision,
+                        text: listing.rows[run.first_row..=run.last_row]
+                            .iter()
+                            .map(|r| r.text.to_string())
+                            .collect(),
+                    }
+                })
+                .collect();
+            segments.push(AsmSegment {
+                segment: i,
+                kind: segment.kind,
+                source: EmitRange::new(segment.source, &index),
+                exclusive: count.exclusive,
+                inclusive: count.inclusive,
+                runs,
+            });
+        }
+        let mut symbols: Vec<AsmSymbolSummary> = listing
+            .symbols
+            .iter()
+            .map(|s| AsmSymbolSummary {
+                name: s.name.clone(),
+                demangled: demangle(&s.name),
+                instructions: s.instructions,
+                mapped: 0,
+            })
+            .collect();
+        for (row, mapped) in listing.rows.iter().zip(&report.rows) {
+            visit(1);
+            if let (Some(s), RowClass::Mapped) = (row.symbol, mapped.class) {
+                if let Some(summary) = symbols.get_mut(s) {
+                    summary.mapped += 1;
+                }
+            }
+        }
+        AsmDocument {
+            version: 1,
+            dialect: listing.dialect,
+            target: target.map(str::to_string),
+            profile: profile.map(str::to_string),
+            totals: report.counts.clone(),
+            unmapped_reasons: report
+                .unmapped_reasons
+                .iter()
+                .map(|&(reason, instructions)| UnmappedCount {
+                    reason,
+                    instructions,
+                })
+                .collect(),
+            segments,
+            symbols,
+        }
     }
 }
 

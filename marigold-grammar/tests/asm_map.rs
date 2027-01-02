@@ -942,8 +942,8 @@ fn from_a_marigold_range_to_instruction_runs_and_back() {
             SourceMatch::Within,
         ) {
             assert!(run.first_row <= run.last_row);
-            for r in run.first_row..=run.last_row {
-                assert_eq!(listing.rows[r].symbol, run.symbol);
+            for row in &listing.rows[run.first_row..=run.last_row] {
+                assert_eq!(row.symbol, run.symbol);
             }
         }
     }
