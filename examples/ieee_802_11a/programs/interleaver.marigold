@@ -1,0 +1,42 @@
+enum Bit {
+    Zero = "0",
+    One = "1",
+}
+
+struct CodedBit {
+    index: u32,
+    value: Bit,
+}
+
+fn coded_bits_per_subcarrier() -> u32 {
+    4
+}
+
+fn first_permutation(place: u32, width: u32) -> u32 {
+    let column = place % 16;
+    let row = place / 16;
+    let rows = width / 16;
+    rows * column + row
+}
+
+fn second_permutation(after_first: u32, width: u32, per_subcarrier: u32) -> u32 {
+    let column = after_first / (width / 16);
+    let run = (per_subcarrier / 2).max(1);
+    let offset = after_first % run;
+    after_first - offset + (offset + run - column % run) % run
+}
+
+fn empty_symbol() -> [Bit; 192] {
+    [Bit::Zero; 192]
+}
+
+fn store(symbol: [Bit; 192], bit: CodedBit) -> [Bit; 192] {
+    let width = symbol.len() as u32;
+    let after_first = first_permutation(bit.index % width, width);
+    let after_second = second_permutation(after_first, width, coded_bits_per_subcarrier());
+    let mut stored = symbol;
+    stored[after_second as usize] = bit.value;
+    stored
+}
+
+read_file("coded.csv", csv, struct=CodedBit).ok_or_panic().fold(empty_symbol, store).return

@@ -1,0 +1,29 @@
+enum Bit {
+    Zero = "0",
+    One = "1",
+}
+
+struct CodedBit {
+    index: u32,
+    value: Bit,
+}
+
+fn pattern(sub_stream: u32) -> [bool; 3] {
+    if sub_stream == 0 {
+        [true, true, false]
+    } else {
+        [true, false, true]
+    }
+}
+
+fn is_transmitted(bit: CodedBit) -> bool {
+    let sub_stream = bit.index % 2;
+    let place = bit.index / 2;
+    pattern(sub_stream)[(place % 3) as usize]
+}
+
+fn value(bit: CodedBit) -> Bit {
+    bit.value
+}
+
+read_file("coded.csv", csv, struct=CodedBit).ok_or_panic().filter(is_transmitted).map(value).return

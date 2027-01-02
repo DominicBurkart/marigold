@@ -1,0 +1,49 @@
+enum Bit {
+    Zero = "0",
+    One = "1",
+}
+
+struct ScrambledBit {
+    value: Bit,
+}
+
+struct Encoder {
+    register: u8,
+    x: Bit,
+    y: Bit,
+}
+
+fn generator_x() -> u8 {
+    0o133
+}
+
+fn generator_y() -> u8 {
+    0o171
+}
+
+fn zero_state() -> Encoder {
+    Encoder { register: 0, x: Bit::Zero, y: Bit::Zero }
+}
+
+fn parity(taps: u8) -> Bit {
+    if taps.count_ones() & 1 == 0 {
+        Bit::Zero
+    } else {
+        Bit::One
+    }
+}
+
+fn shift_and_encode(state: Encoder, bit: ScrambledBit) -> Encoder {
+    let incoming = match bit.value {
+        Bit::Zero => 0,
+        Bit::One => 1,
+    };
+    let window = (incoming << 6) | state.register;
+    Encoder {
+        register: window >> 1,
+        x: parity(window & generator_x()),
+        y: parity(window & generator_y()),
+    }
+}
+
+read_file("bits.csv", csv, struct=ScrambledBit).ok_or_panic().fold(zero_state, shift_and_encode).return

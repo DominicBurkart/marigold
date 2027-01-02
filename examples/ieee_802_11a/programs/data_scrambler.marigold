@@ -1,0 +1,32 @@
+enum Bit {
+    Zero = "0",
+    One = "1",
+}
+
+struct DataBit {
+    value: Bit,
+}
+
+struct Scrambler {
+    register: u8,
+    scrambled: Bit,
+}
+
+fn seed() -> u8 {
+    0b111_1001
+}
+
+fn seeded() -> Scrambler {
+    Scrambler { register: seed(), scrambled: Bit::Zero }
+}
+
+fn shift_and_xor(state: Scrambler, bit: DataBit) -> Scrambler {
+    let feedback = ((state.register >> 6) ^ (state.register >> 3)) & 1;
+    let scrambled = match (bit.value, feedback) {
+        (Bit::Zero, 0) | (Bit::One, 1) => Bit::Zero,
+        _ => Bit::One,
+    };
+    Scrambler { register: ((state.register << 1) | feedback) & 0x7f, scrambled }
+}
+
+read_file("bits.csv", csv, struct=DataBit).ok_or_panic().fold(seeded, shift_and_xor).return

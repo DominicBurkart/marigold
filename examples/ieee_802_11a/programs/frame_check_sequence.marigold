@@ -1,0 +1,35 @@
+enum Bit {
+    Zero = "0",
+    One = "1",
+}
+
+struct FrameBit {
+    value: Bit,
+}
+
+fn generator() -> u32 {
+    0xedb8_8320
+}
+
+fn preset() -> u32 {
+    0xffff_ffff
+}
+
+fn shift_in(register: u32, bit: FrameBit) -> u32 {
+    let incoming = match bit.value {
+        Bit::Zero => 0,
+        Bit::One => 1,
+    };
+    let shifted = register >> 1;
+    if (register & 1) ^ incoming == 1 {
+        shifted ^ generator()
+    } else {
+        shifted
+    }
+}
+
+fn complement(register: u32) -> u32 {
+    !register
+}
+
+read_file("bits.csv", csv, struct=FrameBit).ok_or_panic().fold(preset, shift_in).map(complement).return

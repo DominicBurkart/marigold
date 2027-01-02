@@ -1,0 +1,38 @@
+enum Bit {
+    Zero = "0",
+    One = "1",
+}
+
+struct BitGroup {
+    first: Bit,
+    second: Bit,
+    third: Bit,
+    fourth: Bit,
+}
+
+struct Point {
+    in_phase: i8,
+    quadrature: i8,
+}
+
+fn mean_power() -> u32 {
+    10
+}
+
+fn level(earlier: Bit, later: Bit) -> i8 {
+    match (earlier, later) {
+        (Bit::Zero, Bit::Zero) => -3,
+        (Bit::Zero, Bit::One) => -1,
+        (Bit::One, Bit::One) => 1,
+        (Bit::One, Bit::Zero) => 3,
+    }
+}
+
+fn map_16qam(group: BitGroup) -> Point {
+    Point {
+        in_phase: level(group.first, group.second),
+        quadrature: level(group.third, group.fourth),
+    }
+}
+
+read_file("groups.csv", csv, struct=BitGroup).ok_or_panic().map(map_16qam).return
