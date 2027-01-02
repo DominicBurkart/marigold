@@ -745,7 +745,7 @@ impl Output {
     pub async fn forward<S>(self, items: S) -> Result<(), Error>
     where
         S: Stream,
-        S::Item: Serialize,
+        S::Item: Message + Serialize,
     {
         let sent = self.send_all(items).await;
         let callers = self.hub.0.close();
@@ -762,7 +762,7 @@ impl Output {
     async fn send_all<S>(&self, items: S) -> Result<(), Error>
     where
         S: Stream,
-        S::Item: Serialize,
+        S::Item: Message + Serialize,
     {
         let mut items = std::pin::pin!(items);
         self.wait_for_callers(self.subscribers).await?;
@@ -1004,7 +1004,7 @@ pub fn sink<S, Out>(
 ) -> Pin<Box<dyn Stream<Item = Out> + Send>>
 where
     S: Stream + Send + 'static,
-    S::Item: Serialize + Send,
+    S::Item: Message + Serialize + Send,
     Out: Send + 'static,
 {
     Box::pin(
