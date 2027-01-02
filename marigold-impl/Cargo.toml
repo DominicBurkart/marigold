@@ -12,6 +12,8 @@ default = []
 tokio = ["tokio/rt", "tokio/macros", "tokio/sync", "tokio/io-util", "tokio/time", "tokio/tracing", "dep:num_cpus"]
 async-std = ["dep:async-std", "dep:num_cpus"]
 io = ["dep:tokio", "tokio/io-util", "dep:csv-async", "dep:async-compression", "dep:tokio-util", "dep:flate2", "dep:serde", "arrayvec/serde"]
+# Vortex file IO. Not available on wasm targets.
+vortex = ["io", "dep:vortex", "dep:serde_arrow", "dep:arrow-array", "dep:arrow-schema"]
 bench-instrumentation = []
 otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:pin-project-lite"]
 otel-otlp = ["otel", "dep:opentelemetry-otlp"]
@@ -49,6 +51,11 @@ opentelemetry_sdk = { version = "=0.33.0", default-features = false, features = 
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tokio = { version = "1", default-features = false, optional = true, features = ["full"] }
+# `serde_arrow`'s arrow feature and the arrow crates must match the arrow version of `vortex`.
+arrow-array = { version = "60", optional = true }
+arrow-schema = { version = "60", optional = true }
+serde_arrow = { version = "0.15.1", features = ["arrow-60"], optional = true }
+vortex = { version = "0.99.0", default-features = false, features = ["files", "tokio", "zstd"], optional = true }
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 proptest = "1"

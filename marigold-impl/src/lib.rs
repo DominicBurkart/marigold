@@ -54,6 +54,9 @@ pub use tokio_util::compat::TokioAsyncWriteCompatExt;
 #[cfg(feature = "io")]
 pub mod writer;
 
+#[cfg(all(feature = "vortex", not(target_family = "wasm")))]
+pub mod vortex_io;
+
 #[cfg(all(feature = "io", any(test, target_family = "wasm")))]
 pub mod blocking_fs;
 
