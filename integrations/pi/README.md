@@ -21,7 +21,7 @@ Marigold language support for the [pi](https://pi.dev) coding agent.
   `undefined-enum`, `undefined-type`, `bounds-violation`, `cyclic-bound`,
   `bound-division-by-zero`, `input-too-large`, `invalid-program`,
   `codegen-error` and `invalid-bound-operation` (reserved; nothing emits it
-  today).
+  today). `marigold check --target` adds `missing-capability`.
 - `warning`: review and fix it; the only warning is
   `undefined-stream-variable` for a variable read before the line that
   declares it, such as `a = a`.

@@ -207,3 +207,29 @@ fn warning_alongside_error_still_exits_one() {
     assert!(stdout.contains("information[undefined-fn]"), "{stdout}");
     assert!(stdout.contains("error[undefined-enum]"), "{stdout}");
 }
+
+#[test]
+fn target_without_a_file_system_rejects_file_access() {
+    let path = write_temp("fs.marigold", "range(0, 3).write_file(\"o.csv\", csv)");
+    let bare = run_check(
+        &["--target", "wasm32-unknown-unknown", "--format", "json"],
+        &path,
+    );
+    assert_eq!(bare.status.code(), Some(1), "{bare:?}");
+    let v: serde_json::Value = serde_json::from_slice(&bare.stdout).unwrap();
+    assert_eq!(v[0]["code"], "missing-capability");
+    assert!(run_check(&["--target", "wasm32-wasip2"], &path)
+        .status
+        .success());
+}
+
+#[test]
+fn capabilities_lists_what_the_program_needs() {
+    let path = write_temp("caps.marigold", "range(0, 3).write_file(\"o.csv\", csv)");
+    let out = run_check(&["--capabilities"], &path);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "fs.write  write_file at 1:13\n"
+    );
+}

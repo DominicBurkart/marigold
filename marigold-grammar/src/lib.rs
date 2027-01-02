@@ -79,6 +79,7 @@ extern crate proc_macro;
 pub use itertools;
 
 pub mod bound_resolution;
+pub mod capabilities;
 pub mod complexity;
 pub mod diagnostics;
 pub mod emit;
@@ -269,6 +270,26 @@ pub fn marigold_check(s: &str) -> Vec<diagnostics::Diagnostic> {
         return vec![diagnostics::Diagnostic::input_too_large(s)];
     }
     parser::PestParser::check(s)
+}
+
+/// [`marigold_check`] for a program that will be built for `target`, a target triple: also
+/// reports each construct that needs a capability the target does not provide. See
+/// [`capabilities`].
+///
+/// ```
+/// use marigold_grammar::marigold_check_for_target;
+///
+/// let src = "range(0, 5).write_file(\"out.csv\", csv)";
+/// let diags = marigold_check_for_target(src, "wasm32-unknown-unknown");
+/// assert_eq!(diags[0].code, "missing-capability");
+/// assert!(marigold_check_for_target(src, "wasm32-wasip2").is_empty());
+/// ```
+pub fn marigold_check_for_target(s: &str, target: &str) -> Vec<diagnostics::Diagnostic> {
+    let mut diagnostics = marigold_check(s);
+    if s.len() <= diagnostics::MAX_CHECK_INPUT_BYTES {
+        diagnostics.extend(capabilities::target_diagnostics(s, target));
+    }
+    diagnostics
 }
 
 /// Index every declaration and reference in Marigold source for navigation.

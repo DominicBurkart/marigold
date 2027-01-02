@@ -17,7 +17,11 @@ fn is_spherical(ship: Ship) -> bool {
 }
 
 /// Uses a multithread tokio runtime and tokio-console.
-#[cfg(all(feature = "tokio", feature = "io"))]
+#[cfg(all(
+    feature = "tokio",
+    feature = "io",
+    not(all(target_family = "wasm", target_os = "unknown"))
+))]
 #[tokio::main]
 async fn main() {
     console_subscriber::init();
@@ -110,9 +114,12 @@ async fn main() {
 }
 
 /// Returns a single future, where all computation occurs in a single thread.
-#[cfg(not(feature = "io"))]
+#[cfg(any(
+    not(feature = "io"),
+    all(target_family = "wasm", target_os = "unknown")
+))]
 fn main() {
-    println!("File I/O is currently only supported while using tokio and io.")
+    println!("File I/O needs tokio, io and a target with a file system.")
 }
 
 #[cfg(feature = "io")]

@@ -82,6 +82,8 @@ the real symbol.
 - `invalid-program` and `codegen-error`: the program parses but cannot be
   turned into code; the message says why.
 - `invalid-bound-operation`: reserved; nothing emits it today.
+- `missing-capability`: reported only by `marigold check --target`; the program
+  reads or writes files and the target has no file system.
 
 Warnings and information do not make a file invalid, but they usually
 point at a mistake.

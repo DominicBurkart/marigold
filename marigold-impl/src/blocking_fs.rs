@@ -1,3 +1,4 @@
+use crate::{HostReads, HostWrites};
 use std::io::{Error, Read, Write};
 use std::path::Path;
 use std::pin::Pin;
@@ -8,16 +9,16 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 pub struct File(std::fs::File);
 
 impl File {
-    pub async fn open(path: impl AsRef<Path>) -> Result<File, Error> {
+    pub async fn open(path: impl AsRef<Path> + HostReads) -> Result<File, Error> {
         std::fs::File::open(path).map(File)
     }
 
-    pub async fn create(path: impl AsRef<Path>) -> Result<File, Error> {
+    pub async fn create(path: impl AsRef<Path> + HostWrites) -> Result<File, Error> {
         std::fs::File::create(path).map(File)
     }
 }
 
-pub async fn create_dir_all(path: impl AsRef<Path>) -> Result<(), Error> {
+pub async fn create_dir_all(path: impl AsRef<Path> + HostWrites) -> Result<(), Error> {
     std::fs::create_dir_all(path)
 }
 
