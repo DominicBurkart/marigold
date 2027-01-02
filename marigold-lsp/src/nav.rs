@@ -424,6 +424,7 @@ const RESERVED_NAMES: &[&str] = &[
     "union",
     "range",
     "read_file",
+    "std",
     "select_all",
     "map",
     "filter",

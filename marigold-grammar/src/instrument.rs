@@ -219,7 +219,9 @@ impl Plan {
                     info.range.end
                 );
                 let yields_results = info.kind == NodeKind::Input
-                    && src[info.range.start..info.range.end].starts_with("read_file(");
+                    && ["read_file(", "std.net.kafka.consume"]
+                        .iter()
+                        .any(|s| src[info.range.start..info.range.end].starts_with(s));
                 PlanNode {
                     expr_index: info.expr_index,
                     kind: info.kind,

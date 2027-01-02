@@ -178,6 +178,45 @@ Opt-in telemetry annotations (observed inputs, runs and errors per stream
 node) are described in
 [integrations/telemetry](https://github.com/DominicBurkart/marigold/tree/main/integrations/telemetry).
 
+## Kafka
+
+Built with the `net-kafka` feature, programs can read from and write to Apache
+Kafka. `marigold run` enables it when a program needs it. It needs a Tokio
+runtime, and building it needs a C compiler, `make` and the OpenSSL headers.
+
+```marigold
+fn reversed(v: Vec<u8>) -> Vec<u8> { v.into_iter().rev().collect() }
+
+std.net.kafka.consume("localhost:9092", "orders,returns", bytes, group="billing")
+    .ok()
+    .map(reversed)
+    .std.net.kafka.produce("localhost:9092", "reversed", bytes, compression=zstd)
+```
+
+- `std.net.kafka.consume(brokers, topics, bytes, ...)` yields a `Result` for each
+  message's payload. `consume_records` yields
+  `marigold_impl::net::kafka::Record` values, which add the key, headers, topic,
+  partition, offset and timestamp.
+- The source runs until the program stops, unless it has `until=end` (the end
+  of the topics when it started), `max_messages=N` or `idle_timeout=5s`.
+- `start=earliest` (default), `latest`, `offset(N)` or `timestamp(MILLIS)`.
+- With `group="name"` the group resumes where it left off. `commit=taken`
+  (default) commits a message once the pipeline has taken it; stages which work
+  on several items at once may not have finished, so use `commit=manual` and
+  `Record::commit` if a crash must not lose any. `commit=never` commits nothing.
+- `std.net.kafka.produce(brokers, topic, bytes, ...)` sends one message per item,
+  in order, and flushes before it finishes. `key=f` names a function from `&T`
+  to bytes or a string. Failures are reported on standard error.
+- `tls=std.net.tls.system_roots()` or `tls=std.net.tls.ca_file("ca.pem")`,
+  `client_cert=std.net.tls.cert_files("cert.pem", "key.pem")`, and
+  `sasl=plain` (or `scram_sha_256`, `scram_sha_512`) with `username="name"` and
+  `password_env="VARIABLE"`.
+- Also: `compression=gzip|snappy|lz4|zstd`, `max_bytes=1mb` (the default),
+  `timeout=30s`, `max_in_flight=1024`.
+
+Kafka connections use librdkafka and OpenSSL, not the rustls used elsewhere in
+`std.net`.
+
 ## Runtimes
 
 By default, Marigold works in a single future and can work with any runtime.

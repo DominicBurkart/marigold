@@ -1880,6 +1880,7 @@ fn suffix_is_verbatim(kind: SegmentKind) -> bool {
         | SegmentKind::NonReturningStream
         | SegmentKind::InputRange
         | SegmentKind::InputReadFile
+        | SegmentKind::InputKafkaConsume
         | SegmentKind::InputSelectAll
         | SegmentKind::InputVariable
         | SegmentKind::SelectAllBranch
@@ -1894,6 +1895,7 @@ fn suffix_is_verbatim(kind: SegmentKind) -> bool {
         | SegmentKind::StreamOk
         | SegmentKind::StreamOkOrPanic
         | SegmentKind::OutputWriteFile
+        | SegmentKind::OutputKafkaProduce
         | SegmentKind::FunctionSignature
         | SegmentKind::FunctionBody
         | SegmentKind::StructField
@@ -1927,6 +1929,7 @@ fn is_user_authored(kind: SegmentKind) -> bool {
         | SegmentKind::NonReturningStream
         | SegmentKind::InputRange
         | SegmentKind::InputReadFile
+        | SegmentKind::InputKafkaConsume
         | SegmentKind::InputSelectAll
         | SegmentKind::InputVariable
         | SegmentKind::SelectAllBranch
@@ -1940,7 +1943,8 @@ fn is_user_authored(kind: SegmentKind) -> bool {
         | SegmentKind::StreamFold
         | SegmentKind::StreamOk
         | SegmentKind::StreamOkOrPanic
-        | SegmentKind::OutputWriteFile => false,
+        | SegmentKind::OutputWriteFile
+        | SegmentKind::OutputKafkaProduce => false,
     }
 }
 
@@ -2149,7 +2153,7 @@ mod tests {
     use crate::source_map::SourceMap;
     use std::path::Path;
 
-    fn all_kinds() -> [(SegmentKind, bool, bool); 27] {
+    fn all_kinds() -> [(SegmentKind, bool, bool); 29] {
         [
             (SegmentKind::Struct, true, false),
             (SegmentKind::Enum, true, false),
@@ -2174,6 +2178,8 @@ mod tests {
             (SegmentKind::StreamOk, false, false),
             (SegmentKind::StreamOkOrPanic, false, false),
             (SegmentKind::OutputWriteFile, false, false),
+            (SegmentKind::InputKafkaConsume, false, false),
+            (SegmentKind::OutputKafkaProduce, false, false),
             (SegmentKind::FunctionSignature, true, false),
             (SegmentKind::FunctionBody, true, false),
             (SegmentKind::StructField, true, false),

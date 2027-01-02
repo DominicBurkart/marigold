@@ -19,6 +19,7 @@ const NOT_DIAGNOSTIC_CODES: &[&str] = &[
     "compiler-message",
     "failure-note",
     "future-level",
+    "net-kafka",
     "site-a",
     "site-b",
 ];

@@ -2,7 +2,14 @@ use marigold_playground::{inspect, TokenClass};
 
 const GRAMMAR: &str = include_str!("../../marigold-grammar/src/marigold.pest");
 
-const NOT_WORDS_OF_THE_LANGUAGE: [(&str, &str); 1] = [("fn_raw_string_literal", "r")];
+const NOT_WORDS_OF_THE_LANGUAGE: [(&str, &str); 5] = [
+    ("fn_raw_string_literal", "r"),
+    // Units: only ever written against a number, as in `30s` or `64kb`.
+    ("duration", "ms"),
+    ("duration", "s"),
+    ("byte_size", "kb"),
+    ("byte_size", "mb"),
+];
 
 fn words() -> Vec<String> {
     let mut rule = String::new();

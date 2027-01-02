@@ -627,6 +627,7 @@ impl PestAstBuilder {
         match inner.as_rule() {
             Rule::range_input => Self::build_range_input(inner),
             Rule::read_file_csv_input => Self::build_read_file_csv_input(inner),
+            Rule::net_kafka_consume_input => crate::kafka::consume(inner),
             Rule::select_all_input => Self::build_select_all_input(inner),
             _ => Err(format!("Unknown input function: {:?}", inner.as_rule())),
         }
@@ -995,6 +996,7 @@ impl PestAstBuilder {
                 stream_postfix: "".to_string(),
                 returning: true,
             }),
+            Rule::net_kafka_produce_fn => crate::kafka::produce(inner),
             Rule::write_file_fn => {
                 // Parse write_file(path, format[, compression=none|gz])
                 let mut inner_pairs = inner.into_inner();

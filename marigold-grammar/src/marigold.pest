@@ -280,6 +280,7 @@ stream_variable_declaration = {
 input_function = {
     range_input |
     read_file_csv_input |
+    net_kafka_consume_input |
     select_all_input
 }
 
@@ -314,6 +315,83 @@ read_file_csv_input = {
     "read_file(" ~ quoted_string ~ "," ~ "csv" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~
     ("," ~ "infer_compression" ~ "=" ~ boolean_value)? ~ ")"
 }
+
+// === std.net.kafka ===
+//
+// Built-ins of `std.net` are written with their full path.
+//
+// std.net.kafka.consume(brokers, topics, format[, option]*)
+//   The messages of the comma-separated topics, as Result items. consume_records yields them
+//   with their key, headers, partition and offset.
+// std.net.kafka.produce(brokers, topic, format[, option]*)
+//   An output: every item is sent as one message.
+// format: bytes.
+//
+// Examples:
+//   std.net.kafka.consume("localhost:9092", "orders", bytes, until=end).ok().return
+//   range(0, 10).map(to_bytes).std.net.kafka.produce("localhost:9092", "numbers", bytes)
+net_kafka_consume_input = {
+    "std" ~ "." ~ "net" ~ "." ~ "kafka" ~ "." ~ kafka_consume_function ~ "(" ~
+    quoted_string ~ "," ~ quoted_string ~ "," ~ kafka_codec ~ ("," ~ kafka_option)* ~ ")"
+}
+kafka_consume_function = @{
+    ("consume_records" | "consume") ~ !(ASCII_ALPHANUMERIC | "_")
+}
+kafka_codec = { kafka_bytes }
+kafka_bytes = @{ "bytes" ~ !(ASCII_ALPHANUMERIC | "_") }
+
+// The options allowed, which differ between consume and produce, are checked when the code
+// is generated.
+kafka_option = {
+    kafka_group | kafka_start | kafka_commit | kafka_until | kafka_max_messages |
+    kafka_idle_timeout | kafka_timeout | kafka_max_bytes | kafka_max_in_flight |
+    kafka_compression | kafka_key | kafka_tls | kafka_client_cert | kafka_sasl |
+    kafka_username | kafka_password_env
+}
+kafka_group = { "group" ~ "=" ~ quoted_string }
+kafka_start = {
+    "start" ~ "=" ~ (
+        "offset" ~ "(" ~ kafka_start_offset ~ ")" |
+        "timestamp" ~ "(" ~ kafka_start_timestamp ~ ")" |
+        kafka_start_end
+    )
+}
+kafka_start_offset = @{ ASCII_DIGIT+ }
+kafka_start_timestamp = @{ ASCII_DIGIT+ }
+kafka_start_end = @{ ("earliest" | "latest") ~ !(ASCII_ALPHANUMERIC | "_") }
+kafka_commit = { "commit" ~ "=" ~ kafka_commit_mode }
+kafka_commit_mode = @{ ("taken" | "manual" | "never") ~ !(ASCII_ALPHANUMERIC | "_") }
+kafka_until = { "until" ~ "=" ~ kafka_until_end }
+kafka_until_end = @{ "end" ~ !(ASCII_ALPHANUMERIC | "_") }
+kafka_max_messages = { "max_messages" ~ "=" ~ number }
+kafka_idle_timeout = { "idle_timeout" ~ "=" ~ duration }
+kafka_timeout = { "timeout" ~ "=" ~ duration }
+kafka_max_bytes = { "max_bytes" ~ "=" ~ byte_size }
+kafka_max_in_flight = { "max_in_flight" ~ "=" ~ number }
+kafka_compression = { "compression" ~ "=" ~ kafka_compression_type }
+kafka_compression_type = @{
+    ("none" | "gzip" | "snappy" | "lz4" | "zstd") ~ !(ASCII_ALPHANUMERIC | "_")
+}
+kafka_key = { "key" ~ "=" ~ free_text_identifier }
+kafka_tls = {
+    "tls" ~ "=" ~ "std" ~ "." ~ "net" ~ "." ~ "tls" ~ "." ~ (
+        "ca_file" ~ "(" ~ quoted_string ~ ")" |
+        kafka_system_roots ~ "(" ~ ")"
+    )
+}
+kafka_system_roots = @{ "system_roots" ~ !(ASCII_ALPHANUMERIC | "_") }
+kafka_client_cert = {
+    "client_cert" ~ "=" ~ "std" ~ "." ~ "net" ~ "." ~ "tls" ~ "." ~ "cert_files" ~ "(" ~
+    quoted_string ~ "," ~ quoted_string ~ ")"
+}
+kafka_sasl = { "sasl" ~ "=" ~ kafka_mechanism }
+kafka_mechanism = @{
+    ("plain" | "scram_sha_256" | "scram_sha_512") ~ !(ASCII_ALPHANUMERIC | "_")
+}
+kafka_username = { "username" ~ "=" ~ quoted_string }
+kafka_password_env = { "password_env" ~ "=" ~ quoted_string }
+duration = @{ ASCII_DIGIT+ ~ ("ms" | "s") ~ !(ASCII_ALPHANUMERIC | "_") }
+byte_size = @{ ASCII_DIGIT+ ~ ("kb" | "mb")? ~ !(ASCII_ALPHANUMERIC | "_") }
 
 // select_all(stream1, stream2, ...) - Combine multiple streams
 // Merges multiple input streams into one, allowing them to run concurrently.
@@ -432,7 +510,13 @@ ok_or_panic_fn = { "ok_or_panic()" }
 
 output_function = {
     return_fn |
-    write_file_fn
+    write_file_fn |
+    net_kafka_produce_fn
+}
+
+net_kafka_produce_fn = {
+    "std" ~ "." ~ "net" ~ "." ~ "kafka" ~ "." ~ "produce" ~ "(" ~ quoted_string ~ "," ~
+    quoted_string ~ "," ~ kafka_codec ~ ("," ~ kafka_option)* ~ ")"
 }
 
 // return - Return stream items as output

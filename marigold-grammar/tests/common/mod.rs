@@ -77,6 +77,8 @@ pub const RULE_KINDS: &[(&str, Option<K>)] = &[
     ("ok_or_panic_fn", Some(K::StreamOkOrPanic)),
     ("return_fn", None),
     ("write_file_fn", Some(K::OutputWriteFile)),
+    ("net_kafka_consume_input", Some(K::InputKafkaConsume)),
+    ("net_kafka_produce_fn", Some(K::OutputKafkaProduce)),
 ];
 
 fn rule_kind(rule: Rule) -> Option<K> {
@@ -135,8 +137,7 @@ pub fn expected_nested(src: &str) -> Option<Vec<Exp>> {
                 let mut writes_file = false;
                 for p in inner.clone().into_inner() {
                     if p.as_rule() == Rule::output_function {
-                        writes_file =
-                            p.into_inner().next().unwrap().as_rule() == Rule::write_file_fn;
+                        writes_file = p.into_inner().next().unwrap().as_rule() != Rule::return_fn;
                     }
                 }
                 let top = if writes_file {

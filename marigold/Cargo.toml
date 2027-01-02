@@ -14,6 +14,10 @@ exclude = ["tests/emit_cli.rs", "tests/golden/**"]
 tokio = ["marigold-impl/tokio", "marigold-grammar/tokio"]
 async-std = ["marigold-impl/async-std", "marigold-grammar/async-std"]
 io = ["marigold-impl/io", "marigold-grammar/io", "marigold-macros/io"]
+# `std.net`: everything which touches the network. The protocol features below imply it.
+net = ["io", "marigold-impl/net"]
+# `std.net.kafka`. Needs a Tokio runtime, and builds librdkafka from source.
+net-kafka = ["net", "marigold-impl/net-kafka"]
 otel = ["marigold-impl/otel", "marigold-grammar/otel", "marigold-macros/otel"]
 otel-otlp = ["otel", "marigold-impl/otel-otlp"]
 # `marigold-grammar/io`: `marigold emit` must generate the code the `m!` macro generates under
