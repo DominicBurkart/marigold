@@ -57,8 +57,16 @@ fn is_stmt_kind(k: K) -> bool {
 fn is_input(k: K) -> bool {
     matches!(
         k,
-        K::InputRange | K::InputReadFile | K::InputSelectAll | K::InputVariable
+        K::InputRange
+            | K::InputReadFile
+            | K::InputKafkaConsume
+            | K::InputSelectAll
+            | K::InputVariable
     )
+}
+
+fn is_output(k: K) -> bool {
+    matches!(k, K::OutputWriteFile | K::OutputKafkaProduce)
 }
 
 fn is_stream_fn(k: K) -> bool {
@@ -188,6 +196,14 @@ fn check_input_text(kind: K, slice: &str, text: &str) {
                 _ => panic!("{slice}"),
             };
             assert_eq!(text, expected);
+        }
+        K::InputKafkaConsume => {
+            assert!(text.starts_with("{ #[cfg(target_family"), "{slice}: {text}");
+            assert!(
+                text.contains("::marigold::marigold_impl::net::kafka::consume"),
+                "{slice}: {text}"
+            );
+            assert!(text.ends_with('}'), "{slice}: {text}");
         }
         K::InputReadFile => {
             let (_, a) = call_parts(slice);
@@ -328,7 +344,7 @@ fn check_statement_layout(src: &str, g: &GeneratedProgram, i: usize) {
             };
             let (mut chain, mut prefix, mut postfix) = (Vec::new(), None, None);
             for &k in &kids {
-                if segs[k].kind == K::OutputWriteFile {
+                if is_output(segs[k].kind) {
                     if chain.is_empty() {
                         assert!(prefix.replace(k).is_none(), "two setup regions");
                     } else {
@@ -388,6 +404,17 @@ fn check_statement_layout(src: &str, g: &GeneratedProgram, i: usize) {
                 let (p, q) = (&segs[p], &segs[q]);
                 assert_eq!(p.source, q.source, "both regions come from the same call");
                 let call = stext(src, p);
+                if p.kind == K::OutputKafkaProduce {
+                    let compact: String = call.split_whitespace().collect();
+                    assert!(compact.starts_with("std.net.kafka.produce("), "{call}");
+                    let (pt, qt) = (gtext(g, p), gtext(g, q));
+                    assert!(
+                        pt.contains("::marigold::marigold_impl::net::kafka::sink("),
+                        "{pt}"
+                    );
+                    assert!(qt.starts_with(", ") && qt.ends_with(") }"), "{qt}");
+                    return;
+                }
                 assert!(
                     call.starts_with("write_file(") && call.ends_with(')'),
                     "{call}"
@@ -585,7 +612,7 @@ fn assert_nested(src: &str, g: &GeneratedProgram) {
                     is_input(c.kind) || is_stream_fn(c.kind)
                 }
                 K::NonReturningStream => {
-                    is_input(c.kind) || is_stream_fn(c.kind) || c.kind == K::OutputWriteFile
+                    is_input(c.kind) || is_stream_fn(c.kind) || is_output(c.kind)
                 }
                 K::InputSelectAll => c.kind == K::SelectAllBranch,
                 K::Function => matches!(c.kind, K::FunctionSignature | K::FunctionBody),
@@ -1705,6 +1732,11 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "read_file(",
     ),
     (
+        "net_kafka_consume_input",
+        "std.net.kafka.consume(\"h:1\", \"t\", bytes).return",
+        "std.net.kafka.consume(",
+    ),
+    (
         "select_all_input",
         "select_all(range(0, 3)).return",
         "select_all(",
@@ -1751,6 +1783,11 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "write_file_fn",
         "range(0, 3).write_file(\"a.csv\", csv)",
         "write_file(",
+    ),
+    (
+        "net_kafka_produce_fn",
+        "range(0, 3).std.net.kafka.produce(\"h:1\", \"t\", bytes)",
+        "std.net.kafka.produce(",
     ),
     ("return_fn", "range(0, 3).return", "return"),
 ];
@@ -1820,7 +1857,7 @@ fn every_grammar_alternative_produces_its_segment_kind() {
                     .iter()
                     .filter(|s| s.kind == kind && stext(program, s).starts_with(starts))
                     .count();
-                let expected = if kind == K::OutputWriteFile { 2 } else { 1 };
+                let expected = if is_output(kind) { 2 } else { 1 };
                 assert_eq!(found, expected, "{rule}: {program:?}");
             }
             None => {
@@ -2432,14 +2469,15 @@ fn dot(w1: &str, w2: &str) -> String {
 }
 
 fn arb_leaf_input() -> impl Strategy<Value = String> {
-    (0u8..4, 0u32..9, ws(), ws()).prop_map(|(k, n, w1, w2)| match k {
+    (0u8..5, 0u32..9, ws(), ws()).prop_map(|(k, n, w1, w2)| match k {
         0 => format!("range({w1}{n},{w2}{})", n + 3),
         1 => format!("range({n},{w1}={w2}{})", n + 3),
         2 => format!("read_file({w1}\"in{n}.csv\"{w2},csv,struct=R{n})"),
-        _ => format!(
+        3 => format!(
             "read_file(\"in{n}.csv.gz\",{w1}csv,struct=R{n}{w2},{w1}infer_compression={})",
             n % 2 == 0
         ),
+        _ => format!("std.net.kafka.consume({w1}\"h:{n}\"{w2},{w1}\"t\",{w1}bytes)"),
     })
 }
 
@@ -2489,12 +2527,13 @@ fn arb_chain() -> impl Strategy<Value = String> {
 }
 
 fn arb_output() -> impl Strategy<Value = String> {
-    (0u8..6, 0u32..5).prop_map(|(k, n)| match k {
+    (0u8..7, 0u32..5).prop_map(|(k, n)| match k {
         0 | 1 => "return".to_string(),
         2 => format!("write_file(\"o{n}.csv\", csv)"),
         3 => format!("write_file(\"o{n}.csv.gz\",csv)"),
         4 => format!("write_file( \"\u{65e5}{n}.csv\" , csv , compression=gz )"),
-        _ => format!("write_file(\"o{n}.csv\", csv, compression=none)"),
+        5 => format!("write_file(\"o{n}.csv\", csv, compression=none)"),
+        _ => format!("std.net.kafka.produce(\"h:{n}\", \"t\", bytes)"),
     })
 }
 

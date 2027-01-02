@@ -1578,6 +1578,17 @@ fn describe_stream_fn(kind: &StreamFunctionKind) -> String {
     }
 }
 
+/// How a description names the output of a stream.
+fn describe_output(out: &crate::nodes::OutputFunctionNode) -> &'static str {
+    if out.returning {
+        "return"
+    } else if out.stream_prefix.contains("::net::kafka::sink(") {
+        "std.net.kafka.produce(...)"
+    } else {
+        "write_file(...)"
+    }
+}
+
 fn describe_stream_fns(funs: &[crate::nodes::StreamFunctionNode]) -> String {
     funs.iter()
         .map(|f| describe_stream_fn(&f.kind))
@@ -1717,11 +1728,7 @@ pub(crate) fn analyze_nodes_with(
             TypedExpression::UnnamedReturningStream(s)
             | TypedExpression::UnnamedNonReturningStream(s) => {
                 let funs_desc = describe_stream_fns(&s.inp_and_funs.funs);
-                let out_desc = if s.out.returning {
-                    "return"
-                } else {
-                    "write_file(...)"
-                };
+                let out_desc = describe_output(&s.out);
                 let desc = if funs_desc.is_empty() {
                     format!("input.{out_desc}")
                 } else {
@@ -1738,11 +1745,7 @@ pub(crate) fn analyze_nodes_with(
             TypedExpression::NamedReturningStream(s)
             | TypedExpression::NamedNonReturningStream(s) => {
                 let funs_desc = describe_stream_fns(&s.funs);
-                let out_desc = if s.out.returning {
-                    "return"
-                } else {
-                    "write_file(...)"
-                };
+                let out_desc = describe_output(&s.out);
                 let desc = if funs_desc.is_empty() {
                     format!("{}.{out_desc}", s.stream_variable)
                 } else {

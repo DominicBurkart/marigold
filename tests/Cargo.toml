@@ -11,6 +11,7 @@ license = "Apache-2.0 OR MIT"
 tokio = ["marigold/tokio"]
 async-std = ["marigold/async-std"]
 io = ["marigold/io", "marigold/tokio"]
+net-kafka = ["marigold/net-kafka", "marigold/tokio", "dep:rdkafka"]
 otel = ["marigold/otel"]
 otel-otlp = ["otel", "marigold/otel-otlp"]
 
@@ -20,6 +21,10 @@ version = "=0.3.0"
 
 [dependencies.marigold-grammar]
 path = "../marigold-grammar"
+
+# Optional rather than a dev-dependency so that it is only built for `net-kafka`.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+rdkafka = { version = "0.40", default-features = false, features = ["tokio", "libz", "ssl", "zstd"], optional = true }
 
 [dev-dependencies]
 futures = "0.3"

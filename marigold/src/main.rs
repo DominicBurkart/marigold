@@ -446,13 +446,19 @@ fn main() -> Result<()> {
 }
 
 #[cfg(all(feature = "cli", not(target_family = "wasm")))]
-fn marigold_dependency(workspace_path: Option<&str>, version: &str) -> String {
+fn marigold_dependency(workspace_path: Option<&str>, version: &str, program: &str) -> String {
+    let features: Vec<_> = ["tokio", "io"]
+        .into_iter()
+        .chain(marigold_grammar::marigold_required_features(program))
+        .map(|feature| format!("\"{feature}\""))
+        .collect();
+    let features = features.join(", ");
     match workspace_path {
         Some(path) => format!(
-            r#"marigold = {{ path = {}, features = ["tokio", "io"]}}"#,
+            r#"marigold = {{ path = {}, features = [{features}]}}"#,
             serde_json::Value::from(path)
         ),
-        None => format!(r#"marigold = {{ version = "={version}", features = ["tokio", "io"]}}"#),
+        None => format!(r#"marigold = {{ version = "={version}", features = [{features}]}}"#),
     }
 }
 
@@ -579,6 +585,7 @@ fn run_cargo_command(args: Args) -> Result<()> {
     let marigold_dep = marigold_dependency(
         std::env::var("MARIGOLD_WORKSPACE_PATH").ok().as_deref(),
         MARIGOLD_VERSION,
+        &program_contents,
     );
 
     std::fs::write(
@@ -1023,7 +1030,7 @@ mod manifest_dependency {
     #[test]
     fn a_windows_workspace_path_is_escaped_for_toml() {
         assert_eq!(
-            marigold_dependency(Some(r"D:\a\marigold"), "1.2.3"),
+            marigold_dependency(Some(r"D:\a\marigold"), "1.2.3", ""),
             r#"marigold = { path = "D:\\a\\marigold", features = ["tokio", "io"]}"#
         );
     }
@@ -1031,15 +1038,24 @@ mod manifest_dependency {
     #[test]
     fn combining_characters_are_not_written_as_rust_escapes() {
         assert_eq!(
-            marigold_dependency(Some("/tmp/e\u{301}"), "1.2.3"),
+            marigold_dependency(Some("/tmp/e\u{301}"), "1.2.3", ""),
             "marigold = { path = \"/tmp/e\u{301}\", features = [\"tokio\", \"io\"]}"
+        );
+    }
+
+    #[test]
+    fn a_kafka_program_enables_the_kafka_feature() {
+        let program = r#"std.net.kafka.consume("localhost:9092", "t", bytes).return"#;
+        assert_eq!(
+            marigold_dependency(None, "1.2.3", program),
+            r#"marigold = { version = "=1.2.3", features = ["tokio", "io", "net-kafka"]}"#
         );
     }
 
     #[test]
     fn without_a_workspace_the_exact_version_is_required() {
         assert_eq!(
-            marigold_dependency(None, "1.2.3"),
+            marigold_dependency(None, "1.2.3", ""),
             r#"marigold = { version = "=1.2.3", features = ["tokio", "io"]}"#
         );
     }

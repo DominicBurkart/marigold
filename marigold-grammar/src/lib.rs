@@ -84,6 +84,7 @@ pub mod diagnostics;
 pub mod emit;
 #[cfg(feature = "otel")]
 pub mod instrument;
+mod kafka;
 pub mod line_index;
 pub mod node_ids;
 pub mod nodes;
@@ -317,6 +318,20 @@ pub use node_ids::{NodeId, NodeInfo, NodeKind};
 /// ```
 pub fn marigold_node_ids(s: &str, program: &str) -> Vec<NodeInfo> {
     node_ids::node_infos(s, program)
+}
+
+/// The features of the `marigold` crate, beyond `tokio` and `io`, that the code generated
+/// for a program needs. A program which does not parse needs none.
+///
+/// ```
+/// use marigold_grammar::marigold_required_features;
+///
+/// assert!(marigold_required_features("range(0, 5).return").is_empty());
+/// let src = "std.net.kafka.consume(\"localhost:9092\", \"t\", bytes).return";
+/// assert_eq!(marigold_required_features(src), ["net-kafka"]);
+/// ```
+pub fn marigold_required_features(s: &str) -> Vec<&'static str> {
+    kafka::required_features(s)
 }
 
 /// Complexity of every variable declaration and output stream, with its name and source range.

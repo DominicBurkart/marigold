@@ -45,6 +45,7 @@ fn kind_of(rule: Rule) -> Option<SegmentKind> {
     Some(match rule {
         Rule::range_input => SegmentKind::InputRange,
         Rule::read_file_csv_input => SegmentKind::InputReadFile,
+        Rule::net_kafka_consume_input => SegmentKind::InputKafkaConsume,
         Rule::select_all_input => SegmentKind::InputSelectAll,
         Rule::permutations_fn => SegmentKind::StreamPermutations,
         Rule::permutations_with_replacement_fn => SegmentKind::StreamPermutationsWithReplacement,
@@ -57,6 +58,7 @@ fn kind_of(rule: Rule) -> Option<SegmentKind> {
         Rule::ok_fn => SegmentKind::StreamOk,
         Rule::ok_or_panic_fn => SegmentKind::StreamOkOrPanic,
         Rule::write_file_fn => SegmentKind::OutputWriteFile,
+        Rule::net_kafka_produce_fn => SegmentKind::OutputKafkaProduce,
         _ => return None,
     })
 }
