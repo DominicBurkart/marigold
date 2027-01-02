@@ -55,14 +55,16 @@ opentelemetry_sdk = { version = "=0.33.0", default-features = false, features = 
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 rustls = { version = "0.23.25", default-features = false, features = ["aws_lc_rs", "logging", "prefer-post-quantum", "std", "tls12"], optional = true }
-rustls-platform-verifier = { version = "0.6", optional = true }
+# 0.7 or later: 0.6 never consults the extra roots for a self-signed certificate on Windows.
+rustls-platform-verifier = { version = "0.7", optional = true }
 rdkafka = { version = "0.40", default-features = false, features = ["tokio", "libz", "ssl", "zstd"], optional = true }
 tokio = { version = "1", default-features = false, optional = true, features = ["full"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 proptest = "1"
-rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto", "pem"] }
-tokio-rustls = { version = "0.26", default-features = false, features = ["aws-lc-rs", "tls12"] }
+# No dev-dependency may enable a cryptography provider: they all build C code, which a plain
+# `cargo test` must not need. The `net` features bring in the provider.
+tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"] }
 tokio = { version = "1", features = ["full"] }
 criterion = { version = "0.5", features = ["html_reports"] }
 cpu-time = "1.0"
