@@ -64,6 +64,7 @@ pub const RULE_KINDS: &[(&str, Option<K>)] = &[
     ("read_file_jsonl_input", Some(K::InputReadFile)),
     ("read_file_jsonapi_input", Some(K::InputReadFile)),
     ("read_file_parquet_input", Some(K::InputReadFile)),
+    ("read_file_vortex_input", Some(K::InputReadFile)),
     ("select_all_input", Some(K::InputSelectAll)),
     ("permutations_fn", Some(K::StreamPermutations)),
     (

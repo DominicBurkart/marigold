@@ -285,6 +285,7 @@ input_function = {
     read_file_jsonl_input |
     read_file_jsonapi_input |
     read_file_parquet_input |
+    read_file_vortex_input |
     select_all_input
 }
 
@@ -427,6 +428,18 @@ read_file_parquet_input = {
     "read_file(" ~ quoted_string ~ "," ~ "parquet" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~ ")"
 }
 
+// read_file(path, vortex, struct=Type)
+// Arguments:
+//   path (string): Path of a Vortex file
+//   struct=Type: Rust type that implements serde::Deserialize
+// Returns: Stream<Item = Result<Type, Error>>
+// Needs the `vortex` cargo feature. Vortex compresses internally, so there is no
+// compression argument.
+// Example: read_file("data.vortex", vortex, struct=MyData)
+read_file_vortex_input = {
+    "read_file(" ~ quoted_string ~ "," ~ "vortex" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~ ")"
+}
+
 // select_all(stream1, stream2, ...) - Combine multiple streams
 // Merges multiple input streams into one, allowing them to run concurrently.
 // Each argument can be a complete input+stream pipeline.
@@ -562,13 +575,13 @@ return_fn = { "return" }
 // No return value; used for side effects only
 // Arguments:
 //   path (string): Output file path
-//   format (csv, jsonl, jsonapi or parquet): Output format. jsonl writes one JSON value per
-//     line.
+//   format (csv, jsonl, jsonapi, parquet or vortex): Output format. jsonl writes one JSON
+//     value per line.
 //   type (optional, jsonapi only): the resource `type` of items without a `type` field
 //     (default: the item's struct name)
 //   compression (optional): "none" or "gz". Auto-detected from a .gz extension if omitted,
 //     except for parquet, where it is the codec of the pages inside the file (Snappy if
-//     omitted) and a .gz path is rejected.
+//     omitted) and a .gz path is rejected. vortex compresses internally and rejects gz.
 // Examples:
 //   write_file("output.csv", csv)
 //   write_file("output.csv.gz", csv)  // auto-detects gzip
@@ -577,6 +590,7 @@ return_fn = { "return" }
 //   write_file("output.csv", csv, compression=gz)
 //   write_file("articles.json", jsonapi, type="articles")
 //   write_file("output.parquet", parquet)
+//   write_file("output.vortex", vortex)  // needs the `vortex` cargo feature
 write_file_fn = {
     "write_file(" ~ quoted_string ~ "," ~ write_file_format ~ write_file_type? ~ write_file_compression? ~ ")"
 }

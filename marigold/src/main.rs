@@ -445,6 +445,7 @@ fn main() -> Result<()> {
     run_cargo_command(args)
 }
 
+/// The marigold features the project `marigold run` writes needs to build `program`.
 #[cfg(all(feature = "cli", not(target_family = "wasm")))]
 fn marigold_dependency(workspace_path: Option<&str>, version: &str, features: &[&str]) -> String {
     let features = serde_json::Value::from(features)
@@ -468,6 +469,9 @@ fn marigold_features(program: &str) -> Vec<&'static str> {
     let code = marigold_grammar::marigold_parse(program).unwrap_or_default();
     if code.contains("::marigold::marigold_impl::parquet_format::") {
         features.push("parquet");
+    }
+    if code.contains("::marigold::marigold_impl::vortex_io::") {
+        features.push("vortex");
     }
     features
 }
@@ -1036,6 +1040,28 @@ mod tests {
 #[cfg(all(test, feature = "cli", not(target_family = "wasm")))]
 mod manifest_dependency {
     use super::{marigold_dependency, marigold_features};
+
+    #[test]
+    fn only_a_program_that_uses_vortex_enables_it() {
+        let row = "struct Row { a: i32 }";
+        assert_eq!(
+            marigold_features(&format!(
+                "{row} read_file(\"vortex.csv\", csv, struct=Row).return"
+            )),
+            ["tokio", "io"]
+        );
+        assert_eq!(
+            marigold_features(&format!(
+                "{row} read_file(\"a\", vortex, struct=Row).return"
+            )),
+            ["tokio", "io", "vortex"]
+        );
+        assert_eq!(
+            marigold_features("range(0, 1).write_file(\"a\", vortex)"),
+            ["tokio", "io", "vortex"]
+        );
+        assert_eq!(marigold_features("not a program"), ["tokio", "io"]);
+    }
 
     #[test]
     fn a_windows_workspace_path_is_escaped_for_toml() {

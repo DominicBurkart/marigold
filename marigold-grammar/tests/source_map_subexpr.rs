@@ -210,6 +210,11 @@ fn check_input_text(kind: K, slice: &str, text: &str) {
             let path = a[0];
             let squash = |x: &str| x.split_whitespace().collect::<String>();
             let strukt = squash(a[2]).strip_prefix("struct=").unwrap().to_string();
+            if a[1].trim() == "vortex" {
+                let expected = format!("::marigold::marigold_impl::vortex_io::read::<{strukt}>({path}) .await .expect(\"Marigold could not open file\")");
+                assert_eq!(norm(text), norm(&expected), "{slice}");
+                return;
+            }
             if squash(a[1]) == "parquet" {
                 let expected = format!("::marigold::marigold_impl::parquet_format::read_parquet::<{strukt}>({path}).await");
                 assert_eq!(norm(text), norm(&expected), "{slice}");
@@ -1755,6 +1760,11 @@ const COVERAGE: &[(&str, &str, &str)] = &[
     (
         "read_file_jsonapi_input",
         "struct R { a: i32 }\nread_file(\"a.json\", jsonapi, struct=R).return",
+        "read_file(",
+    ),
+    (
+        "read_file_vortex_input",
+        "struct R { a: i32 }\nread_file(\"a.vortex\", vortex, struct=R).return",
         "read_file(",
     ),
     (

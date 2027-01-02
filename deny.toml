@@ -29,6 +29,19 @@ allow = [
 allow = ["LicenseRef-ring"]
 name = "ring"
 
+# Dependencies of `vortex` (the `vortex` feature). Both licenses are permissive.
+[[licenses.exceptions]]
+allow = ["0BSD"]
+name = "enum-iterator"
+
+[[licenses.exceptions]]
+allow = ["0BSD"]
+name = "enum-iterator-derive"
+
+[[licenses.exceptions]]
+allow = ["Zlib"]
+name = "foldhash"
+
 [licenses.private]
 ignore = true
 

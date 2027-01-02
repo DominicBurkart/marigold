@@ -631,6 +631,7 @@ impl PestAstBuilder {
             Rule::read_file_jsonl_input => Self::build_read_file_jsonl_input(inner),
             Rule::read_file_jsonapi_input => Self::build_read_file_jsonapi_input(inner),
             Rule::read_file_parquet_input => Self::build_read_file_parquet_input(inner),
+            Rule::read_file_vortex_input => Self::build_read_file_vortex_input(inner),
             Rule::select_all_input => Self::build_select_all_input(inner),
             _ => Err(format!("Unknown input function: {:?}", inner.as_rule())),
         }
@@ -798,6 +799,27 @@ impl PestAstBuilder {
             input_count: InputCount::Unknown,
             code: format!(
                 "::marigold::marigold_impl::parquet_format::read_parquet::<{deserialization_struct}>({path}).await"
+            ),
+            layout: Vec::new(),
+        })
+    }
+
+    fn build_read_file_vortex_input(pair: Pair<Rule>) -> Result<InputFunctionNode, String> {
+        let mut inner = pair.into_inner();
+        // The path keeps its quotes, so it is a string literal in the generated code.
+        let path = next_pair(&mut inner, "Missing path in read_file")?.as_str();
+        let deserialization_struct =
+            next_pair(&mut inner, "Missing struct type in read_file")?.as_str();
+
+        Ok(InputFunctionNode {
+            variability: InputVariability::Variable,
+            input_count: InputCount::Unknown,
+            code: format!(
+                "
+           ::marigold::marigold_impl::vortex_io::read::<{deserialization_struct}>({path})
+             .await
+             .expect(\"Marigold could not open file\")
+           "
             ),
             layout: Vec::new(),
         })
@@ -1063,7 +1085,7 @@ impl PestAstBuilder {
                 let format_pair = next_pair(&mut inner_pairs, "Missing format in write_file")?;
                 let format = format_pair.as_str();
 
-                if !matches!(format, "csv" | "jsonl" | "jsonapi" | "parquet") {
+                if !matches!(format, "csv" | "jsonl" | "jsonapi" | "parquet" | "vortex") {
                     return Err(format!("Unsupported write_file format: {}", format));
                 }
 
@@ -1087,8 +1109,27 @@ impl PestAstBuilder {
                     return Err(format!("write_file format {format} does not take `type`"));
                 }
 
+                if format == "vortex" {
+                    // Vortex compresses internally, and a gzipped file could not be read back.
+                    if compression == Some("gz") || path.ends_with(".gz\"") {
+                        return Err("write_file with the vortex format does not support gzip: \
+                             Vortex compresses internally"
+                            .to_string());
+                    }
+                    return Ok(Self::generate_write_file_vortex(path));
+                }
                 if format == "parquet" {
                     return Self::generate_write_file_parquet(path, compression);
+                }
+
+                if format == "vortex" {
+                    // Vortex compresses internally, and a gzipped file could not be read back.
+                    if compression == Some("gz") || path.ends_with(".gz\"") {
+                        return Err("write_file with the vortex format does not support gzip: \
+                             Vortex compresses internally"
+                            .to_string());
+                    }
+                    return Ok(Self::generate_write_file_vortex(path));
                 }
 
                 // Determine whether to use gzip based on compression parameter or .gz extension
@@ -1180,6 +1221,14 @@ impl PestAstBuilder {
             ),
             returning: false,
         })
+    }
+
+    fn generate_write_file_vortex(path: &str) -> OutputFunctionNode {
+        OutputFunctionNode {
+            stream_prefix: format!("::marigold::marigold_impl::vortex_io::write({path}, "),
+            stream_postfix: ").await".to_string(),
+            returning: false,
+        }
     }
 
     fn generate_write_file_with_gzip(path: &str) -> Result<OutputFunctionNode, String> {

@@ -441,6 +441,7 @@ const RESERVED_NAMES: &[&str] = &[
     "jsonl",
     "jsonapi",
     "parquet",
+    "vortex",
     "Vec",
     "Option",
     "Result",

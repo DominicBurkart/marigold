@@ -91,7 +91,8 @@ impl SpanIndex {
                 }
                 Rule::read_file_csv_input
                 | Rule::read_file_jsonl_input
-                | Rule::read_file_jsonapi_input => {
+                | Rule::read_file_jsonapi_input
+                | Rule::read_file_vortex_input => {
                     let target = pair
                         .into_inner()
                         .find(|p| p.as_rule() == Rule::free_text_identifier);

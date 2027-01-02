@@ -20,6 +20,8 @@ net = ["io", "dep:rustls", "dep:rustls-platform-verifier"]
 # Apache Kafka, `std.net.kafka`, through librdkafka, which is built from source and uses the
 # system's OpenSSL.
 net-kafka = ["net", "dep:rdkafka"]
+# Vortex file IO. Not available on wasm targets.
+vortex = ["io", "dep:vortex", "dep:serde_arrow", "dep:arrow-array", "dep:arrow-schema"]
 bench-instrumentation = []
 # Apache Parquet input and output. The dependencies do not build for WebAssembly, where
 # this feature adds nothing.
@@ -65,10 +67,12 @@ rustls = { version = "0.23.25", default-features = false, features = ["aws_lc_rs
 rustls-platform-verifier = { version = "0.6", optional = true }
 rdkafka = { version = "0.40", default-features = false, features = ["tokio", "libz", "ssl", "zstd"], optional = true }
 tokio = { version = "1", default-features = false, optional = true, features = ["full"] }
-arrow-array = { version = "60", default-features = false, optional = true }
-arrow-schema = { version = "60", default-features = false, optional = true }
 parquet = { version = "60", default-features = false, optional = true, features = ["arrow", "async", "brotli", "flate2-zlib-rs", "lz4", "snap", "zstd"] }
-serde_arrow = { version = "0.15.1", optional = true, features = ["arrow-60"] }
+# `serde_arrow`'s arrow feature and the arrow crates must match the arrow version of `vortex`.
+arrow-array = { version = "60", optional = true }
+arrow-schema = { version = "60", optional = true }
+serde_arrow = { version = "0.15.1", features = ["arrow-60"], optional = true }
+vortex = { version = "0.99.0", default-features = false, features = ["files", "tokio", "zstd"], optional = true }
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 proptest = "1"

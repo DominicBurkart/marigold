@@ -47,7 +47,8 @@ fn kind_of(rule: Rule) -> Option<SegmentKind> {
         Rule::read_file_csv_input
         | Rule::read_file_jsonl_input
         | Rule::read_file_jsonapi_input
-        | Rule::read_file_parquet_input => SegmentKind::InputReadFile,
+        | Rule::read_file_parquet_input
+        | Rule::read_file_vortex_input => SegmentKind::InputReadFile,
         Rule::net_kafka_consume_input => SegmentKind::InputKafkaConsume,
         Rule::select_all_input => SegmentKind::InputSelectAll,
         Rule::permutations_fn => SegmentKind::StreamPermutations,

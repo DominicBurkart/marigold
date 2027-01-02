@@ -126,6 +126,7 @@ const KEYWORDS: &[&str] = &[
     "until",
     "use",
     "username",
+    "vortex",
     "where",
     "while",
     "zstd",

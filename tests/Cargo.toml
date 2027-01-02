@@ -13,6 +13,7 @@ async-std = ["marigold/async-std"]
 io = ["marigold/io", "marigold/tokio"]
 net-kafka = ["marigold/net-kafka", "marigold/tokio", "dep:rdkafka"]
 parquet = ["marigold/parquet", "io"]
+vortex = ["io", "marigold/vortex"]
 otel = ["marigold/otel"]
 otel-otlp = ["otel", "marigold/otel-otlp"]
 
