@@ -34,7 +34,7 @@ pub use async_compression;
 pub use csv_async;
 #[cfg(feature = "io")]
 pub use flate2;
-#[cfg(feature = "io")]
+#[cfg(feature = "json")]
 pub use serde;
 #[cfg(all(feature = "io", not(target_family = "wasm")))]
 pub use tokio;
@@ -56,6 +56,9 @@ pub mod writer;
 
 #[cfg(feature = "net")]
 pub mod net;
+
+#[cfg(feature = "json")]
+pub mod json;
 
 #[cfg(all(feature = "io", any(test, target_family = "wasm")))]
 pub mod blocking_fs;
