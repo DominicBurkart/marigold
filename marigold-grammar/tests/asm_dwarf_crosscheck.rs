@@ -7,15 +7,50 @@ const REQUIRE: &str = "T8_REQUIRE_LLVM";
 const TOOLS: [&str; 5] = ["rustc", "llvm-mc", "ld", "llvm-dwarfdump", "objdump"];
 
 fn require_from(value: Option<&str>) -> bool {
-    unimplemented!("T8 slice 3: red stub")
+    matches!(value, Some(v) if !v.is_empty() && v != "0")
 }
 
 fn missing(present: &dyn Fn(&str) -> bool, host_ok: bool) -> Result<(), String> {
-    unimplemented!("T8 slice 3: red stub")
+    if !host_ok {
+        return Err("the host is not x86_64 Linux".to_string());
+    }
+    for t in TOOLS {
+        if !present(t) {
+            return Err(format!(
+                "{t} is not installed (needs {} on x86_64 Linux)",
+                TOOLS.join(", ")
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn gate(environment: Result<(), String>, require: bool) -> Option<String> {
-    unimplemented!("T8 slice 3: red stub")
+    match environment {
+        Ok(()) => None,
+        Err(reason) if require => {
+            panic!("{REQUIRE} is set and the cross-check cannot run: {reason}")
+        }
+        Err(reason) => Some(reason),
+    }
+}
+
+fn skip_message(reason: &str) -> String {
+    format!("SKIP asm_dwarf_crosscheck: {reason}; set {REQUIRE}=1 to make this a failure")
+}
+
+fn report_skip(reason: &str, out: &mut dyn std::io::Write) {
+    let _ = writeln!(out, "{}", skip_message(reason));
+}
+
+const BUILDS: [&[&str]; 2] = [&["-O"], &["-C", "opt-level=0"]];
+
+fn strip_prefalign(raw: &str) -> String {
+    let kept: Vec<&str> = raw
+        .lines()
+        .filter(|l| !l.trim_start().starts_with(".prefalign"))
+        .collect();
+    kept.join("\n") + "\n"
 }
 
 fn tool(name: &str) -> bool {
@@ -45,27 +80,120 @@ type Place = (String, u64, u64, bool);
 type Instructions = BTreeMap<String, Vec<(u64, String)>>;
 
 fn table_row(t: &str) -> Option<TableRow> {
-    unimplemented!("T8 slice 3: red stub")
+    let f: Vec<&str> = t.split_whitespace().collect();
+    if f.len() < 4 {
+        return None;
+    }
+    let flags = &f[4..];
+    Some(TableRow {
+        addr: u64::from_str_radix(f[0].strip_prefix("0x")?, 16).ok()?,
+        line: f[1].parse().ok()?,
+        col: f[2].parse().ok()?,
+        file: f[3].parse().ok()?,
+        is_stmt: flags.contains(&"is_stmt"),
+        end: flags.contains(&"end_sequence"),
+    })
 }
 
 fn line_table(dump: &str) -> (BTreeMap<usize, String>, Sequences) {
-    unimplemented!("T8 slice 3: red stub")
+    let mut dirs = BTreeMap::new();
+    let mut names: BTreeMap<usize, (String, usize)> = BTreeMap::new();
+    let mut cur = None;
+    let mut seqs: Sequences = vec![Vec::new()];
+    for l in dump.lines() {
+        let t = l.trim();
+        if let Some(rest) = t.strip_prefix("include_directories[") {
+            let (i, rest) = rest.split_once(']').unwrap();
+            let q = rest.split('"').nth(1).unwrap().to_string();
+            dirs.insert(i.trim().parse::<usize>().unwrap(), q);
+        } else if let Some(rest) = t.strip_prefix("file_names[") {
+            let index = rest
+                .split_once(']')
+                .unwrap()
+                .0
+                .trim()
+                .parse::<usize>()
+                .unwrap();
+            cur = Some(index);
+        } else if let Some(rest) = t.strip_prefix("name: \"") {
+            names.insert(cur.unwrap(), (rest.trim_end_matches('"').to_string(), 0));
+        } else if let Some(rest) = t.strip_prefix("dir_index: ") {
+            names.get_mut(&cur.unwrap()).unwrap().1 = rest.parse().unwrap();
+        } else if t.starts_with("0x") {
+            let Some(row) = table_row(t) else { continue };
+            let end = row.end;
+            seqs.last_mut().unwrap().push(row);
+            if end {
+                seqs.push(Vec::new());
+            }
+        }
+    }
+    let paths = names
+        .into_iter()
+        .map(|(i, (n, d))| {
+            let dir = dirs.get(&d).cloned().unwrap_or_default();
+            let path = if dir.is_empty() || n.starts_with('/') {
+                n
+            } else {
+                format!("{dir}/{n}")
+            };
+            (i, path)
+        })
+        .collect();
+    seqs.retain(|s| !s.is_empty());
+    (paths, seqs)
 }
 
 fn disassembly(dump: &str) -> Instructions {
-    unimplemented!("T8 slice 3: red stub")
+    let mut insns = Instructions::new();
+    let mut sym: Option<String> = None;
+    for l in dump.lines() {
+        if let Some(rest) = l.strip_suffix(">:") {
+            if let Some((_, name)) = rest.split_once(" <") {
+                sym = Some(name.to_string());
+            }
+        } else if let (Some(s), Some((addr, rest))) = (&sym, l.trim_start().split_once(":\t")) {
+            if let Ok(a) = u64::from_str_radix(addr, 16) {
+                insns
+                    .entry(s.clone())
+                    .or_default()
+                    .push((a, rest.trim().to_string()));
+            }
+        }
+    }
+    insns
 }
 
 fn is_nop(text: &str) -> bool {
-    unimplemented!("T8 slice 3: red stub")
+    let mut words = text.split_whitespace().skip_while(|w| {
+        matches!(
+            *w,
+            "data16" | "cs" | "ds" | "es" | "ss" | "fs" | "gs" | "rep"
+        )
+    });
+    matches!(words.next(), Some(m) if m.starts_with("nop") || m == "xchg" && text.contains("%ax,%ax"))
 }
 
 fn lookup(seqs: &Sequences, paths: &BTreeMap<usize, String>, addr: u64) -> Option<Place> {
-    unimplemented!("T8 slice 3: red stub")
+    for seq in seqs {
+        let (first, last) = (seq.first()?.addr, seq.last()?.addr);
+        if addr < first || addr >= last {
+            continue;
+        }
+        let row = seq.iter().rfind(|r| r.addr <= addr)?;
+        return Some((
+            paths.get(&row.file)?.clone(),
+            row.line,
+            row.col,
+            row.is_stmt,
+        ));
+    }
+    None
 }
 
 fn same_place(want: &Option<Place>, got: &Option<Place>) -> bool {
-    unimplemented!("T8 slice 3: red stub")
+    let line_zero = |p: &Option<Place>| matches!(p, Some(p) if p.1 == 0);
+    want == got || line_zero(got) && (line_zero(want) || want.is_none())
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -76,7 +204,7 @@ struct Tally {
 }
 
 fn enough(t: &Tally) -> bool {
-    unimplemented!("T8 slice 3: red stub")
+    t.compared >= 3 && t.rows >= 40 && t.with_loc * 2 >= t.rows
 }
 
 fn compare(
@@ -85,7 +213,46 @@ fn compare(
     seqs: &Sequences,
     paths: &BTreeMap<usize, String>,
 ) -> Result<Tally, String> {
-    unimplemented!("T8 slice 3: red stub")
+    let mut by_symbol: BTreeMap<&str, Vec<&AsmRow<'_>>> = BTreeMap::new();
+    for row in &listing.rows {
+        if let Some(s) = row.symbol {
+            by_symbol
+                .entry(listing.symbols[s].name.as_str())
+                .or_default()
+                .push(row);
+        }
+    }
+    let mut tally = Tally::default();
+    for (name, mine) in &by_symbol {
+        let Some(theirs) = insns.get(*name) else {
+            continue;
+        };
+        let mine: Vec<_> = mine.iter().filter(|r| !is_nop(r.text)).collect();
+        let theirs: Vec<_> = theirs.iter().filter(|(_, t)| !is_nop(t)).collect();
+        if mine.len() != theirs.len() {
+            continue;
+        }
+        tally.compared += 1;
+        for (row, (addr, _)) in mine.iter().zip(&theirs) {
+            let want = lookup(seqs, paths, *addr);
+            let got = row.loc.map(|l| {
+                let path = listing
+                    .file(l.file)
+                    .map(|f| f.path.clone())
+                    .unwrap_or_default();
+                (path, u64::from(l.line), u64::from(l.column), l.is_stmt)
+            });
+            tally.rows += 1;
+            tally.with_loc += usize::from(got.is_some());
+            if !same_place(&want, &got) {
+                return Err(format!(
+                    "{name}: asm line {}: ours {got:?}, LLVM's {want:?}",
+                    row.line
+                ));
+            }
+        }
+    }
+    Ok(tally)
 }
 
 const LIB: &str = "#![crate_type = \"lib\"]\ninclude!(\"marigold_fns.rs\");\n#[no_mangle]\n#[inline(never)]\npub fn go(v: Vec<u32>) -> usize { v.iter().map(|x| greet(*x)).filter(|n| n % 2 == 0).sum() }\n#[no_mangle]\n#[inline(never)]\npub fn dup(v: &[u32]) -> Vec<String> { v.iter().map(|x| format!(\"{x}\")).collect() }\n";
@@ -99,7 +266,53 @@ impl Drop for Work {
 }
 
 fn cross_check(flags: &[&str]) -> Result<Tally, String> {
-    unimplemented!("T8 slice 3: red stub")
+    let work = Work(std::env::temp_dir().join(format!(
+        "marigold-asm-xcheck-{}-{}",
+        std::process::id(),
+        flags.join("").replace(['-', ' ', '='], "")
+    )));
+    let dir = &work.0;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/asm");
+    std::fs::copy(
+        fixtures.join("standalone_fns.rs"),
+        dir.join("marigold_fns.rs"),
+    )
+    .map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("lib.rs"), LIB).map_err(|e| e.to_string())?;
+    run(Command::new("rustc")
+        .current_dir(dir)
+        .args(flags)
+        .args(["-C", "debuginfo=line-tables-only", "-C", "codegen-units=1"])
+        .args(["--emit", "asm=lib.s", "lib.rs"]))?;
+    let raw = std::fs::read_to_string(dir.join("lib.s")).map_err(|e| e.to_string())?;
+    let text = strip_prefalign(&raw);
+    std::fs::write(dir.join("x.s"), &text).map_err(|e| e.to_string())?;
+    run(Command::new("llvm-mc").current_dir(dir).args([
+        "-filetype=obj",
+        "-triple=x86_64-unknown-linux-gnu",
+        "x.s",
+        "-o",
+        "x.o",
+    ]))?;
+    run(Command::new("ld").current_dir(dir).args([
+        "-shared",
+        "-o",
+        "x.so",
+        "x.o",
+        "--unresolved-symbols=ignore-all",
+        "-z",
+        "notext",
+    ]))?;
+    let (paths, seqs) = line_table(&run(Command::new("llvm-dwarfdump")
+        .current_dir(dir)
+        .args(["--debug-line", "x.so"]))?);
+    let insns = disassembly(&run(Command::new("objdump").current_dir(dir).args([
+        "-d",
+        "--no-show-raw-insn",
+        "x.so",
+    ]))?);
+    compare(&parse(&text), &insns, &seqs, &paths)
 }
 
 fn environment() -> Result<(), String> {
@@ -113,10 +326,10 @@ fn environment() -> Result<(), String> {
 fn rows_agree_with_the_line_table_llvm_builds_from_the_same_assembly() {
     let require = require_from(std::env::var(REQUIRE).ok().as_deref());
     if let Some(reason) = gate(environment(), require) {
-        eprintln!("SKIP asm_dwarf_crosscheck: {reason}; set {REQUIRE}=1 to make this a failure");
+        report_skip(&reason, &mut std::io::stderr());
         return;
     }
-    for flags in [&["-O"][..], &["-C", "opt-level=0"][..]] {
+    for flags in BUILDS {
         let tally = cross_check(flags).unwrap_or_else(|e| panic!("{flags:?}: {e}"));
         eprintln!("asm_dwarf_crosscheck {flags:?}: {tally:?}");
         assert!(enough(&tally), "{flags:?}: too little compared: {tally:?}");
@@ -248,7 +461,8 @@ Disassembly of section .text:
     1024:\tnopl   0x0(%rax)
 
 0000000000001030 <a::b>:
-    1030:\tret
+    1030:\tret    
+    1031: not an instruction, no tab
 ";
 
 #[test]
@@ -264,7 +478,11 @@ fn the_disassembly_is_grouped_by_symbol() {
             (0x1024, "nopl   0x0(%rax)".to_string()),
         ]
     );
-    assert_eq!(insns["a::b"], [(0x1030, "ret".to_string())]);
+    assert_eq!(
+        insns["a::b"],
+        [(0x1030, "ret".to_string())],
+        "trimmed, and a line without the tab is no instruction"
+    );
     assert_eq!(insns["_Unwind_Resume@plt"].len(), 1);
     assert!(disassembly("    1000:\tnop\n").is_empty(), "no symbol yet");
 }
@@ -463,4 +681,39 @@ fn a_missing_tool_skips_unless_it_is_required() {
 #[should_panic(expected = "T8_REQUIRE_LLVM is set and the cross-check cannot run: no ld")]
 fn a_missing_tool_fails_when_it_is_required() {
     let _ = gate(Err("no ld".to_string()), true);
+}
+
+#[test]
+fn the_skip_is_loud_and_says_how_to_make_it_a_failure() {
+    let text = skip_message("ld is not installed");
+    assert!(
+        text.starts_with("SKIP asm_dwarf_crosscheck: ld is not installed"),
+        "{text}"
+    );
+    assert!(
+        text.ends_with("set T8_REQUIRE_LLVM=1 to make this a failure"),
+        "{text}"
+    );
+}
+
+#[test]
+fn both_an_optimised_and_an_unoptimised_build_are_compared() {
+    let all: Vec<String> = BUILDS.iter().map(|b| b.join(" ")).collect();
+    assert_eq!(all, ["-O", "-C opt-level=0"]);
+}
+
+#[test]
+fn prefalign_lines_are_removed_and_nothing_else() {
+    let raw = "f:\n\t.prefalign 16\n  .prefalign\tx\n\t.loc 1 2 3\n\tret\n";
+    assert_eq!(strip_prefalign(raw), "f:\n\t.loc 1 2 3\n\tret\n");
+    assert_eq!(strip_prefalign(""), "\n");
+    assert_eq!(strip_prefalign("a\nb"), "a\nb\n");
+}
+
+#[test]
+fn the_skip_is_written_where_it_is_told_to() {
+    let mut out = Vec::new();
+    report_skip("no objdump", &mut out);
+    let text = String::from_utf8(out).unwrap();
+    assert_eq!(text, format!("{}\n", skip_message("no objdump")));
 }

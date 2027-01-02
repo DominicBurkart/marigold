@@ -79,6 +79,16 @@ Checks (all by hand; none runs in CI yet)
   python3 -I asmref/dump.py FILE.s [--compact]    writes the oracle JSON for a listing
   python3 -I make_adversarial.py                  rewrites adversarial.json
   CARGO_TARGET_DIR=/scratch python3 -I mutate.py  mutation testing of asm.rs against the tests
+  T8_REQUIRE_LLVM=1 cargo test -p marigold-grammar --test asm_dwarf_crosscheck
+      the cross-check of asm::parse against LLVM: rustc writes assembly, llvm-mc assembles it, ld
+      links it, llvm-dwarfdump and objdump give the line table and the instructions, and every
+      instruction of every function that both sides list must have the same (file, line, column,
+      is_stmt). Without T8_REQUIRE_LLVM it prints "SKIP asm_dwarf_crosscheck: ..." and passes when
+      a tool is missing or the host is not x86_64 Linux; with it, that is a failure. The fixture is
+      marigold-grammar/tests/fixtures/asm/standalone_fns.rs. Nothing in the repository's CI sets the
+      variable yet (a job needs a workflow edit).
+  CARGO_TARGET_DIR=/scratch python3 -I mutate_xcheck.py  mutation testing of that test file (its helpers,
+      against its hermetic tests) and of asm.rs (against the end-to-end test alone)
   CARGO_TARGET_DIR=/scratch python3 -I mutate_map.py  the same for asm_map.rs (49 mutants, one equivalent)
   python3 -I asmref/make_compose_oracle.py MARIGOLD_BIN PROGRAMS_DIR ASM_DIR OUT_DIR
       rewrites compose/*.json from the listings and the emit document of each program
