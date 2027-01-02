@@ -21,6 +21,9 @@ net = ["io", "dep:rustls", "dep:rustls-platform-verifier"]
 # system's OpenSSL.
 net-kafka = ["net", "dep:rdkafka"]
 bench-instrumentation = []
+# Apache Parquet input and output. The dependencies do not build for WebAssembly, where
+# this feature adds nothing.
+parquet = ["io", "dep:parquet", "dep:serde_arrow", "dep:arrow-array", "dep:arrow-schema"]
 otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:pin-project-lite"]
 otel-otlp = ["otel", "dep:opentelemetry-otlp"]
 
@@ -62,6 +65,10 @@ rustls = { version = "0.23.25", default-features = false, features = ["aws_lc_rs
 rustls-platform-verifier = { version = "0.6", optional = true }
 rdkafka = { version = "0.40", default-features = false, features = ["tokio", "libz", "ssl", "zstd"], optional = true }
 tokio = { version = "1", default-features = false, optional = true, features = ["full"] }
+arrow-array = { version = "60", default-features = false, optional = true }
+arrow-schema = { version = "60", default-features = false, optional = true }
+parquet = { version = "60", default-features = false, optional = true, features = ["arrow", "async", "brotli", "flate2-zlib-rs", "lz4", "snap", "zstd"] }
+serde_arrow = { version = "0.15.1", optional = true, features = ["arrow-60"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 proptest = "1"

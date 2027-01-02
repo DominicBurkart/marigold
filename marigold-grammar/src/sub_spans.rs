@@ -44,9 +44,10 @@ pub(crate) fn skeletons(pairs: &Pairs<'_, Rule>) -> Vec<Vec<SubSpan>> {
 fn kind_of(rule: Rule) -> Option<SegmentKind> {
     Some(match rule {
         Rule::range_input => SegmentKind::InputRange,
-        Rule::read_file_csv_input | Rule::read_file_jsonl_input | Rule::read_file_jsonapi_input => {
-            SegmentKind::InputReadFile
-        }
+        Rule::read_file_csv_input
+        | Rule::read_file_jsonl_input
+        | Rule::read_file_jsonapi_input
+        | Rule::read_file_parquet_input => SegmentKind::InputReadFile,
         Rule::net_kafka_consume_input => SegmentKind::InputKafkaConsume,
         Rule::select_all_input => SegmentKind::InputSelectAll,
         Rule::permutations_fn => SegmentKind::StreamPermutations,

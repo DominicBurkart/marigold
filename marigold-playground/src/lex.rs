@@ -101,6 +101,7 @@ const KEYWORDS: &[&str] = &[
     "net",
     "never",
     "none",
+    "parquet",
     "password_env",
     "plain",
     "pub",

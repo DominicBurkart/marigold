@@ -210,6 +210,11 @@ fn check_input_text(kind: K, slice: &str, text: &str) {
             let path = a[0];
             let squash = |x: &str| x.split_whitespace().collect::<String>();
             let strukt = squash(a[2]).strip_prefix("struct=").unwrap().to_string();
+            if squash(a[1]) == "parquet" {
+                let expected = format!("::marigold::marigold_impl::parquet_format::read_parquet::<{strukt}>({path}).await");
+                assert_eq!(norm(text), norm(&expected), "{slice}");
+                return;
+            }
             let infer = a
                 .get(3)
                 .and_then(|x| {
@@ -1794,6 +1799,11 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "ok_or_panic_fn",
         "struct R { a: i32 }\nread_file(\"a.csv\", csv, struct=R).ok_or_panic().return",
         "ok_or_panic()",
+    ),
+    (
+        "read_file_parquet_input",
+        "struct R { a: i32 }\nread_file(\"a.parquet\", parquet, struct=R).return",
+        "read_file(",
     ),
     (
         "write_file_fn",

@@ -135,6 +135,41 @@ resource at a time, and an errors document is one `Err` item. Writing requires a
 `id` field. A resource's `type` is the item's `type` field, else the `type="..."`
 argument, else the struct's name. A `.gz` path is compressed, as with CSV.
 `relationships`, `included`, `links` and `meta` are not read or written.
+### Parquet
+
+Read and write [Apache Parquet](https://parquet.apache.org/) files with the
+`parquet` format:
+
+```marigold
+struct Reading {
+    sensor: string_8,
+    value: i32,
+}
+
+read_file("readings.parquet", parquet, struct=Reading)
+    .ok_or_panic()
+    .write_file("copy.parquet", parquet)
+```
+
+`marigold run` and `marigold install` enable the `parquet` feature when a program
+needs it. With the `m!` macro, enable it on the `marigold` dependency.
+
+- Columns are matched to struct fields by name. Other columns are ignored, and an
+  `Option` field without a column is `None`.
+- Each row is a `Result`: a value that does not fit its field is an error for that
+  row. A file that is not Parquet is a single error.
+- Rows are decoded 1024 at a time. The compressed columns of one row group are
+  held in memory while it is read.
+- A written struct has one column per field, and so does an array or tuple.
+  Any other item goes in a column named `value`.
+- A stream with no items still produces a file with its columns. The file is
+  complete only once the stream has ended.
+- Pages are compressed with Snappy; `compression=gz` and `compression=none` are
+  the alternatives. A path ending in `.gz` is rejected.
+- `char` is stored as its code point. `u128`, `i128` and bounded types that need
+  them cannot be written.
+- Not available on WebAssembly.
+
 
 ### Static Analysis
 

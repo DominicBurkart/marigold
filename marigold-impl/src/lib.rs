@@ -63,6 +63,8 @@ pub mod net;
 
 #[cfg(feature = "io")]
 pub mod jsonl;
+#[cfg(all(feature = "parquet", not(target_family = "wasm")))]
+pub mod parquet_format;
 
 #[cfg(all(feature = "io", any(test, target_family = "wasm")))]
 pub mod blocking_fs;

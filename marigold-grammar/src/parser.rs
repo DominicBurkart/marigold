@@ -906,6 +906,49 @@ mod tests {
     }
 
     #[test]
+    fn test_parser_read_file_parquet() {
+        let output = parse_marigold(r#"read_file("d.parquet", parquet, struct=Data).return"#)
+            .expect("Pest should parse read_file of a Parquet file");
+        assert!(output.contains(r#"parquet_format::read_parquet::<Data>("d.parquet").await"#));
+    }
+
+    #[test]
+    fn test_reject_read_file_parquet_with_csv_arguments() {
+        for program in [
+            r#"read_file("d.parquet", parquet).return"#,
+            r#"read_file("d.parquet", parquet, struct=Data, infer_compression=false).return"#,
+        ] {
+            assert!(parse_marigold(program).is_err(), "{program}");
+        }
+    }
+
+    #[test]
+    fn test_parser_write_file_parquet() {
+        for (arguments, codec) in [
+            ("parquet", "Snappy"),
+            ("parquet, compression=gz", "Gzip"),
+            ("parquet, compression=none", "Uncompressed"),
+        ] {
+            let program = format!(r#"range(0, 5).write_file("o.parquet", {arguments})"#);
+            let output = parse_marigold(&program).expect("should write Parquet");
+            assert!(
+                output.contains(&format!("ParquetCompression::{codec})")),
+                "{output}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_reject_write_file_parquet_to_a_gz_path() {
+        let error = parse_marigold(r#"range(0, 5).write_file("o.parquet.gz", parquet)"#)
+            .expect_err("a .gz path should be rejected");
+        assert!(
+            error.to_string().contains("compressed internally"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn test_parser_read_file_gzip() {
         let input = r#"read_file("data.csv.gz", csv, struct=Data).return"#;
         let pest_parser = PestParser::new();

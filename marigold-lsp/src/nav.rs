@@ -440,6 +440,7 @@ const RESERVED_NAMES: &[&str] = &[
     "csv",
     "jsonl",
     "jsonapi",
+    "parquet",
     "Vec",
     "Option",
     "Result",

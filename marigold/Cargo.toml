@@ -18,6 +18,8 @@ io = ["marigold-impl/io", "marigold-grammar/io", "marigold-macros/io"]
 net = ["io", "marigold-impl/net"]
 # `std.net.kafka`. Needs a Tokio runtime, and builds librdkafka from source.
 net-kafka = ["net", "marigold-impl/net-kafka"]
+# `read_file` and `write_file` with `parquet`. Adds nothing on WebAssembly.
+parquet = ["io", "marigold-impl/parquet"]
 otel = ["marigold-impl/otel", "marigold-grammar/otel", "marigold-macros/otel"]
 otel-otlp = ["otel", "marigold-impl/otel-otlp"]
 # `marigold-grammar/io`: `marigold emit` must generate the code the `m!` macro generates under

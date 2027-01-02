@@ -272,7 +272,7 @@ stream_variable_declaration = {
 // # Available Input Functions
 //
 // 1. **range(start, end)**: Generate integers from start (inclusive) to end (exclusive)
-// 2. **read_file(path, csv|jsonl, struct=Type)**: Read a file with deserialization
+// 2. **read_file(path, csv|jsonl|parquet, struct=Type)**: Read a file with deserialization
 // 3. **read_file(path, jsonapi, struct=Type)**: Read the resources of a JSON:API document
 // 4. **select_all(stream1, stream2, ...)**: Combine multiple streams into one
 //
@@ -284,6 +284,7 @@ input_function = {
     net_kafka_consume_input |
     read_file_jsonl_input |
     read_file_jsonapi_input |
+    read_file_parquet_input |
     select_all_input
 }
 
@@ -415,6 +416,15 @@ read_file_jsonl_input = {
 read_file_jsonapi_input = {
     "read_file(" ~ quoted_string ~ "," ~ "jsonapi" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~
     ("," ~ "infer_compression" ~ "=" ~ boolean_value)? ~ ")"
+}
+
+// read_file(path, parquet, struct=Type) - Read an Apache Parquet file
+// Columns are matched to the fields of Type by name. Compression is recorded in the file.
+// Needs the `parquet` feature.
+// Returns: Stream<Item = Result<Type, Error>>
+// Example: read_file("data.parquet", parquet, struct=MyData)
+read_file_parquet_input = {
+    "read_file(" ~ quoted_string ~ "," ~ "parquet" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~ ")"
 }
 
 // select_all(stream1, stream2, ...) - Combine multiple streams
@@ -552,10 +562,13 @@ return_fn = { "return" }
 // No return value; used for side effects only
 // Arguments:
 //   path (string): Output file path
-//   format (csv, jsonl or jsonapi): Output format. jsonl writes one JSON value per line.
+//   format (csv, jsonl, jsonapi or parquet): Output format. jsonl writes one JSON value per
+//     line.
 //   type (optional, jsonapi only): the resource `type` of items without a `type` field
 //     (default: the item's struct name)
-//   compression (optional): "none" or "gz" (auto-detects from .gz extension if omitted)
+//   compression (optional): "none" or "gz". Auto-detected from a .gz extension if omitted,
+//     except for parquet, where it is the codec of the pages inside the file (Snappy if
+//     omitted) and a .gz path is rejected.
 // Examples:
 //   write_file("output.csv", csv)
 //   write_file("output.csv.gz", csv)  // auto-detects gzip
@@ -563,6 +576,7 @@ return_fn = { "return" }
 //   write_file("output.csv", csv, compression=none)
 //   write_file("output.csv", csv, compression=gz)
 //   write_file("articles.json", jsonapi, type="articles")
+//   write_file("output.parquet", parquet)
 write_file_fn = {
     "write_file(" ~ quoted_string ~ "," ~ write_file_format ~ write_file_type? ~ write_file_compression? ~ ")"
 }
