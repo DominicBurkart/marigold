@@ -456,11 +456,12 @@ return_fn = { "return" }
 // No return value; used for side effects only
 // Arguments:
 //   path (string): Output file path
-//   format (csv or other): Output format
+//   format (csv or jsonl): Output format. jsonl writes one JSON value per line.
 //   compression (optional): "none" or "gz" (auto-detects from .gz extension if omitted)
 // Examples:
 //   write_file("output.csv", csv)
 //   write_file("output.csv.gz", csv)  // auto-detects gzip
+//   write_file("output.jsonl", jsonl)
 //   write_file("output.csv", csv, compression=none)
 //   write_file("output.csv", csv, compression=gz)
 write_file_fn = {

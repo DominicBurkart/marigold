@@ -1025,8 +1025,7 @@ impl PestAstBuilder {
                 let format_pair = next_pair(&mut inner_pairs, "Missing format in write_file")?;
                 let format = format_pair.as_str();
 
-                // Only "csv" format is currently supported
-                if format != "csv" {
+                if !matches!(format, "csv" | "jsonl") {
                     return Err(format!("Unsupported write_file format: {}", format));
                 }
 
@@ -1053,13 +1052,34 @@ impl PestAstBuilder {
                 };
 
                 // Generate stream_prefix and stream_postfix based on compression
-                if use_gzip {
+                if format == "jsonl" {
+                    Ok(Self::generate_write_file_jsonl(path, use_gzip))
+                } else if use_gzip {
                     Self::generate_write_file_with_gzip(path)
                 } else {
                     Self::generate_write_file_no_compression(path)
                 }
             }
             _ => Err(format!("Unknown output function: {:?}", inner.as_rule())),
+        }
+    }
+
+    fn generate_write_file_jsonl(path: &str, use_gzip: bool) -> OutputFunctionNode {
+        OutputFunctionNode {
+            stream_prefix: format!(
+                "{{
+          let writer = ::marigold::marigold_impl::jsonl::Writer::create({path}, {use_gzip})
+            .await
+            .expect(\"Marigold could not create output file\");
+          let stream_to_write =
+         "
+            ),
+            stream_postfix: "
+          ;
+          writer.write_all(stream_to_write)
+        }"
+            .to_string(),
+            returning: false,
         }
     }
 
