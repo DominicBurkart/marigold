@@ -89,7 +89,7 @@ impl SpanIndex {
                 Rule::keep_first_n_fn => {
                     index.add_function_ref(&pair, 1, ReferenceSource::KeepFirstNFn, expr_index)
                 }
-                Rule::read_file_csv_input => {
+                Rule::read_file_csv_input | Rule::read_file_parquet_input => {
                     let target = pair
                         .into_inner()
                         .find(|p| p.as_rule() == Rule::free_text_identifier);
@@ -321,6 +321,15 @@ mod tests {
     #[test]
     fn read_file_struct_reference() {
         let src = "read_file(\"d.csv\", csv, struct=Row).return";
+        assert_eq!(
+            refs(src),
+            vec![r("Row", ReferenceSource::ReadFileStruct, 0)]
+        );
+    }
+
+    #[test]
+    fn read_file_parquet_struct_reference() {
+        let src = "read_file(\"d.parquet\", parquet, struct=Row).return";
         assert_eq!(
             refs(src),
             vec![r("Row", ReferenceSource::ReadFileStruct, 0)]
