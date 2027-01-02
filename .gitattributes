@@ -1,8 +1,16 @@
 # Golden files and test programs are compared byte for byte (line endings included, some of them
 # are CRLF on purpose): never let `core.autocrlf` or `text=auto` rewrite them on checkout.
+# The same holds for the instance data of every example collection, which its tests compare byte
+# for byte with a generator: the files under `programs/<name>/` and under `shared/<directory>/`.
+# A collection's `.marigold` programs are compared with nothing and are left alone.
 marigold/tests/golden/** -text
 marigold-grammar/tests/golden_rust/** -text
 marigold-grammar/tests/fixtures/remap/** -text
 marigold-grammar/tests/programs/** -text
 marigold-grammar/tests/fixtures/codegen_golden/** -text
 marigold-lsp/tests/golden/** -text
+examples/collection_build/tests/golden/** -text
+examples/collection_build/tests/fixture_collection/programs/** -text
+examples/collection_build/tests/fixture_collection/shared/** -text
+examples/*/programs/*/** -text
+examples/*/shared/*/** -text

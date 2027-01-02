@@ -1,0 +1,17 @@
+[package]
+name = "collection_build"
+version = "0.1.0"
+publish = false
+edition = "2021"
+license = "Apache-2.0 OR MIT"
+description = "Build helper shared by Marigold's example collections."
+
+[features]
+io = ["marigold-grammar/io"]
+
+[dependencies.marigold-grammar]
+path = "../../marigold-grammar"
+version = "=0.3.0"
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,41 @@
+fn bench_discovered_programs(c: &mut Criterion) {
+    let rt = collection_build_fixture::runtime();
+    c.bench_function("bare_ordering", |b| {
+        b.to_async(&rt).iter(collection_build_fixture::bare_ordering::run);
+    });
+    c.bench_function("ends_in_filter_map", |b| {
+        b.to_async(&rt).iter(collection_build_fixture::ends_in_filter_map::run);
+    });
+    c.bench_function("ends_in_fold", |b| {
+        b.to_async(&rt).iter(collection_build_fixture::ends_in_fold::run);
+    });
+    c.bench_function("ends_in_map", |b| {
+        b.to_async(&rt).iter(collection_build_fixture::ends_in_map::run);
+    });
+    c.bench_function("filter_after_map", |b| {
+        b.to_async(&rt).iter(collection_build_fixture::filter_after_map::run);
+    });
+    c.bench_function("permutes", |b| {
+        b.to_async(&rt).iter(collection_build_fixture::permutes::run);
+    });
+    #[cfg(feature = "io")]
+    c.bench_function("reads_file", |b| {
+        b.to_async(&rt).iter(collection_build_fixture::reads_file::run);
+    });
+    #[cfg(feature = "io")]
+    c.bench_function("reads_file_then_filters", |b| {
+        b.to_async(&rt).iter(collection_build_fixture::reads_file_then_filters::run);
+    });
+    #[cfg(feature = "io")]
+    c.bench_function("reads_rows", |b| {
+        b.to_async(&rt).iter(collection_build_fixture::reads_rows::run);
+    });
+    #[cfg(feature = "io")]
+    c.bench_function("shared_ids", |b| {
+        b.to_async(&rt).iter(collection_build_fixture::shared_ids::run);
+    });
+    #[cfg(feature = "io")]
+    c.bench_function("shared_weights", |b| {
+        b.to_async(&rt).iter(collection_build_fixture::shared_weights::run);
+    });
+}

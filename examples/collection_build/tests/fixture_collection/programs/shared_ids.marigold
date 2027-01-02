@@ -1,0 +1,14 @@
+struct Row {
+    id: u32,
+    weight: u32,
+}
+
+fn is_heavy(row: Row) -> bool {
+    row.weight > 6
+}
+
+fn id(row: Row) -> u32 {
+    row.id
+}
+
+read_file("rows.csv", csv, struct=Row).ok_or_panic().filter(is_heavy).map(id).return

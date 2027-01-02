@@ -1,0 +1,9 @@
+fn zero() -> i32 {
+    0
+}
+
+fn add(total: i32, x: i32) -> i32 {
+    total + x
+}
+
+range(0, 5).fold(zero, add).return

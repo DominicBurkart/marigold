@@ -1,0 +1,14 @@
+struct Row {
+    id: u32,
+    weight: u32,
+}
+
+fn id(row: Row) -> u32 {
+    row.id
+}
+
+fn is_even(id: u32) -> bool {
+    id & 1 == 0
+}
+
+read_file("rows.csv", csv, struct=Row).ok().map(id).filter(is_even).return

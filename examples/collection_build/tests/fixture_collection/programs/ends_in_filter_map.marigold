@@ -1,0 +1,9 @@
+fn half_of_even(x: i32) -> Option<i32> {
+    if x % 2 == 0 {
+        Some(x / 2)
+    } else {
+        None
+    }
+}
+
+range(0, 6).filter_map(half_of_even).return
