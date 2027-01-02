@@ -31,21 +31,25 @@ fn rows(count: u32) -> Vec<Row> {
         .collect()
 }
 
+mod certificate;
+
+/// A certificate which did not sign the one the servers use.
+const OTHER_CERTIFICATE: &str = include_str!("certificate/other.cert.pem");
+
 /// A certificate for `localhost` which only these tests trust.
 struct Certified(PathBuf);
 
 impl Certified {
     fn new(name: &str) -> Self {
-        let certified = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+        Certified::with(name, certificate::CERTIFICATE)
+    }
+
+    fn with(name: &str, certificate: &str) -> Self {
         let directory =
             std::env::temp_dir().join(format!("marigold-client-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&directory).unwrap();
-        std::fs::write(directory.join("cert.pem"), certified.cert.pem()).unwrap();
-        std::fs::write(
-            directory.join("key.pem"),
-            certified.signing_key.serialize_pem(),
-        )
-        .unwrap();
+        std::fs::write(directory.join("cert.pem"), certificate).unwrap();
+        std::fs::write(directory.join("key.pem"), certificate::KEY).unwrap();
         Certified(directory)
     }
 
@@ -170,7 +174,7 @@ async fn writes_in_every_format_and_version() {
 #[tokio::test]
 async fn an_untrusted_certificate_is_refused() {
     let certified = Certified::new("untrusted");
-    let other = Certified::new("other");
+    let other = Certified::with("other", OTHER_CERTIFICATE);
     for (version, tls) in transports() {
         if !tls {
             continue;
