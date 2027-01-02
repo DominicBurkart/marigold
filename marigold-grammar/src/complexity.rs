@@ -1584,6 +1584,10 @@ fn describe_output(out: &crate::nodes::OutputFunctionNode) -> &'static str {
         "return"
     } else if out.stream_prefix.contains("::net::kafka::sink(") {
         "std.net.kafka.produce(...)"
+    } else if out.stream_prefix.contains("::net::grpc::client::") {
+        "std.net.grpc.send(...)"
+    } else if out.stream_prefix.contains(crate::grpc_codegen::RUNTIME) {
+        "std.net.grpc.serve(...)"
     } else {
         "write_file(...)"
     }

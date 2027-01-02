@@ -63,6 +63,10 @@ fn kind_of(rule: Rule) -> Option<SegmentKind> {
         Rule::ok_or_panic_fn => SegmentKind::StreamOkOrPanic,
         Rule::write_file_fn => SegmentKind::OutputWriteFile,
         Rule::net_kafka_produce_fn => SegmentKind::OutputKafkaProduce,
+        Rule::grpc_serve_input => SegmentKind::InputGrpcServe,
+        Rule::grpc_call_input => SegmentKind::InputGrpcCall,
+        Rule::grpc_serve_output => SegmentKind::OutputGrpcServe,
+        Rule::grpc_send_output => SegmentKind::OutputGrpcSend,
         _ => return None,
     })
 }

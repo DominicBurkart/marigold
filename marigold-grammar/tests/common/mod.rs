@@ -83,6 +83,10 @@ pub const RULE_KINDS: &[(&str, Option<K>)] = &[
     ("write_file_fn", Some(K::OutputWriteFile)),
     ("net_kafka_consume_input", Some(K::InputKafkaConsume)),
     ("net_kafka_produce_fn", Some(K::OutputKafkaProduce)),
+    ("grpc_serve_input", Some(K::InputGrpcServe)),
+    ("grpc_serve_output", Some(K::OutputGrpcServe)),
+    ("grpc_call_input", Some(K::InputGrpcCall)),
+    ("grpc_send_output", Some(K::OutputGrpcSend)),
 ];
 
 fn rule_kind(rule: Rule) -> Option<K> {
@@ -141,7 +145,13 @@ pub fn expected_nested(src: &str) -> Option<Vec<Exp>> {
                 let mut writes_file = false;
                 for p in inner.clone().into_inner() {
                     if p.as_rule() == Rule::output_function {
-                        writes_file = p.into_inner().next().unwrap().as_rule() != Rule::return_fn;
+                        writes_file = matches!(
+                            p.into_inner().next().unwrap().as_rule(),
+                            Rule::write_file_fn
+                                | Rule::net_kafka_produce_fn
+                                | Rule::grpc_serve_output
+                                | Rule::grpc_send_output
+                        );
                     }
                 }
                 let top = if writes_file {

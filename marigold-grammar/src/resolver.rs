@@ -244,7 +244,8 @@ pub(crate) fn warnings(index: &SpanIndex) -> Vec<Diagnostic> {
             | ReferenceSource::FilterFn
             | ReferenceSource::FilterMapFn
             | ReferenceSource::FoldFn
-            | ReferenceSource::KeepFirstNFn => {
+            | ReferenceSource::KeepFirstNFn
+            | ReferenceSource::RequestFn => {
                 if !functions.contains(name) {
                     found.push((r, &FUNCTION, &functions, Problem::Undefined));
                 }

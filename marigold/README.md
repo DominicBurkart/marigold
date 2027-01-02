@@ -198,6 +198,95 @@ needs it. With the `m!` macro, enable it on the `marigold` dependency.
   them cannot be written.
 - Not available on WebAssembly.
 
+### gRPC
+
+`std.net.grpc.serve` makes a program a gRPC server. At the start of a stream it
+serves one method, and every request message becomes an item; at the end of a
+stream it serves a server-streaming method that sends the items to its callers.
+
+```marigold
+struct Reading {
+    sensor: u32,
+    value: i64
+}
+
+std.net.grpc.serve(":50051/demo.Collector/Push", struct=Reading, max_calls=100)
+    .ok_or_panic()
+    .std.net.grpc.serve("0.0.0.0:50052/demo.Collector/Watch")
+```
+
+Callers use a `.proto` file whose field numbers follow the order of the struct's
+fields, starting at 1:
+
+```proto
+syntax = "proto3";
+package demo;
+
+message Reading {
+  uint32 sensor = 1;
+  int64 value = 2;
+}
+
+message Empty {}
+
+service Collector {
+  rpc Push(Reading) returns (Empty);
+  rpc Watch(Empty) returns (stream Reading);
+}
+```
+
+The target is `host:port/package.Service/Method`; `:port` alone listens on
+loopback. Durations are in milliseconds.
+
+| Option | Source | Sink | Default |
+| --- | --- | --- | --- |
+| `struct` (required on a source) | yes | | |
+| `max_calls`: end the stream after this many calls | yes | | no limit |
+| `subscribers`: callers to wait for before starting | | yes | 1 |
+| `idle_timeout_ms`: stop after this long with no caller | yes | yes | never |
+| `send_timeout_ms`: disconnect a caller that does not read | | yes | 30000 |
+| `timeout_ms`: deadline of each call | yes | yes | 30000 |
+| `max_message_bytes` | yes | yes | 65536 |
+| `max_in_flight`: concurrent calls | yes | yes | 1024 |
+| `buffer`: queued messages | yes | yes | 64 |
+| `tls_cert`, `tls_key`: PEM files, to serve TLS | yes | yes | plaintext |
+
+A source without `max_calls` or `idle_timeout_ms` serves until the program is
+stopped. A source's items are `Request<Struct>` values from
+`marigold::marigold_impl::net::grpc`: they dereference to the struct and are
+written by `write_file` and `.return` as the struct, and a function passed to
+`map` or `filter` takes `Request<Struct>`. Network failures do not panic: a
+source that cannot start yields an `Err` item, and a sink reports on standard
+error. Callers are not authenticated.
+
+`marigold run` enables the `net-grpc` feature for programs that need it; with
+the `m!` macro, enable it on the `marigold` dependency. It needs a Tokio runtime
+and is not available on WebAssembly targets.
+
+#### Calling a server
+
+`std.net.grpc.call` calls a unary or server-streaming method and yields each
+reply, and `std.net.grpc.send` sends a stream as one client-streaming call.
+
+```marigold
+struct Reading {
+    sensor: u32,
+    value: i64
+}
+
+std.net.grpc.call("http://localhost:50052/demo.Collector/Watch", struct=Reading)
+    .ok_or_panic()
+    .std.net.grpc.send("https://collector.example:443/demo.Collector/PushAll")
+```
+
+A target starts with `http://` or `https://`, and a server's certificate is
+always verified. `request=name` names a function without arguments that makes the
+request message; without it an empty message is sent. The other options are
+`timeout_ms` (30000, for the whole call), `max_message_bytes` (65536),
+`ca_cert` (a PEM file of extra certificates to trust) and, on `send`, `buffer`
+(64). A call's replies are `Result` items, calls are not retried, and `send`
+reports a failure on standard error.
+
 
 ### Static Analysis
 

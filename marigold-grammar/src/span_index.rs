@@ -11,6 +11,7 @@ pub(crate) enum ReferenceSource {
     FilterMapFn,
     FoldFn,
     KeepFirstNFn,
+    RequestFn,
     ReadFileStruct,
     StreamStart,
     VariableSource,
@@ -92,7 +93,17 @@ impl SpanIndex {
                 Rule::read_file_csv_input
                 | Rule::read_file_jsonl_input
                 | Rule::read_file_jsonapi_input
-                | Rule::read_file_vortex_input => {
+                | Rule::read_file_parquet_input
+                | Rule::read_file_vortex_input
+                | Rule::grpc_serve_input
+                | Rule::grpc_call_input => {
+                    let request = pair
+                        .clone()
+                        .into_inner()
+                        .find(|p| p.as_rule() == Rule::grpc_request);
+                    if let Some(request) = request {
+                        index.add_function_ref(&request, 0, ReferenceSource::RequestFn, expr_index)
+                    }
                     let target = pair
                         .into_inner()
                         .find(|p| p.as_rule() == Rule::free_text_identifier);

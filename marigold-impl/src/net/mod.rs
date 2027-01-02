@@ -6,6 +6,8 @@ compile_error!(
      native target, or remove std.net and the `net` features from the program"
 );
 
+#[cfg(all(feature = "net-grpc", not(target_family = "wasm")))]
+pub mod grpc;
 #[cfg(all(feature = "net-kafka", not(target_family = "wasm")))]
 pub mod kafka;
 #[cfg(not(target_family = "wasm"))]

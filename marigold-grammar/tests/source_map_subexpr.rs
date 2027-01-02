@@ -62,11 +62,16 @@ fn is_input(k: K) -> bool {
             | K::InputKafkaConsume
             | K::InputSelectAll
             | K::InputVariable
+            | K::InputGrpcServe
+            | K::InputGrpcCall
     )
 }
 
 fn is_output(k: K) -> bool {
-    matches!(k, K::OutputWriteFile | K::OutputKafkaProduce)
+    matches!(
+        k,
+        K::OutputWriteFile | K::OutputKafkaProduce | K::OutputGrpcServe | K::OutputGrpcSend
+    )
 }
 
 fn is_stream_fn(k: K) -> bool {
@@ -246,6 +251,14 @@ fn check_input_text(kind: K, slice: &str, text: &str) {
             assert_eq!(norm(text), norm(&expected), "{slice}");
         }
         K::InputSelectAll => {}
+        K::InputGrpcServe => assert!(
+            text.contains("::marigold::marigold_impl::net::grpc::server::source::<"),
+            "{text}"
+        ),
+        K::InputGrpcCall => assert!(
+            text.contains("::marigold::marigold_impl::net::grpc::client::call::<"),
+            "{text}"
+        ),
         k => panic!("{k:?}"),
     }
 }
@@ -373,7 +386,7 @@ fn check_statement_layout(src: &str, g: &GeneratedProgram, i: usize) {
             assert_eq!(
                 s.kind == K::NonReturningStream,
                 prefix.is_some(),
-                "write_file <=> two OutputWriteFile regions"
+                "a sink <=> two regions"
             );
             assert_eq!(prefix.is_some(), postfix.is_some());
             let text = gtext(g, s);
@@ -420,6 +433,20 @@ fn check_statement_layout(src: &str, g: &GeneratedProgram, i: usize) {
                 let (p, q) = (&segs[p], &segs[q]);
                 assert_eq!(p.source, q.source, "both regions come from the same call");
                 let call = stext(src, p);
+                if p.kind == K::OutputGrpcServe {
+                    assert!(call.starts_with("std.net.grpc.serve("), "{call}");
+                    let (pt, qt) = (gtext(g, p), gtext(g, q));
+                    assert!(pt.ends_with("net::grpc::server::sink("), "{pt}");
+                    assert!(qt.contains("OutputOptions::default()"), "{qt}");
+                    return;
+                }
+                if p.kind == K::OutputGrpcSend {
+                    assert!(call.starts_with("std.net.grpc.send("), "{call}");
+                    let (pt, qt) = (gtext(g, p), gtext(g, q));
+                    assert!(pt.ends_with("net::grpc::client::sink("), "{pt}");
+                    assert!(qt.contains("ClientOptions::default()"), "{qt}");
+                    return;
+                }
                 if p.kind == K::OutputKafkaProduce {
                     let compact: String = call.split_whitespace().collect();
                     assert!(compact.starts_with("std.net.kafka.produce("), "{call}");
@@ -1826,6 +1853,26 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "std.net.kafka.produce(",
     ),
     ("return_fn", "range(0, 3).return", "return"),
+    (
+        "grpc_serve_input",
+        "struct R { a: i32 }\nstd.net.grpc.serve(\":1/p.S/M\", struct=R).return",
+        "std.net.grpc.serve(",
+    ),
+    (
+        "grpc_serve_output",
+        "range(0, 3).std.net.grpc.serve(\":1/p.S/M\")",
+        "std.net.grpc.serve(",
+    ),
+    (
+        "grpc_call_input",
+        "struct R { a: i32 }\nstd.net.grpc.call(\"http://h:1/p.S/M\", struct=R).return",
+        "std.net.grpc.call(",
+    ),
+    (
+        "grpc_send_output",
+        "range(0, 3).std.net.grpc.send(\"http://h:1/p.S/M\")",
+        "std.net.grpc.send(",
+    ),
 ];
 
 /// Names of the alternatives of the grammar rule `rule_name`, read from `marigold.pest`.
@@ -2510,11 +2557,15 @@ fn dot(w1: &str, w2: &str) -> String {
 }
 
 fn arb_leaf_input() -> impl Strategy<Value = String> {
-    (0u8..5, 0u32..9, ws(), ws()).prop_map(|(k, n, w1, w2)| match k {
+    (0u8..7, 0u32..9, ws(), ws()).prop_map(|(k, n, w1, w2)| match k {
         0 => format!("range({w1}{n},{w2}{})", n + 3),
         1 => format!("range({n},{w1}={w2}{})", n + 3),
         2 => format!("read_file({w1}\"in{n}.csv\"{w2},csv,struct=R{n})"),
-        3 => format!(
+        3 => format!("std.net.grpc.serve({w1}\":1/p.S/M{n}\"{w2},struct=R{n})"),
+        4 => format!(
+            "std.net.grpc.call({w1}\"http://h:1/p.S/M{n}\"{w2},struct=R{n},{w1}request=f{n})"
+        ),
+        5 => format!(
             "read_file(\"in{n}.csv.gz\",{w1}csv,struct=R{n}{w2},{w1}infer_compression={})",
             n % 2 == 0
         ),
@@ -2568,12 +2619,14 @@ fn arb_chain() -> impl Strategy<Value = String> {
 }
 
 fn arb_output() -> impl Strategy<Value = String> {
-    (0u8..7, 0u32..5).prop_map(|(k, n)| match k {
+    (0u8..9, 0u32..5).prop_map(|(k, n)| match k {
         0 | 1 => "return".to_string(),
         2 => format!("write_file(\"o{n}.csv\", csv)"),
         3 => format!("write_file(\"o{n}.csv.gz\",csv)"),
         4 => format!("write_file( \"\u{65e5}{n}.csv\" , csv , compression=gz )"),
         5 => format!("write_file(\"o{n}.csv\", csv, compression=none)"),
+        6 => format!("std.net.grpc.serve(\":1/p.S/M{n}\", subscribers=2)"),
+        7 => format!("std.net.grpc.send(\"http://h:1/p.S/M{n}\" , buffer = 2)"),
         _ => format!("std.net.kafka.produce(\"h:{n}\", \"t\", bytes)"),
     })
 }

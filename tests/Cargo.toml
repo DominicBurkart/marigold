@@ -14,6 +14,16 @@ io = ["marigold/io", "marigold/tokio"]
 net-kafka = ["marigold/net-kafka", "marigold/tokio", "dep:rdkafka"]
 parquet = ["marigold/parquet", "io"]
 vortex = ["io", "marigold/vortex"]
+net-grpc = [
+  "marigold/net-grpc",
+  "marigold/tokio",
+  "dep:prost",
+  "dep:rcgen",
+  "dep:protox",
+  "dep:tonic",
+  "dep:tonic-prost",
+  "dep:tonic-prost-build",
+]
 otel = ["marigold/otel"]
 otel-otlp = ["otel", "marigold/otel-otlp"]
 
@@ -24,9 +34,17 @@ version = "=0.3.0"
 [dependencies.marigold-grammar]
 path = "../marigold-grammar"
 
-# Optional rather than a dev-dependency so that it is only built for `net-kafka`.
+# Optional rather than dev-dependencies so that they are only built for their features.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 rdkafka = { version = "0.40", default-features = false, features = ["tokio", "libz", "ssl", "zstd"], optional = true }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto", "pem"], optional = true }
+prost = { version = "0.14", optional = true }
+tonic = { version = "0.14", features = ["tls-aws-lc"], optional = true }
+tonic-prost = { version = "0.14", optional = true }
+
+[build-dependencies]
+protox = { version = "0.9", optional = true }
+tonic-prost-build = { version = "0.14", optional = true }
 
 [dev-dependencies]
 futures = "0.3"

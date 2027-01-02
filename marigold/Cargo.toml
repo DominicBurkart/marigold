@@ -22,6 +22,8 @@ net-kafka = ["net", "marigold-impl/net-kafka"]
 parquet = ["io", "marigold-impl/parquet"]
 # Vortex file IO. Not available on wasm targets.
 vortex = ["io", "marigold-impl/vortex"]
+protobuf = ["io", "marigold-impl/protobuf"]
+net-grpc = ["net", "protobuf", "marigold-impl/net-grpc"]
 otel = ["marigold-impl/otel", "marigold-grammar/otel", "marigold-macros/otel"]
 otel-otlp = ["otel", "marigold-impl/otel-otlp"]
 # `marigold-grammar/io`: `marigold emit` must generate the code the `m!` macro generates under

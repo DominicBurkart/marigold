@@ -1881,6 +1881,8 @@ fn suffix_is_verbatim(kind: SegmentKind) -> bool {
         | SegmentKind::InputRange
         | SegmentKind::InputReadFile
         | SegmentKind::InputKafkaConsume
+        | SegmentKind::InputGrpcServe
+        | SegmentKind::InputGrpcCall
         | SegmentKind::InputSelectAll
         | SegmentKind::InputVariable
         | SegmentKind::SelectAllBranch
@@ -1896,6 +1898,8 @@ fn suffix_is_verbatim(kind: SegmentKind) -> bool {
         | SegmentKind::StreamOkOrPanic
         | SegmentKind::OutputWriteFile
         | SegmentKind::OutputKafkaProduce
+        | SegmentKind::OutputGrpcServe
+        | SegmentKind::OutputGrpcSend
         | SegmentKind::FunctionSignature
         | SegmentKind::FunctionBody
         | SegmentKind::StructField
@@ -1930,6 +1934,8 @@ fn is_user_authored(kind: SegmentKind) -> bool {
         | SegmentKind::InputRange
         | SegmentKind::InputReadFile
         | SegmentKind::InputKafkaConsume
+        | SegmentKind::InputGrpcServe
+        | SegmentKind::InputGrpcCall
         | SegmentKind::InputSelectAll
         | SegmentKind::InputVariable
         | SegmentKind::SelectAllBranch
@@ -1944,7 +1950,9 @@ fn is_user_authored(kind: SegmentKind) -> bool {
         | SegmentKind::StreamOk
         | SegmentKind::StreamOkOrPanic
         | SegmentKind::OutputWriteFile
-        | SegmentKind::OutputKafkaProduce => false,
+        | SegmentKind::OutputKafkaProduce
+        | SegmentKind::OutputGrpcServe
+        | SegmentKind::OutputGrpcSend => false,
     }
 }
 
@@ -2153,7 +2161,7 @@ mod tests {
     use crate::source_map::SourceMap;
     use std::path::Path;
 
-    fn all_kinds() -> [(SegmentKind, bool, bool); 29] {
+    fn all_kinds() -> [(SegmentKind, bool, bool); 33] {
         [
             (SegmentKind::Struct, true, false),
             (SegmentKind::Enum, true, false),
@@ -2180,6 +2188,10 @@ mod tests {
             (SegmentKind::OutputWriteFile, false, false),
             (SegmentKind::InputKafkaConsume, false, false),
             (SegmentKind::OutputKafkaProduce, false, false),
+            (SegmentKind::InputGrpcServe, false, false),
+            (SegmentKind::OutputGrpcServe, false, false),
+            (SegmentKind::InputGrpcCall, false, false),
+            (SegmentKind::OutputGrpcSend, false, false),
             (SegmentKind::FunctionSignature, true, false),
             (SegmentKind::FunctionBody, true, false),
             (SegmentKind::StructField, true, false),

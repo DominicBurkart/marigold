@@ -20,6 +20,7 @@ const NOT_DIAGNOSTIC_CODES: &[&str] = &[
     "failure-note",
     "future-level",
     "net-kafka",
+    "net-grpc",
     "site-a",
     "site-b",
 ];

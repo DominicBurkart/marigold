@@ -82,6 +82,7 @@ pub mod bound_resolution;
 pub mod complexity;
 pub mod diagnostics;
 pub mod emit;
+mod grpc_codegen;
 #[cfg(feature = "otel")]
 pub mod instrument;
 mod kafka;
@@ -320,8 +321,8 @@ pub fn marigold_node_ids(s: &str, program: &str) -> Vec<NodeInfo> {
     node_ids::node_infos(s, program)
 }
 
-/// The features of the `marigold` crate, beyond `tokio` and `io`, that the code generated
-/// for a program needs. A program which does not parse needs none.
+/// The `marigold` cargo features, beyond `tokio` and `io`, that the code generated for `s`
+/// needs for its `std.net` built-ins. Empty if `s` does not parse.
 ///
 /// ```
 /// use marigold_grammar::marigold_required_features;
@@ -329,9 +330,28 @@ pub fn marigold_node_ids(s: &str, program: &str) -> Vec<NodeInfo> {
 /// assert!(marigold_required_features("range(0, 5).return").is_empty());
 /// let src = "std.net.kafka.consume(\"localhost:9092\", \"t\", bytes).return";
 /// assert_eq!(marigold_required_features(src), ["net-kafka"]);
+/// let src = "struct R { a: u8 }\nstd.net.grpc.serve(\":1/p.S/M\", struct=R).return";
+/// assert_eq!(marigold_required_features(src), ["net-grpc"]);
 /// ```
 pub fn marigold_required_features(s: &str) -> Vec<&'static str> {
-    kafka::required_features(s)
+    use pest::Parser;
+    let mut features = kafka::required_features(s);
+    let uses_grpc =
+        parser::MarigoldPestParser::parse(parser::Rule::program, s).is_ok_and(|pairs| {
+            pairs.flatten().any(|pair| {
+                matches!(
+                    pair.as_rule(),
+                    parser::Rule::grpc_serve_input
+                        | parser::Rule::grpc_serve_output
+                        | parser::Rule::grpc_call_input
+                        | parser::Rule::grpc_send_output
+                )
+            })
+        });
+    if uses_grpc {
+        features.push("net-grpc");
+    }
+    features
 }
 
 /// Complexity of every variable declaration and output stream, with its name and source range.
