@@ -57,6 +57,9 @@ pub mod writer;
 #[cfg(feature = "json")]
 pub mod json;
 
+#[cfg(feature = "io")]
+pub mod jsonl;
+
 #[cfg(all(feature = "io", any(test, target_family = "wasm")))]
 pub mod blocking_fs;
 
