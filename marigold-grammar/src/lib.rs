@@ -91,6 +91,7 @@ pub mod line_index;
 pub mod node_ids;
 pub mod nodes;
 pub mod parser;
+mod protobuf_codegen;
 mod recovery;
 pub mod remap;
 mod resolver;
@@ -331,7 +332,7 @@ pub fn marigold_node_ids(s: &str, program: &str) -> Vec<NodeInfo> {
 /// assert!(marigold_required_features("range(0, 5).return").is_empty());
 /// let src = "std.net.kafka.consume(\"localhost:9092\", \"t\", bytes).return";
 /// assert_eq!(marigold_required_features(src), ["net-kafka"]);
-/// let src = "struct R { a: u8 }\nstd.net.grpc.serve(\":1/p.S/M\", struct=R).return";
+/// let src = "struct R { a: u8 = 1 }\nstd.net.grpc.serve(\":1/p.S/M\", struct=R).return";
 /// assert_eq!(marigold_required_features(src), ["net-grpc"]);
 /// let src = "range(0, 5).std.net.http.publish(\"127.0.0.1:8080\", json)";
 /// assert_eq!(marigold_required_features(src), ["net-http-server"]);

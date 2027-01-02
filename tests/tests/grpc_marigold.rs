@@ -43,9 +43,9 @@ async fn a_program_reads_requests() {
     let program = async {
         m! {
             struct Reading {
-                sensor: u32,
-                value: i64,
-                label: string_16
+                sensor: u32 = 1,
+                value: i64 = 2,
+                label: string_16 = 3
             }
 
             std.net.grpc.serve(
@@ -78,7 +78,7 @@ async fn a_program_serves_its_items() {
     let program = async {
         m! {
             struct Reading {
-                sensor: u32
+                sensor: u32 = 1
             }
 
             fn reading(i: i32) -> Reading {
@@ -112,9 +112,10 @@ async fn a_program_serves_its_items() {
 async fn requests_flow_through_a_pipeline_to_subscribers() {
     let program = async {
         m! {
+            // Declared in another order than in the `.proto` file: the numbers decide.
             struct Reading {
-                sensor: u32,
-                value: i64
+                value: i64 = 2,
+                sensor: u32 = 1
             }
 
             fn high(r: ::marigold::marigold_impl::net::grpc::Request<Reading>) -> bool {
@@ -160,7 +161,7 @@ async fn a_sink_can_sit_beside_a_returning_stream() {
     let program = async {
         m! {
             struct Reading {
-                sensor: u32
+                sensor: u32 = 1
             }
 
             fn reading(i: i32) -> Reading {

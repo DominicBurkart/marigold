@@ -206,8 +206,8 @@ stream it serves a server-streaming method that sends the items to its callers.
 
 ```marigold
 struct Reading {
-    sensor: u32,
-    value: i64
+    sensor: u32 = 1,
+    value: i64 = 2
 }
 
 std.net.grpc.serve(":50051/demo.Collector/Push", struct=Reading, max_calls=100)
@@ -215,8 +215,8 @@ std.net.grpc.serve(":50051/demo.Collector/Push", struct=Reading, max_calls=100)
     .std.net.grpc.serve("0.0.0.0:50052/demo.Collector/Watch")
 ```
 
-Callers use a `.proto` file whose field numbers follow the order of the struct's
-fields, starting at 1:
+`= N` is the protobuf number of a field. Callers use a `.proto` file with the
+same numbers:
 
 ```proto
 syntax = "proto3";
@@ -234,6 +234,16 @@ service Collector {
   rpc Watch(Empty) returns (stream Reading);
 }
 ```
+
+Every field of a struct sent over gRPC needs a number, including the fields of
+nested structs. A missing number is a compile error, and the order in which
+fields are declared never changes what is sent. Numbers are 1 to 536870911,
+without 19000 to 19999, and each is used once per struct. Enum values in a
+message are numbered the same way, as in `enum Level { Low = 0, High = 1 }` or
+`Low = "low" = 0` for an enum which is also read from CSV; one of them has to be
+0, and the enum cannot have a `default` variant. Structs which are not sent over
+gRPC need no numbers. A Rust type declared outside the program is sent by
+implementing `marigold::marigold_impl::protobuf::Message`.
 
 The target is `host:port/package.Service/Method`; `:port` alone listens on
 loopback. Durations are in milliseconds.
@@ -270,8 +280,8 @@ reply, and `std.net.grpc.send` sends a stream as one client-streaming call.
 
 ```marigold
 struct Reading {
-    sensor: u32,
-    value: i64
+    sensor: u32 = 1,
+    value: i64 = 2
 }
 
 std.net.grpc.call("http://localhost:50052/demo.Collector/Watch", struct=Reading)
@@ -284,7 +294,8 @@ always verified. `request=name` names a function without arguments that makes th
 request message; without it an empty message is sent. The other options are
 `timeout_ms` (30000, for the whole call), `max_message_bytes` (65536),
 `ca_cert` (a PEM file of extra certificates to trust) and, on `send`, `buffer`
-(64). A call's replies are `Result` items, calls are not retried, and `send`
+(64). The replies, the request and the items sent are protobuf messages, so
+their fields are numbered as above. A call's replies are `Result` items, calls are not retried, and `send`
 reports a failure on standard error.
 
 ### HTTP server

@@ -193,6 +193,7 @@ impl PestAstBuilder {
 
     /// Build struct declaration
     fn build_struct_decl(pair: Pair<Rule>) -> Result<TypedExpression, String> {
+        crate::protobuf_codegen::check_declaration(pair.clone())?;
         let mut inner = pair.into_inner();
 
         let struct_name = next_pair(&mut inner, "Missing struct name")?
@@ -444,6 +445,7 @@ impl PestAstBuilder {
 
     /// Build enum declaration
     fn build_enum_decl(pair: Pair<Rule>) -> Result<TypedExpression, String> {
+        crate::protobuf_codegen::check_declaration(pair.clone())?;
         let mut inner = pair.into_inner();
 
         let enum_name = next_pair(&mut inner, "Missing enum name")?

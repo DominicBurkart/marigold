@@ -7,6 +7,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
 use serde::{Serialize, Serializer};
+
+use crate::protobuf::{Field, Message};
 use tokio::sync::oneshot;
 use tonic::codegen::Bytes;
 use tonic::{Code, Status};
@@ -47,6 +49,11 @@ impl<T: Serialize> Serialize for Request<T> {
     }
 }
 
+/// It is sent on as the message, with the same field numbers.
+impl<T: Message> Message for Request<T> {
+    const FIELDS: &'static [Field] = T::FIELDS;
+}
+
 /// Answers one call, once. Copies refer to the same call.
 ///
 /// A server that acknowledges requests by itself has no call left to answer, and its
@@ -81,7 +88,7 @@ impl ReplyHandle {
 
     /// Answer the call with `message` and status `OK`. If the message cannot be encoded,
     /// the call fails with `INTERNAL`.
-    pub fn send<R: Serialize + ?Sized>(self, message: &R) -> Result<(), ReplyError> {
+    pub fn send<R: Message + Serialize + ?Sized>(self, message: &R) -> Result<(), ReplyError> {
         match crate::protobuf::to_vec(message) {
             Ok(bytes) => self.answer(Ok(bytes.into())),
             Err(error) => {
