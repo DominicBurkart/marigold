@@ -1055,6 +1055,10 @@ mod manifest_dependency {
             )),
             ["tokio", "io", "vortex"]
         );
+        assert_eq!(
+            marigold_features("range(0, 1).write_file(\"a\", vortex)"),
+            ["tokio", "io", "vortex"]
+        );
         assert_eq!(marigold_features("not a program"), ["tokio", "io"]);
     }
 

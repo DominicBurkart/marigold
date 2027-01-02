@@ -920,6 +920,26 @@ mod tests {
     }
 
     #[test]
+    fn test_parser_write_file_vortex() {
+        let generated = parse_marigold(r#"range(0, 1).write_file("o.vortex", vortex)"#).unwrap();
+        assert!(generated.contains("::marigold::marigold_impl::vortex_io::write(\"o.vortex\", "));
+        assert!(
+            parse_marigold(r#"range(0, 1).write_file("o.vortex", vortex, compression=none)"#)
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn test_reject_gzipped_vortex_output() {
+        for program in [
+            r#"range(0, 1).write_file("o.vortex", vortex, compression=gz)"#,
+            r#"range(0, 1).write_file("o.vortex.gz", vortex)"#,
+        ] {
+            assert!(parse_marigold(program).is_err(), "{program}");
+        }
+    }
+
+    #[test]
     fn test_parser_read_file_gzip() {
         let input = r#"read_file("data.csv.gz", csv, struct=Data).return"#;
         let pest_parser = PestParser::new();

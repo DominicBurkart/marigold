@@ -1029,8 +1029,7 @@ impl PestAstBuilder {
                 let format_pair = next_pair(&mut inner_pairs, "Missing format in write_file")?;
                 let format = format_pair.as_str();
 
-                // Only "csv" format is currently supported
-                if format != "csv" {
+                if format != "csv" && format != "vortex" {
                     return Err(format!("Unsupported write_file format: {}", format));
                 }
 
@@ -1045,6 +1044,16 @@ impl PestAstBuilder {
                 } else {
                     None
                 };
+
+                if format == "vortex" {
+                    // Vortex compresses internally, and a gzipped file could not be read back.
+                    if compression == Some("gz") || path.ends_with(".gz\"") {
+                        return Err("write_file with the vortex format does not support gzip: \
+                             Vortex compresses internally"
+                            .to_string());
+                    }
+                    return Ok(Self::generate_write_file_vortex(path));
+                }
 
                 // Determine whether to use gzip based on compression parameter or .gz extension
                 let use_gzip = match compression {
@@ -1064,6 +1073,14 @@ impl PestAstBuilder {
                 }
             }
             _ => Err(format!("Unknown output function: {:?}", inner.as_rule())),
+        }
+    }
+
+    fn generate_write_file_vortex(path: &str) -> OutputFunctionNode {
+        OutputFunctionNode {
+            stream_prefix: format!("::marigold::marigold_impl::vortex_io::write({path}, "),
+            stream_postfix: ").await".to_string(),
+            returning: false,
         }
     }
 
