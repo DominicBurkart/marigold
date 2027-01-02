@@ -89,6 +89,7 @@ pub mod line_index;
 pub mod node_ids;
 pub mod nodes;
 pub mod parser;
+mod protobuf_codegen;
 mod recovery;
 pub mod remap;
 mod resolver;
@@ -124,7 +125,7 @@ pub fn marigold_parse(s: &str) -> Result<String, parser::MarigoldParseError> {
 /// needs. Empty if `s` does not parse.
 ///
 /// ```
-/// let program = "struct R { a: u8 }\nstd.net.grpc.serve(\":1/p.S/M\", struct=R).return";
+/// let program = "struct R { a: u8 = 1 }\nstd.net.grpc.serve(\":1/p.S/M\", struct=R).return";
 /// assert_eq!(marigold_grammar::marigold_required_features(program), ["net-grpc"]);
 /// assert!(marigold_grammar::marigold_required_features("range(0, 1).return").is_empty());
 /// ```

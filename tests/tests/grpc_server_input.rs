@@ -4,6 +4,7 @@
 use futures::StreamExt;
 use marigold::marigold_impl::net::grpc::server::{listen, source, Input, InputOptions, Reply};
 use marigold::marigold_impl::net::grpc::{Code, Error, ReplyError, Request};
+use marigold::marigold_impl::protobuf::{Field, Message};
 use std::net::SocketAddr;
 use std::time::Duration;
 use tonic::transport::{Certificate, Channel, ClientTlsConfig, Endpoint};
@@ -34,6 +35,21 @@ struct Reading {
     color: Color,
     note: Option<i32>,
     tag: Tag,
+}
+
+impl Message for Tag {
+    const FIELDS: &'static [Field] = &[Field::new(1)];
+}
+
+impl Message for Reading {
+    const FIELDS: &'static [Field] = &[
+        Field::new(1),
+        Field::new(2),
+        Field::new(3),
+        Field::enumeration(4, &[0, 1, 2]),
+        Field::new(5),
+        Field::message(6, Tag::FIELDS),
+    ];
 }
 
 fn message(sensor: u32) -> pb::Reading {
