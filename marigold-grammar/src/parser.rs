@@ -146,6 +146,7 @@ impl PestParser {
     ) -> Vec<crate::diagnostics::Diagnostic> {
         use crate::diagnostics::Diagnostic;
 
+        let message_pairs = pairs.clone();
         let mut expressions = match crate::pest_ast_builder::PestAstBuilder::build_program(pairs) {
             Ok(expressions) => expressions,
             Err(msg) => return vec![Diagnostic::whole(input, "invalid-program", msg)],
@@ -174,6 +175,10 @@ impl PestParser {
 
         if Self::first_redeclared_stream_variable(&expressions).is_some() {
             return Vec::new();
+        }
+
+        if let Err(msg) = crate::protobuf_codegen::message_impls(message_pairs) {
+            return vec![Diagnostic::whole(input, "codegen-error", msg)];
         }
 
         match Self::generate_rust_code(expressions, resolved_bounds, None) {
@@ -307,6 +312,8 @@ impl PestParser {
             (Vec::new(), Vec::new())
         };
 
+        let message_pairs = pairs.clone();
+
         // Stage 2: Build AST from parse tree
         let mut expressions = crate::pest_ast_builder::PestAstBuilder::build_program(pairs)?;
 
@@ -316,9 +323,11 @@ impl PestParser {
         // Stage 3: Validate bounded types (if any)
         let resolved_bounds = Self::validate_bounded_types(&expressions)?;
 
+        let messages = crate::protobuf_codegen::message_impls(message_pairs)?;
+
         // Stage 4: Generate Rust code (replicating LALRPOP logic)
         let (rust, generated) =
-            Self::generate_rust_code_mapped(expressions, resolved_bounds, plan, layout)?;
+            Self::generate_rust_code_mapped(expressions, resolved_bounds, plan, layout, &messages)?;
 
         if !layout {
             return Ok(crate::source_map::GeneratedProgram {
@@ -427,7 +436,8 @@ impl PestParser {
         resolved_bounds: Option<crate::bound_resolution::ResolvedBounds>,
         plan: Option<&Plan>,
     ) -> Result<String, String> {
-        Self::generate_rust_code_mapped(expressions, resolved_bounds, plan, false)
+        let messages = Default::default();
+        Self::generate_rust_code_mapped(expressions, resolved_bounds, plan, false, &messages)
             .map(|(rust, _)| rust)
     }
 
@@ -444,6 +454,7 @@ impl PestParser {
         resolved_bounds: Option<crate::bound_resolution::ResolvedBounds>,
         plan: Option<&Plan>,
         record: bool,
+        messages: &std::collections::HashMap<String, String>,
     ) -> Result<(String, Vec<crate::source_map::GeneratedSegment>), String> {
         use crate::nodes::TypedExpression;
         use crate::source_map::{CodeBuilder, SegmentKind};
@@ -471,6 +482,9 @@ impl PestParser {
                         || (Some(s.name.clone()), Some(s.name.clone())),
                         code,
                     );
+                    if let Some(message) = messages.get(&s.name) {
+                        out.glue(message);
+                    }
                 }
                 TypedExpression::EnumDeclaration(e) => {
                     out.segment(
@@ -2543,8 +2557,14 @@ mod function_grammar_tests {
         let expressions = crate::pest_ast_builder::PestAstBuilder::build_program(pairs).unwrap();
         let statements = expressions.len();
         crate::source_map::reset_codegen_steps();
-        let (rust, segments) =
-            PestParser::generate_rust_code_mapped(expressions, None, None, true).unwrap();
+        let (rust, segments) = PestParser::generate_rust_code_mapped(
+            expressions,
+            None,
+            None,
+            true,
+            &Default::default(),
+        )
+        .unwrap();
         std::hint::black_box((&rust, &segments));
         (statements, crate::source_map::codegen_steps(), rust.len())
     }

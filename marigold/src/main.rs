@@ -1107,7 +1107,7 @@ mod manifest_dependency {
 
     #[test]
     fn a_grpc_program_enables_the_grpc_feature() {
-        let program = "struct R { a: u8 }\nstd.net.grpc.serve(\":1/p.S/M\", struct=R).return";
+        let program = "struct R { a: u8 = 1 }\nstd.net.grpc.serve(\":1/p.S/M\", struct=R).return";
         assert_eq!(
             marigold_dependency(None, "1.2.3", &marigold_features(program)),
             r#"marigold = { version = "=1.2.3", features = ["tokio", "io", "net-grpc"]}"#

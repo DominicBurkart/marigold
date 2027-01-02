@@ -4,6 +4,7 @@
 use futures::StreamExt;
 use marigold::marigold_impl::net::grpc::server::{publish, sink, Output, OutputOptions};
 use marigold::marigold_impl::net::grpc::Error;
+use marigold::marigold_impl::protobuf::{Field, Message};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -21,6 +22,10 @@ struct Reading {
     sensor: u32,
     value: i64,
     label: String,
+}
+
+impl Message for Reading {
+    const FIELDS: &'static [Field] = &[Field::new(1), Field::new(2), Field::new(3)];
 }
 
 fn reading(sensor: u32) -> Reading {

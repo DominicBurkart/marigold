@@ -50,6 +50,7 @@ use tonic::{Status, Streaming};
 use super::codec::{AbortableCodec, RawCodec};
 use super::{describe, Error};
 use crate::net::tls::pki_types::ServerName;
+use crate::protobuf::{Field, Message};
 
 const DEFAULT_MAX_MESSAGE_BYTES: usize = 64 * 1024;
 const DEFAULT_DEADLINE: Duration = Duration::from_secs(30);
@@ -57,6 +58,10 @@ const DEFAULT_BUFFER: usize = 64;
 
 /// The request of a `std.net.grpc.call` that names none: a message without fields.
 pub struct Empty {}
+
+impl Message for Empty {
+    const FIELDS: &'static [Field] = &[];
+}
 
 impl Serialize for Empty {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -248,7 +253,7 @@ async fn ready(client: &mut Grpc<Channel>) -> Result<(), Error> {
         .map_err(|e| Error::Connect(describe(&e)))
 }
 
-fn encode<M: Serialize + ?Sized>(message: &M, limit: usize) -> Result<Bytes, Error> {
+fn encode<M: Message + Serialize + ?Sized>(message: &M, limit: usize) -> Result<Bytes, Error> {
     let bytes = crate::protobuf::to_vec(message).map_err(|e| Error::Encode(e.to_string()))?;
     if bytes.len() > limit {
         return Err(Error::Encode(format!(
@@ -265,8 +270,8 @@ pub type Replies<T> = Pin<Box<dyn Stream<Item = Result<T, Error>> + Send>>;
 /// Call a unary or server-streaming method. Nothing is sent until the stream is polled.
 pub fn call<T, R>(target: &'static str, request: R, options: ClientOptions) -> Replies<T>
 where
-    T: DeserializeOwned + Send + 'static,
-    R: Serialize,
+    T: DeserializeOwned + Message + Send + 'static,
+    R: Message + Serialize,
 {
     let message = encode(&request, options.message_limit());
     Box::pin(
@@ -306,7 +311,7 @@ async fn open(
 
 fn decode_replies<T>(replies: Streaming<Bytes>, deadline: Instant) -> Replies<T>
 where
-    T: DeserializeOwned + Send + 'static,
+    T: DeserializeOwned + Message + Send + 'static,
 {
     Box::pin(futures::stream::unfold(
         Some(replies),
@@ -350,7 +355,7 @@ fn requests(
 pub async fn send<S>(target: &str, options: ClientOptions, items: S) -> Result<(), Error>
 where
     S: Stream,
-    S::Item: Serialize,
+    S::Item: Message + Serialize,
 {
     let target = parse(target)?;
     let deadline = Instant::now() + options.time_limit();
@@ -403,7 +408,7 @@ async fn feed<S>(
 ) -> Result<(), Fed>
 where
     S: Stream,
-    S::Item: Serialize,
+    S::Item: Message + Serialize,
 {
     let mut items = std::pin::pin!(items);
     while let Some(item) = items.next().await {
@@ -424,7 +429,7 @@ pub fn sink<S, Out>(
 ) -> Pin<Box<dyn Stream<Item = Out> + Send>>
 where
     S: Stream + Send + 'static,
-    S::Item: Serialize + Send,
+    S::Item: Message + Serialize + Send,
     Out: Send + 'static,
 {
     Box::pin(
