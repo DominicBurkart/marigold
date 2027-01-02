@@ -17,13 +17,16 @@ if "CARGO_TARGET_DIR" not in ENV:
 SEEDS = os.path.join(ROOT, "marigold-grammar", "tests", "asm_map.proptest-regressions")
 
 M = []
+EQUIVALENT = {
+    "C23": "Remapper::locate treats a column of Some(0) and None alike (column.unwrap_or(0)), so passing None for column 0 is only the explicit spelling",
+}
 
 
 def m(name, old, new, nth=1):
     M.append((name, old, new, nth))
 
 
-m("C01 columns read as characters", "TraceColumnUnit::Bytes", "TraceColumnUnit::Chars")
+m("C01 columns read as characters", "            TraceColumnUnit::Bytes,\n", "            TraceColumnUnit::Chars,\n")
 m("C02 no memo", "        if let Some(hit) = memo.get(&key) {\n            return hit.clone();\n        }", "")
 m("C03 line 0 is not compiler generated", "        if loc.line == 0 {\n            return (RowClass::CompilerGenerated, None);\n        }", "")
 m("C04 wrapper and library swapped", "if (self.is_wrapper)(&file.path) {\n                    (RowClass::Wrapper, None)\n                } else {\n                    (RowClass::Library, None)\n                }", "if (self.is_wrapper)(&file.path) {\n                    (RowClass::Library, None)\n                } else {\n                    (RowClass::Wrapper, None)\n                }")
@@ -123,6 +126,9 @@ if __name__ == "__main__":
         print(f"{name}: {status}", flush=True)
         results.append((name, status))
     killed = sum(1 for _, s in results if s.startswith("killed"))
-    survived = [n for n, s in results if s == "SURVIVED"]
+    survived = [n for n, s in results if s == "SURVIVED" and n.split()[0] not in EQUIVALENT]
+    for n, s in results:
+        if s == "SURVIVED" and n.split()[0] in EQUIVALENT:
+            print("EQUIVALENT:", n, "-", EQUIVALENT[n.split()[0]])
     other = [(n, s) for n, s in results if s != "SURVIVED" and not s.startswith("killed")]
     print(f"{killed} killed, {len(survived)} survived {survived}, other {other}")

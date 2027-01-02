@@ -690,7 +690,7 @@ fn unknown_files_and_lines_past_the_end_are_explicit_buckets() {
     let program = marigold_generate(src).unwrap();
     let lines = program.rust.matches('\n').count() + 1;
     let asm = format!(
-        "f:\n\t.file 1 \"/g\" \"gen.rs\"\n\t.loc 9 1 1\n\tnop\n\t.loc 1 {} 1\n\tnop\n\t.loc 1 1 999\n\tnop\n\t.loc 1 0 0\n\tnop\n",
+        "f:\n\t.file 1 \"/g\" \"gen.rs\"\n\t.loc 9 1 1\n\tnop\n\t.loc 1 {} 1\n\tnop\n\t.loc 1 1 999\n\tnop\n\t.loc 1 0 0\n\tnop\n\t.loc 9 0 0\n\tnop\n",
         lines + 5
     );
     let listing = parse(&asm);
@@ -709,9 +709,11 @@ fn unknown_files_and_lines_past_the_end_are_explicit_buckets() {
                 reason: UnmappedReason::InvalidSpan
             },
             RowClass::CompilerGenerated,
-        ]
+            RowClass::UnknownFile,
+        ],
+        "an unknown file number is reported as such even on line 0"
     );
-    assert_eq!(report.counts.total(), 4);
+    assert_eq!(report.counts.total(), 5);
 }
 
 #[test]
@@ -1319,4 +1321,68 @@ proptest! {
         let lines = report.viewer_lines(&listing, &program);
         prop_assert_eq!(lines.iter().filter(|l| l.generated.is_some()).count(), report.counts.mapped);
     }
+}
+
+#[test]
+fn a_run_ends_where_the_symbol_does_even_when_the_segment_goes_on() {
+    let src = "range(0, 5).map(double).return";
+    let program = marigold_generate(src).unwrap();
+    let at = program.map.segments()[1].generated.start;
+    let (line, column) = position(&program, at);
+    let text = format!(
+        "f:\n\t.file 1 \"/g\" \"gen.rs\"\n\t.loc 1 {line} {column}\n\tnop\n\tnop\ng:\n\tnop\n\tnop\n\tnop\n"
+    );
+    let listing = parse(&text);
+    let (report, _) = map_hand(&program, src, &text);
+    assert_eq!(report.counts.mapped, 5);
+    let segment = (0..report.segments.len())
+        .find(|&i| report.segments[i].exclusive == 5)
+        .unwrap();
+    let runs = report.runs(&listing, &program, segment, false);
+    let sizes: Vec<usize> = runs.iter().map(|r| r.instructions()).collect();
+    assert_eq!(sizes, [2, 3]);
+    let document = AsmDocument::new(&listing, &report, &program, src, None, None, &|_| None);
+    let shown = document
+        .segments
+        .iter()
+        .find(|s| s.segment == segment)
+        .unwrap();
+    let names: Vec<(Option<&str>, usize)> = shown
+        .runs
+        .iter()
+        .map(|r| (r.symbol.as_deref(), r.instructions))
+        .collect();
+    assert_eq!(names, [(Some("f"), 2), (Some("g"), 3)]);
+}
+
+#[test]
+fn the_document_lists_why_generated_rows_are_unmapped() {
+    let mut reasons = 0;
+    for f in fixtures() {
+        let listing = parse(&f.asm);
+        let report = report(&f, &listing);
+        let doc = AsmDocument::new(
+            &listing,
+            &report,
+            &f.program,
+            &f.source,
+            None,
+            None,
+            &|_| None,
+        );
+        let from_doc: Vec<(UnmappedReason, usize)> = doc
+            .unmapped_reasons
+            .iter()
+            .map(|u| (u.reason, u.instructions))
+            .collect();
+        assert_eq!(from_doc, report.unmapped_reasons, "{}", f.name);
+        assert_eq!(
+            from_doc.iter().map(|&(_, n)| n).sum::<usize>(),
+            doc.totals.generated_unmapped,
+            "{}",
+            f.name
+        );
+        reasons += from_doc.len();
+    }
+    assert!(reasons > 10, "{reasons}");
 }

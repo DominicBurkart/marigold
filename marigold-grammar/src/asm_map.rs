@@ -935,4 +935,43 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn a_row_that_is_not_mapped_is_never_attributed_to_a_segment() {
+        let src = "range(0, 3).return";
+        let program = marigold_generate(src).unwrap();
+        let listing = parse("f:\n\tnop\n\tnop\n");
+        let segment = Some(SegmentRef {
+            index: 0,
+            kind: SegmentKind::ReturningStream,
+            expr_index: 0,
+            name: None,
+        });
+        let row = |class| MappedRow {
+            class,
+            located: Some(Located {
+                marigold: None,
+                precision: Precision::Unmapped {
+                    reason: UnmappedReason::Glue,
+                },
+                segment: segment.clone(),
+            }),
+        };
+        let report = AsmReport {
+            rows: vec![
+                row(RowClass::GeneratedUnmapped {
+                    reason: UnmappedReason::Glue,
+                }),
+                row(RowClass::Library),
+            ],
+            counts: ClassCounts::default(),
+            unmapped_reasons: Vec::new(),
+            segments: vec![SegmentCount::default(); program.map.segments().len()],
+        };
+        assert!(report.runs(&listing, &program, 0, true).is_empty());
+        assert!(report
+            .viewer_lines(&listing, &program)
+            .iter()
+            .all(|l| l.generated.is_none()));
+    }
 }
