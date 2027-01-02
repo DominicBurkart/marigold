@@ -1024,8 +1024,7 @@ impl PestAstBuilder {
                 let format_pair = next_pair(&mut inner_pairs, "Missing format in write_file")?;
                 let format = format_pair.as_str();
 
-                // Only "csv" format is currently supported
-                if format != "csv" {
+                if format != "csv" && format != "parquet" {
                     return Err(format!("Unsupported write_file format: {}", format));
                 }
 
@@ -1040,6 +1039,10 @@ impl PestAstBuilder {
                 } else {
                     None
                 };
+
+                if format == "parquet" {
+                    return Self::generate_write_file_parquet(path, compression);
+                }
 
                 // Determine whether to use gzip based on compression parameter or .gz extension
                 let use_gzip = match compression {
@@ -1060,6 +1063,32 @@ impl PestAstBuilder {
             }
             _ => Err(format!("Unknown output function: {:?}", inner.as_rule())),
         }
+    }
+
+    /// Parquet compresses the pages inside the file, so `compression` picks the codec
+    /// of the pages (Snappy if omitted) and the file itself is never gzipped.
+    fn generate_write_file_parquet(
+        path: &str,
+        compression: Option<&str>,
+    ) -> Result<OutputFunctionNode, String> {
+        if path.ends_with(".gz\"") {
+            return Err(format!(
+                "Parquet files are compressed internally and are not gzipped: remove `.gz` from {path}"
+            ));
+        }
+        let codec = match compression {
+            None => "Snappy",
+            Some("gz") => "Gzip",
+            Some("none") => "Uncompressed",
+            Some(other) => return Err(format!("Invalid compression type: {other}")),
+        };
+        Ok(OutputFunctionNode {
+            stream_prefix: "{ let stream_to_write = ".to_string(),
+            stream_postfix: format!(
+                "; ::marigold::marigold_impl::parquet_format::write_parquet(stream_to_write, {path}, ::marigold::marigold_impl::parquet_format::ParquetCompression::{codec}) }}"
+            ),
+            returning: false,
+        })
     }
 
     fn generate_write_file_with_gzip(path: &str) -> Result<OutputFunctionNode, String> {

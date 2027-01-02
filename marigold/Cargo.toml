@@ -14,7 +14,7 @@ exclude = ["tests/emit_cli.rs", "tests/golden/**"]
 tokio = ["marigold-impl/tokio", "marigold-grammar/tokio"]
 async-std = ["marigold-impl/async-std", "marigold-grammar/async-std"]
 io = ["marigold-impl/io", "marigold-grammar/io", "marigold-macros/io"]
-# `read_file(.., parquet, ..)`. Adds nothing on WebAssembly.
+# `read_file` and `write_file` with `parquet`. Adds nothing on WebAssembly.
 parquet = ["io", "marigold-impl/parquet"]
 otel = ["marigold-impl/otel", "marigold-grammar/otel", "marigold-macros/otel"]
 otel-otlp = ["otel", "marigold-impl/otel-otlp"]
