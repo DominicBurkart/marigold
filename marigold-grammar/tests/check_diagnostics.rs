@@ -1179,3 +1179,43 @@ fn an_input_cut_off_after_range_open_paren_names_the_number_or_name_once() {
     let error = diags.iter().find(|d| d.code == "syntax-error").unwrap();
     assert_eq!(error.message, "expected a number or a name");
 }
+
+const NEVER_CLOSED: &str =
+    "this block comment is never closed (block comments nest, so every `/*` needs its own `*/`)";
+
+fn never_closed_at(src: &str) -> Option<usize> {
+    marigold_check(src)
+        .iter()
+        .find(|d| d.message == NEVER_CLOSED)
+        .map(|d| d.range.start)
+}
+
+#[test]
+fn the_unclosed_comment_scan_starts_at_the_error_not_at_the_start_of_the_chunk() {
+    let src = "fn f(c: char) -> bool { c == '\"' }\n/* c */ range(0, 3).retur /* open";
+    assert_eq!(never_closed_at(src), Some(src.rfind("/* open").unwrap()));
+}
+
+#[test]
+fn a_line_comment_hides_its_own_opener_but_not_a_later_line() {
+    let src = "range(0, 3).retur // c /* y\n/* open";
+    assert_eq!(never_closed_at(src), Some(src.rfind("/* open").unwrap()));
+    assert_eq!(never_closed_at("range(0, 3).retur // c /* y"), None);
+}
+
+#[test]
+fn an_unterminated_string_is_not_scanned_for_comments() {
+    assert_eq!(never_closed_at("range(0, 3).retur(\"abc /* open"), None);
+}
+
+#[test]
+fn a_quote_that_rust_lexes_differently_never_produces_a_false_never_closed() {
+    for src in [
+        "fn f(x: i32) i32 { let s = \"\\\"/*\"; x }\nrange(0, 3).map(f).return",
+        "fn f(x: i32) i32 { let c = '\"'; let s = \"/*\"; x }\nrange(0, 3).map(f).return",
+        "fn f(x: i32) -> { r#\"a\"/*\"# }\nrange(0, 3).map(f).return",
+        "fn f(x: i32) i32 { x }\nrange(0, 3).map(f).retur(\"\\\"/*\")",
+    ] {
+        assert_eq!(never_closed_at(src), None, "{src:?}");
+    }
+}
