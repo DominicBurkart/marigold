@@ -11,13 +11,20 @@
 //! The assembler's line table keeps only the *innermost* location of an instruction, and
 //! Marigold code is mostly glue around library generics (`futures`, `tokio`) that LLVM
 //! compiled and inlined with locations in the library. Measured on 26 real builds of 13
-//! programs: on a release build 0.0 to 1.7 % of the instructions carry a location in the
-//! generated file at all (median 0.1 %), on a debug build 0.3 to 0.8 %; 85 to 90 % (release) or
-//! 75 to 80 % (debug) carry a library location, 8 to 12 % are line 0 (made up by the compiler),
-//! about 3 % are in the wrapper around the generated code. So the honest claim is "these
-//! instructions carry the location of this Marigold construct", never "this construct costs
-//! N instructions". Nothing is dropped: the classes of [`ClassCounts`] add up to the number of
-//! instructions.
+//! programs (13 optimized x86-64 builds, 5 debug builds, 8 builds for other targets):
+//!
+//! | share of the instructions | optimized x86-64 | debug x86-64 | all 26 |
+//! |---|---|---|---|
+//! | [`RowClass::Mapped`] (inside a segment) | 0.0 to 1.7 % (median 0.1 %) | 0.3 to 0.7 % | 0.0 to 1.7 % |
+//! | located in the generated file at all (mapped, glue, line only, invalid) | 0.5 to 2.1 % | 1.3 to 1.6 % | 0.5 to 2.1 % |
+//! | [`RowClass::Library`] | 85 to 88 % | 79 to 80 % | 79 to 88 % |
+//! | [`RowClass::CompilerGenerated`] (line 0) | 10.4 to 11.0 % | 15.3 to 16.0 % | 8.3 to 16.0 % |
+//! | [`RowClass::Wrapper`] | 1.2 to 2.9 % | 2.7 to 3.2 % | 1.0 to 3.2 % |
+//!
+//! So the honest claim is "these instructions carry the location of this Marigold construct",
+//! never "this construct costs N instructions". Nothing is dropped: the classes of
+//! [`ClassCounts`] add up to the number of instructions. The numbers are those of the untrimmed
+//! listings (`coverage.json` of the test fixtures; a test pins them).
 //!
 //! # Where an instruction goes
 //!
@@ -50,11 +57,20 @@
 //! * [`AsmReport::viewer_lines`] builds the lines of the assembly pane of
 //!   [`crate::viewer`] ([`AsmLine`]): each mapped instruction carries the byte range of the
 //!   generated Rust of its innermost segment, and the viewer marks a line when that range
-//!   overlaps the focused segment, so an enclosing segment marks the instructions of all its
-//!   descendants;
+//!   overlaps a focused range. Marking is by **overlap of ranges, not by the segment tree**:
+//!   focusing a segment marks its own instructions and those of its descendants, and also the
+//!   instructions whose innermost segment *encloses* it (their range contains the focused
+//!   one). The marked lines are therefore a superset of the
+//!   [`inclusive`](SegmentCount::inclusive) count; for the exact set ask
+//!   [`AsmReport::runs`] with `inclusive: true`. (The viewer's `AsmLine` has no segment index,
+//!   and changing the merged viewer script was not part of this slice: the marking of the
+//!   enclosing segments' instructions is a decision for the CLI slice.)
 //! * [`crate::node_join::NodeJoin`] turns a telemetry node id into segment indexes; feed them
-//!   to [`AsmReport::for_segments`] for "how many instructions carry the location of this
-//!   node".
+//!   to [`AsmReport::for_segments`] for "how many instructions carry the location of these
+//!   segments". A node of [`node_join::Precision::Statement`](crate::node_join::Precision)
+//!   has no segment of its own: its segments are the enclosing statement's, so the count is
+//!   the statement's. Check [`NodeSegments::precision`](crate::node_join::NodeSegments::precision)
+//!   before showing the number as the node's.
 //!
 //! ```
 //! use marigold_grammar::asm::parse;
@@ -222,10 +238,13 @@ pub struct AsmReport {
     pub counts: ClassCounts,
     /// Why generated-file rows are unmapped, first seen first; the counts add up to
     /// [`ClassCounts::generated_unmapped`].
-    pub unmapped_reasons: Vec<(UnmappedReason, usize)>,
+    pub unmapped_reasons: Vec<UnmappedCount>,
     /// One entry per segment of the source map, same order (and so the same indexes as the
     /// segments of the emit document).
     pub segments: Vec<SegmentCount>,
+    /// The parser cut its input ([`crate::asm::AsmStats::truncated`]): every number here is
+    /// that of a prefix of the listing.
+    pub truncated: bool,
 }
 
 /// Maps listings with a [`Remapper`].
@@ -320,7 +339,7 @@ impl<'r, 'a> AsmMapper<'r, 'a> {
         let mut memo = Memo::new();
         let mut rows = Vec::with_capacity(listing.rows.len());
         let mut counts = ClassCounts::default();
-        let mut reasons: Vec<(UnmappedReason, usize)> = Vec::new();
+        let mut reasons: Vec<UnmappedCount> = Vec::new();
         let mut exclusive = vec![0usize; n];
         for row in &listing.rows {
             let (class, located) = match &row.loc {
@@ -340,9 +359,12 @@ impl<'r, 'a> AsmMapper<'r, 'a> {
                 }
                 RowClass::GeneratedUnmapped { reason } => {
                     counts.generated_unmapped += 1;
-                    match reasons.iter_mut().find(|(r, _)| *r == reason) {
-                        Some((_, c)) => *c += 1,
-                        None => reasons.push((reason, 1)),
+                    match reasons.iter_mut().find(|u| u.reason == reason) {
+                        Some(u) => u.instructions += 1,
+                        None => reasons.push(UnmappedCount {
+                            reason,
+                            instructions: 1,
+                        }),
                     }
                 }
                 RowClass::Wrapper => counts.wrapper += 1,
@@ -372,6 +394,7 @@ impl<'r, 'a> AsmMapper<'r, 'a> {
             counts,
             unmapped_reasons: reasons,
             segments,
+            truncated: false,
         }
     }
 }
@@ -508,6 +531,16 @@ impl AsmReport {
     /// instruction, the byte range of the generated Rust of its innermost segment. Every other
     /// class has no range: the viewer only marks what it can place. The ranges are those of
     /// `program`, which is [`crate::emit::EmitDocument::rust`] of the document the page shows.
+    ///
+    /// The viewer marks a line when its range *overlaps* the focused one, so focusing a segment
+    /// also marks the instructions of the segments that enclose it (see the module
+    /// documentation): a superset of [`SegmentCount::inclusive`]. Use [`runs`](Self::runs) for
+    /// the exact set.
+    ///
+    /// **Size.** One [`AsmLine`] (with its own `String`) is made for every row of `listing`, and
+    /// the page embeds them all. A real build has tens of thousands of rows (a 30 MiB listing,
+    /// 5.7 million rows, took 1.5 GB through `map`, [`AsmDocument::new`] and this method). Pass
+    /// the listing of the functions to be shown, not of the whole crate.
     pub fn viewer_lines(
         &self,
         listing: &AsmListing<'_>,
@@ -535,7 +568,6 @@ impl AsmReport {
     ) -> Vec<InstructionRun> {
         let mut runs: Vec<InstructionRun> = Vec::new();
         for (i, row) in listing.rows.iter().enumerate() {
-            visit(1);
             if !keep(i) {
                 continue;
             }
@@ -592,6 +624,9 @@ pub struct AsmSegment {
     pub kind: SegmentKind,
     /// Its Marigold source.
     pub source: EmitRange,
+    /// Its generated Rust, as in the emit document (`kind`, `source` and `generated` together
+    /// show that the document is paired with the right emit document).
+    pub generated: EmitRange,
     /// Instructions whose innermost segment this is.
     pub exclusive: usize,
     /// Those and the ones of its descendants.
@@ -646,12 +681,44 @@ pub struct UnmappedCount {
     pub instructions: usize,
 }
 
+impl UnmappedCount {
+    /// `instructions` rows that are unmapped for `reason`.
+    pub fn new(reason: UnmappedReason, instructions: usize) -> UnmappedCount {
+        UnmappedCount {
+            reason,
+            instructions,
+        }
+    }
+}
+
+/// How well the parser understood the listing; the counters of [`crate::asm::AsmStats`] that say
+/// whether the mapping can be trusted. All zero for the assembly of a compiler.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct ParseCounts {
+    /// Lines in the text that was read.
+    pub lines: usize,
+    /// Valid `.loc` / `.cv_loc` directives.
+    pub locs: usize,
+    /// Invalid `.loc` directives (their locations are missing from the rows).
+    pub bad_locs: usize,
+    /// Invalid `.file` directives.
+    pub bad_files: usize,
+    /// `.file` directives that disagree with an earlier one.
+    pub conflicting_files: usize,
+    /// Lines that are none of: blank, comment, label, directive, instruction.
+    pub unrecognized_lines: usize,
+}
+
 /// The `asm` document: what a viewer needs for the machine-code column.
 ///
 /// Version 1, separate from the emit document (whose version 1 does not change): a viewer joins
-/// the two by segment index. Keys: `version`, `dialect`, `target`, `profile`, `totals`,
-/// `unmapped_reasons`, `segments`, `symbols`; the keys of each part are the fields of the
-/// structs below. Counts are integers, ranges are [`EmitRange`]s like the ones of the emit
+/// the two by segment index. Keys: `version`, `dialect`, `target`, `profile`, `truncated`,
+/// `parse`, `totals`, `unmapped_reasons`, `segments`, `symbols`; the keys of each part are the
+/// fields of the structs below. **`truncated` true means that the parser cut its input
+/// ([`crate::asm::MAX_INPUT_BYTES`]) and every number is that of a prefix of the listing**;
+/// `parse` counts what the parser did not understand (all zero for the assembly of a
+/// compiler). Counts are integers, ranges are [`EmitRange`]s like the ones of the emit
 /// document. `segments` lists only segments with at least one instruction (inclusive), in
 /// segment order. `totals` add up to the number of instructions and `unmapped_reasons` to
 /// `totals.generated_unmapped`.
@@ -666,6 +733,10 @@ pub struct AsmDocument {
     pub target: Option<String>,
     /// `release` or `debug`, if known.
     pub profile: Option<String>,
+    /// The listing was cut at the parser's input limit: the mapping is partial.
+    pub truncated: bool,
+    /// What the parser did not understand.
+    pub parse: ParseCounts,
     /// Counts by class.
     pub totals: ClassCounts,
     /// Why generated rows are unmapped.
@@ -699,6 +770,7 @@ impl AsmDocument {
         demangle: &dyn Fn(&str) -> Option<String>,
     ) -> AsmDocument {
         let index = LineIndex::new(source);
+        let rust_index = LineIndex::new(&program.rust);
         let name_of = |s: Option<usize>| {
             s.and_then(|i| listing.symbols.get(i))
                 .map(|s| s.name.clone())
@@ -742,6 +814,7 @@ impl AsmDocument {
                 segment: i,
                 kind: segment.kind,
                 source: EmitRange::new(segment.source, &index),
+                generated: EmitRange::new(segment.source, &index),
                 exclusive: count.exclusive,
                 inclusive: count.inclusive,
                 runs,
@@ -770,15 +843,17 @@ impl AsmDocument {
             dialect: listing.dialect,
             target: target.map(str::to_string),
             profile: profile.map(str::to_string),
+            truncated: report.truncated,
+            parse: ParseCounts {
+                lines: 0,
+                locs: listing.stats.locs,
+                bad_locs: 0,
+                bad_files: listing.stats.bad_files,
+                conflicting_files: listing.stats.conflicting_files,
+                unrecognized_lines: listing.stats.unrecognized_lines,
+            },
             totals: report.counts.clone(),
-            unmapped_reasons: report
-                .unmapped_reasons
-                .iter()
-                .map(|&(reason, instructions)| UnmappedCount {
-                    reason,
-                    instructions,
-                })
-                .collect(),
+            unmapped_reasons: report.unmapped_reasons.clone(),
             segments,
             symbols,
         }
@@ -898,6 +973,7 @@ mod tests {
                 };
                 program.map.segments().len()
             ],
+            truncated: false,
         };
         let sets = [
             (
@@ -967,6 +1043,7 @@ mod tests {
             counts: ClassCounts::default(),
             unmapped_reasons: Vec::new(),
             segments: vec![SegmentCount::default(); program.map.segments().len()],
+            truncated: false,
         };
         assert!(report.runs(&listing, &program, 0, true).is_empty());
         assert!(report
