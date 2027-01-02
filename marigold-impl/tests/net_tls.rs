@@ -7,15 +7,16 @@ use marigold_impl::net::tls;
 use marigold_impl::net::tls::pki_types::ServerName;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-/// Write a self-signed certificate for `localhost` and its key to files.
+mod certificate;
+
+/// Write the test certificate for `localhost` and its key to files.
 fn self_signed(name: &str) -> (PathBuf, PathBuf) {
-    let certified = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
     let directory = std::env::temp_dir();
-    let certificate = directory.join(format!("marigold-{name}-{}.pem", std::process::id()));
-    let key = certificate.with_extension("key");
-    std::fs::write(&certificate, certified.cert.pem()).unwrap();
-    std::fs::write(&key, certified.signing_key.serialize_pem()).unwrap();
-    (certificate, key)
+    let path = directory.join(format!("marigold-{name}-{}.pem", std::process::id()));
+    let key = path.with_extension("key");
+    std::fs::write(&path, certificate::CERTIFICATE).unwrap();
+    std::fs::write(&key, certificate::KEY).unwrap();
+    (path, key)
 }
 
 /// Handshake over an in-memory connection and send a message from client to server.
