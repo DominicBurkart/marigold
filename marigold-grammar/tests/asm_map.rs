@@ -1869,6 +1869,32 @@ fn a_module_name_file_directive_does_not_touch_the_file_table() {
     assert_eq!(named_report.counts, plain_report.counts);
     assert!(named_listing.rows[0].loc.is_some());
     assert_eq!(named_report.rows[0].class, RowClass::Mapped);
+
+    let between =
+        format!("\t.file 1 \"/g\" \"gen.rs\"\nf:\n\t.loc 1 {l} {c}\n\t.file \"module\"\n\tnop\n");
+    let (between_listing, between_report) = map_listing(&program, NEST_SRC, &between);
+    assert_eq!(between_listing.rows.len(), 1);
+    assert_eq!(
+        between_listing.rows[0].loc, plain_listing.rows[0].loc,
+        "a module directive between a .loc and its instruction keeps the .loc"
+    );
+    assert_eq!(between_report.rows[0].class, RowClass::Mapped);
+}
+
+#[test]
+fn a_cut_listing_without_a_mapped_row_is_still_a_cut_document() {
+    let program = marigold_generate(NEST_SRC).unwrap();
+    let long = format!(
+        "\t.file 1 \"/g\" \"gen.rs\"\nf:\n\tnop\n{}",
+        "#".repeat(MAX_INPUT_BYTES)
+    );
+    let (listing, report) = map_listing(&program, NEST_SRC, &long);
+    assert!(listing.stats.truncated);
+    assert_eq!(report.counts.mapped, 0);
+    assert!(report.truncated);
+    let doc = AsmDocument::new(&listing, &report, &program, NEST_SRC, None, None, &|_| None);
+    assert!(doc.truncated);
+    assert_eq!(serde_json::to_value(&doc).unwrap()["truncated"], true);
 }
 
 fn rank(p: Precision) -> u8 {
