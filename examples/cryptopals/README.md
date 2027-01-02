@@ -121,6 +121,9 @@ Each program has these files:
 | `tests/<name>.rs`          | generator, oracle and tests              |
 | `docs/<name>.md`           | documentation of the program             |
 
+`shared/prelude.marigold` holds the text of the AES functions that more
+than one program repeats. No program reads it.
+
 `build.rs` calls the helper crate `examples/collection_build`, which
 every collection uses. The helper finds every `programs/*.marigold` and
 generates a module `cryptopals::<name>` with the program's `struct`s and
@@ -155,8 +158,11 @@ appear in `aes_in_ecb_mode`, `cbc_mode` and, for the forward direction,
 text score in two. Each copy is tested through its own program: the tests
 of the inverse cipher's functions are one macro in `tests/common/mod.rs`
 that two test files expand. #502 lists importing functions under "Not
-proposed". The helper can check such copies against one file,
-`shared/prelude.marigold`; this collection does not use that check.
+proposed". `tests/layout.rs` fails if a program's function differs from
+the one of the same name in `shared/prelude.marigold`, which holds the
+shared AES functions. It does not check the text score, or `key` and
+`hex_digit`, even between the AES programs: the check goes by name, and
+other programs define those names differently.
 
 ## Writing a program
 
