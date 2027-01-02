@@ -1,3 +1,5 @@
+#![cfg(not(target_family = "wasm"))]
+
 use marigold_grammar::asm::{parse, AsmListing, AsmRow};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -482,6 +484,10 @@ fn runnable() -> Option<bool> {
     }
 }
 
+fn accept(what: &str, tally: &Tally) {
+    assert!(enough(tally), "{what}: too little compared: {tally:?}");
+}
+
 #[test]
 fn rows_agree_with_the_line_table_llvm_builds_from_the_same_assembly() {
     let Some(require) = runnable() else { return };
@@ -494,7 +500,7 @@ fn rows_agree_with_the_line_table_llvm_builds_from_the_same_assembly() {
             Err(reason) => return report_skip(&reason, &mut std::io::stderr()),
         };
         eprintln!("asm_dwarf_crosscheck {flags:?}: {tally:?}");
-        assert!(enough(&tally), "{what}: too little compared: {tally:?}");
+        accept(&what, &tally);
     }
 }
 
@@ -1114,6 +1120,33 @@ fn a_disagreement_is_an_error_when_the_cross_check_is_required() {
 }
 
 #[test]
+#[should_panic(expected = "[\"-O\"]: too little compared: Tally { expected: 2, compared: 1,")]
+fn a_tally_that_is_not_enough_is_a_failure() {
+    accept(
+        "[\"-O\"]",
+        &Tally {
+            expected: 2,
+            compared: 1,
+            rows: 1,
+            with_loc: 1,
+        },
+    );
+}
+
+#[test]
+fn a_tally_that_is_enough_is_accepted() {
+    accept(
+        "build",
+        &Tally {
+            expected: 1,
+            compared: 1,
+            rows: 1,
+            with_loc: 1,
+        },
+    );
+}
+
+#[test]
 fn a_stale_work_directory_is_emptied_first() {
     let stale = work_path("stale-dir");
     std::fs::create_dir_all(&stale).unwrap();
@@ -1308,5 +1341,95 @@ mod stubs {
             message.contains("exit status: 7"),
             "the inputs were in place: {message}"
         );
+    }
+}
+
+#[cfg(unix)]
+mod required_mode_end_to_end {
+    use super::*;
+
+    const E2E: [&str; 2] = [
+        "rows_agree_with_the_line_table_llvm_builds_from_the_same_assembly",
+        "a_hand_written_listing_with_sections_and_pending_locations_agrees_with_llvm",
+    ];
+
+    fn rerun(test: &str, require: &str, path: &str) -> (bool, String) {
+        let out = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", test, "--nocapture", "--test-threads=1"])
+            .env(REQUIRE, require)
+            .env("PATH", path)
+            .output()
+            .unwrap();
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stderr).into_owned()
+                + &String::from_utf8_lossy(&out.stdout),
+        )
+    }
+
+    fn on_path(name: &str) -> Option<PathBuf> {
+        let path = std::env::var_os("PATH")?;
+        std::env::split_paths(&path)
+            .map(|dir| dir.join(name))
+            .find(|candidate| candidate.is_file())
+    }
+
+    #[test]
+    fn the_switch_decides_between_a_skip_and_a_failure_for_a_missing_tool() {
+        for test in E2E {
+            let (ok, text) = rerun(test, "1", "");
+            assert!(!ok, "{test}: {text}");
+            assert!(
+                text.contains("T8_REQUIRE_LLVM is set and the cross-check cannot run"),
+                "{test}: {text}"
+            );
+            for off in ["", "0"] {
+                let (ok, text) = rerun(test, off, "");
+                assert!(ok, "{test}: {text}");
+                assert!(
+                    text.contains("SKIP asm_dwarf_crosscheck:"),
+                    "{test}: {text}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_switch_decides_between_a_skip_and_a_failure_for_a_tool_that_fails() {
+        if runnable().is_none() {
+            return;
+        }
+        let work = workspace("required-mode-stub").unwrap();
+        let bin = work.0.join("bin");
+        io(std::fs::create_dir_all(&bin), "the stub directory").unwrap();
+        let failing = on_path("false").expect("a program that always exits with 1");
+        std::os::unix::fs::symlink(failing, bin.join("llvm-mc")).unwrap();
+        let path = format!(
+            "{}:{}",
+            bin.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        for test in E2E {
+            let (ok, text) = rerun(test, "1", &path);
+            assert!(!ok, "{test}: {text}");
+            assert!(
+                text.contains("T8_REQUIRE_LLVM is set and a tool failed on"),
+                "{test}: {text}"
+            );
+            assert!(
+                text.contains("llvm-mc failed (exit status: 1)"),
+                "{test}: {text}"
+            );
+            let (ok, text) = rerun(test, "", &path);
+            assert!(ok, "{test}: {text}");
+            assert!(
+                text.contains("SKIP asm_dwarf_crosscheck:"),
+                "{test}: {text}"
+            );
+            assert!(
+                text.contains("llvm-mc failed (exit status: 1)"),
+                "{test}: {text}"
+            );
+        }
     }
 }

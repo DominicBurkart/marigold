@@ -1,6 +1,6 @@
 """Mutation harness for marigold-grammar/tests/asm_dwarf_crosscheck.rs (slice 3 of T8).
 
-Two groups.
+Three groups.
 
 H: mutants of the helpers in the test file itself (the readers of the llvm-dwarfdump and objdump
    text, the nop filter, the comparison, the skip gate). They must die in the hermetic tests of the
@@ -8,6 +8,9 @@ H: mutants of the helpers in the test file itself (the readers of the llvm-dwarf
 E: mutants of the parser (asm.rs, the patterns of mutate.py) that only the end-to-end test is asked
    to catch: it runs alone with T8_REQUIRE_LLVM=1, so a missing tool is a failure and cannot pass
    for a kill. A mutant of this group that survives is listed with the reason.
+G: mutants of the glue between the switch and the tests (whether T8_REQUIRE_LLVM is read, honoured
+   and reported). The tests that re-run the test binary with the switch set and unset, with no
+   tool on the PATH and with an llvm-mc that fails, must kill them.
 
 usage: CARGO_TARGET_DIR=/scratch/target python3 -I mutate_xcheck.py [name-prefix ...]
 """
@@ -37,6 +40,10 @@ def h(name, old, new):
 
 def e(name, path, old, new):
     M.append((name, "E", path, old, new))
+
+
+def g(name, old, new):
+    M.append((name, "G", XC, old, new))
 
 
 h("H01 flags are read from a later column", "let flags = &f[4..];", "let flags = &f[8..];")
@@ -117,6 +124,15 @@ e("E02 the line is off by one", ASM, "        line: number(c.token()?)?,\n      
 e("E03 the file id of a loc is not kept", ASM, "            file: parsed.file,\n            line: parsed.line,", "            file: 1,\n            line: parsed.line,")
 
 
+g("X24 the switch is never honoured once the environment is fine", "        None => Some(require),", "        None => Some(false),")
+g("X25 the switch is never read", "    let require = require_from(std::env::var(REQUIRE).ok().as_deref());\n    match gate", "    let require = false;\n    match gate")
+g("X26 the skip is never printed", "            report_skip(&reason, &mut std::io::stderr());\n            None", "            let _ = reason;\n            None")
+g("X27 the build test settles as not required", "let tally = match settle(&what, outcome, require) {", "let tally = match settle(&what, outcome, false) {")
+g("X28 the hand-written test settles as not required", 'settle("the hand-written listing", outcome, require)', 'settle("the hand-written listing", outcome, false)')
+g("X29 a skip of the build test is silent", "            Err(reason) => return report_skip(&reason, &mut std::io::stderr()),\n        };\n        eprintln!", "            Err(_) => return,\n        };\n        eprintln!")
+g("X30 the build test does not check that enough was compared", "        accept(&what, &tally);\n", "")
+g("X31 accept takes anything", "    assert!(enough(tally),", "    assert!(true || enough(tally),")
+
 CAND = "    fn candidate(&mut self, line: usize, s: &'a str) {\n"
 e("P09 the loc of a new section starts from the previous section's", ASM, "        self.previous = Some(std::mem::replace(&mut self.current, id));", "        let old = self.sections[self.current].loc;\n        self.previous = Some(std::mem::replace(&mut self.current, id));\n        if self.sections[self.current].loc.is_none() { self.sections[self.current].loc = old; }")
 e("P10 a pending loc survives a section switch", ASM, "        if id != self.current {\n            self.pending = None;\n        }", "")
@@ -133,6 +149,8 @@ for mn in ["movb", "jne", "testb", "andb", "sete", "shrq", "jb", "xorb", "movabs
 def tests(group):
     if group == "H":
         return CMD + " -- " + " ".join("--skip " + t for t in E2E), dict(ENV)
+    if group == "G":
+        return CMD + " -- the_switch_decides a_tally_that", dict(ENV)
     return CMD + " -- " + " ".join(E2E), dict(ENV, T8_REQUIRE_LLVM="1")
 
 
