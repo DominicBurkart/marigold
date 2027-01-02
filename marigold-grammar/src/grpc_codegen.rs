@@ -140,7 +140,7 @@ pub(crate) fn serve_output(pair: Pair<'_, Rule>) -> Result<OutputFunctionNode, S
 mod tests {
     use crate::marigold_parse;
 
-    const STRUCT: &str = "struct R { a: u8 }\n";
+    const STRUCT: &str = "struct R { a: u8 = 1 }\n";
 
     #[test]
     fn source_and_sink_generate_runtime_calls() {
