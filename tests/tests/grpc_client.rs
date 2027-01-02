@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures::{Stream, StreamExt};
+use marigold::m;
 use marigold::marigold_impl::net::grpc::client::{call, send, sink, ClientOptions};
 use marigold::marigold_impl::net::grpc::{Code, Error};
 use tokio::sync::mpsc;
@@ -268,4 +269,62 @@ async fn tls_verifies_the_server() {
     let items = replies(watch, Empty {}, ClientOptions::default()).await;
     assert!(matches!(items[..], [Err(Error::Connect(_))]), "{items:?}");
     std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[tokio::test]
+async fn a_marigold_program_calls_and_sends() {
+    let (seen_by, mut seen) = mpsc::unbounded_channel();
+    let incoming = TcpIncoming::bind("127.0.0.1:27171".parse().unwrap()).unwrap();
+    let router = Server::builder().add_service(CollectorServer::new(Peer(seen_by)));
+    tokio::spawn(router.serve_with_incoming(incoming));
+
+    let sensors = m! {
+        struct Reading {
+            sensor: u32,
+            value: i64,
+            label: string_16
+        }
+
+        fn sensor_of(r: Reading) -> u32 {
+            r.sensor
+        }
+
+        fn five() -> Reading {
+            Reading {
+                sensor: 5,
+                value: 0,
+                label: Default::default(),
+            }
+        }
+
+        std.net.grpc.call("http://127.0.0.1:27171/interop.Collector/Watch", struct=Reading)
+            .ok_or_panic()
+            .std.net.grpc.send("http://127.0.0.1:27171/interop.Collector/PushAll", timeout_ms=5000)
+
+        std.net.grpc.call(
+            "http://127.0.0.1:27171/interop.Collector/Push",
+            struct=Reading,
+            request=five
+        )
+        .ok_or_panic()
+        .map(sensor_of)
+        .return
+    }
+    .await
+    .collect::<Vec<u32>>()
+    .await;
+
+    assert_eq!(sensors, [0]);
+    let mut all = Vec::new();
+    for _ in 0..4 {
+        all.push(within(seen.recv()).await.unwrap());
+    }
+    all.retain(|s| *s != Seen::Message(5));
+    assert_eq!(all, [Seen::Message(1), Seen::Message(2), Seen::Finished]);
+}
+
+async fn within<T>(future: impl std::future::Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(10), future)
+        .await
+        .expect("timed out")
 }

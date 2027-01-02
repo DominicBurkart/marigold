@@ -135,7 +135,10 @@ pub fn marigold_required_features(s: &str) -> Vec<&'static str> {
             pairs.flatten().any(|pair| {
                 matches!(
                     pair.as_rule(),
-                    parser::Rule::grpc_serve_input | parser::Rule::grpc_serve_output
+                    parser::Rule::grpc_serve_input
+                        | parser::Rule::grpc_serve_output
+                        | parser::Rule::grpc_call_input
+                        | parser::Rule::grpc_send_output
                 )
             })
         });

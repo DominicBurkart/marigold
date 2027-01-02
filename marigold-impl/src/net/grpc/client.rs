@@ -55,6 +55,15 @@ const DEFAULT_MAX_MESSAGE_BYTES: usize = 64 * 1024;
 const DEFAULT_DEADLINE: Duration = Duration::from_secs(30);
 const DEFAULT_BUFFER: usize = 64;
 
+/// The request of a `std.net.grpc.call` that names none: a message without fields.
+pub struct Empty {}
+
+impl Serialize for Empty {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serde::ser::SerializeStruct::end(serializer.serialize_struct("Empty", 0)?)
+    }
+}
+
 /// Options for [`call`] and [`send`].
 #[derive(Debug, Clone, Default)]
 pub struct ClientOptions {

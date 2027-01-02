@@ -1580,7 +1580,9 @@ fn describe_stream_fn(kind: &StreamFunctionKind) -> String {
 
 /// How a description names the sink of a stream that does not return.
 fn sink_name(out: &crate::nodes::OutputFunctionNode) -> &'static str {
-    if out.stream_prefix.contains(crate::grpc_codegen::RUNTIME) {
+    if out.stream_prefix.contains("::net::grpc::client::") {
+        "std.net.grpc.send(...)"
+    } else if out.stream_prefix.contains(crate::grpc_codegen::RUNTIME) {
         "std.net.grpc.serve(...)"
     } else {
         "write_file(...)"

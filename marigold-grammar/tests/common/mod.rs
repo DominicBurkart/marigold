@@ -79,6 +79,8 @@ pub const RULE_KINDS: &[(&str, Option<K>)] = &[
     ("write_file_fn", Some(K::OutputWriteFile)),
     ("grpc_serve_input", Some(K::InputGrpcServe)),
     ("grpc_serve_output", Some(K::OutputGrpcServe)),
+    ("grpc_call_input", Some(K::InputGrpcCall)),
+    ("grpc_send_output", Some(K::OutputGrpcSend)),
 ];
 
 fn rule_kind(rule: Rule) -> Option<K> {
@@ -139,7 +141,7 @@ pub fn expected_nested(src: &str) -> Option<Vec<Exp>> {
                     if p.as_rule() == Rule::output_function {
                         writes_file = matches!(
                             p.into_inner().next().unwrap().as_rule(),
-                            Rule::write_file_fn | Rule::grpc_serve_output
+                            Rule::write_file_fn | Rule::grpc_serve_output | Rule::grpc_send_output
                         );
                     }
                 }
