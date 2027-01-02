@@ -43,3 +43,33 @@ impl Decoder for RawCodec {
         Ok(Some(src.copy_to_bytes(src.remaining())))
     }
 }
+
+/// [`RawCodec`] for a request stream that can be given up: encoding `None` fails, which
+/// resets the call.
+#[derive(Clone, Copy, Default)]
+pub(super) struct AbortableCodec;
+
+impl Codec for AbortableCodec {
+    type Encode = Option<Bytes>;
+    type Decode = Bytes;
+    type Encoder = AbortableCodec;
+    type Decoder = RawCodec;
+
+    fn encoder(&mut self) -> AbortableCodec {
+        AbortableCodec
+    }
+
+    fn decoder(&mut self) -> RawCodec {
+        RawCodec
+    }
+}
+
+impl Encoder for AbortableCodec {
+    type Item = Option<Bytes>;
+    type Error = Status;
+
+    fn encode(&mut self, item: Option<Bytes>, buf: &mut EncodeBuf<'_>) -> Result<(), Status> {
+        let message = item.ok_or_else(|| Status::cancelled("the request stream was given up"))?;
+        RawCodec.encode(message, buf)
+    }
+}

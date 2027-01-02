@@ -87,7 +87,7 @@ use tonic::{Code, Response, Status, Streaming};
 use super::codec::RawCodec;
 use super::incoming::incoming;
 use super::request::Pending;
-use super::{split_target, Error, ReplyHandle, Request};
+use super::{describe, split_target, Error, ReplyHandle, Request};
 use crate::protobuf::Message;
 
 const DEFAULT_BUFFER: usize = 64;
@@ -353,18 +353,6 @@ impl Running {
             self.task.abort();
         }
     }
-}
-
-/// An error with its causes, which tonic's `Display` leaves out.
-fn describe(error: &dyn std::error::Error) -> String {
-    let mut text = error.to_string();
-    let mut source = error.source();
-    while let Some(cause) = source {
-        text.push_str(": ");
-        text.push_str(&cause.to_string());
-        source = cause.source();
-    }
-    text
 }
 
 struct State<T> {
