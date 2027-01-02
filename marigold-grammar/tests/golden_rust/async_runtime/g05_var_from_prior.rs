@@ -2,7 +2,7 @@ async {
     use ::marigold::marigold_impl::*;
     let mut x = {use ::marigold::marigold_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(::marigold::marigold_impl::futures::stream::iter(0..5))};
 
-let mut y = {use ::marigold::marigold_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(x.get().map(|v| async move { if g(v) { Some(v) } else { None } }).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)).filter_map(|v| v))};
+let mut y = {use ::marigold::marigold_impl::*; ::marigold::marigold_impl::multi_consumer_stream::MultiConsumerStream::new(x.get().map(|v| async move { if g(v) { Some(v) } else { None } }).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)).filter_map(|v| ::marigold::marigold_impl::futures::future::ready(v)))};
 
 let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; y.get()});
 let stream_variable_runners_0 = Box::pin({

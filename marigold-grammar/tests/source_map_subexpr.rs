@@ -121,16 +121,13 @@ fn expected_fn_text(kind: K, slice: &str) -> String {
         K::StreamMap if TOKIO_LIKE => format!("map(|v| async move {{{}(v)}}).{BUF}", a[0]),
         K::StreamMap => format!("map({})", a[0]),
         K::StreamFilter if TOKIO_LIKE => format!(
-            "map(|v| async move {{ if {}(v) {{ Some(v) }} else {{ None }} }}).{BUF}.filter_map(|v| v)",
+            "map(|v| async move {{ if {}(v) {{ Some(v) }} else {{ None }} }}).{BUF}.filter_map(|v| ::marigold::marigold_impl::futures::future::ready(v))",
             a[0]
         ),
         K::StreamFilter => format!(
             "filter(|v| ::marigold::marigold_impl::futures::future::ready({}(v.clone())))",
             a[0]
         ),
-        K::StreamFilterMap if TOKIO_LIKE => {
-            format!("filter_map(|v| async move {{ {}(v) }})", a[0])
-        }
         K::StreamFilterMap => format!(
             "filter_map(|v| ::marigold::marigold_impl::futures::future::ready({}(v)))",
             a[0]
@@ -979,8 +976,11 @@ fn t2_g02b_literal_text_with_a_runtime_feature() {
         .map(|s| gtext(&g, s))
         .collect();
     assert_eq!(texts[1], "map(|v| async move {f(v)}).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2))");
-    assert_eq!(texts[2], "map(|v| async move { if g(v) { Some(v) } else { None } }).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)).filter_map(|v| v)");
-    assert_eq!(texts[3], "filter_map(|v| async move { h(v) })");
+    assert_eq!(texts[2], "map(|v| async move { if g(v) { Some(v) } else { None } }).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)).filter_map(|v| ::marigold::marigold_impl::futures::future::ready(v))");
+    assert_eq!(
+        texts[3],
+        "filter_map(|v| ::marigold::marigold_impl::futures::future::ready(h(v)))"
+    );
 }
 
 #[test]

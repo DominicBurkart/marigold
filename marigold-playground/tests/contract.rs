@@ -243,3 +243,20 @@ fn build_info_names_the_version_and_the_features_in_effect() {
         assert!(features.contains(&"io"));
     }
 }
+
+#[test]
+fn block_comments_nest_like_they_do_in_rust() {
+    let source = "range(0, 3) /* a /* b */ c */ .return";
+    let comments: Vec<String> = classified(source)
+        .into_iter()
+        .filter(|(_, class)| *class == TokenClass::Comment)
+        .map(|(text, _)| text)
+        .collect();
+    assert_eq!(comments, ["/* a /* b */ c */"]);
+    let unterminated = classified("range(0, 3) /* a /* b */ c");
+    let comment = unterminated
+        .iter()
+        .find(|(_, class)| *class == TokenClass::Comment)
+        .expect("an unterminated comment is still a comment token");
+    assert_eq!(comment.0, "/* a /* b */ c");
+}

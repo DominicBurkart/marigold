@@ -54,7 +54,7 @@ fn marigold_run(sandbox: &Sandbox, program: &Path) -> Output {
     let rustup_home = std::env::var_os("RUSTUP_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| real_home().join(".rustup"));
-    let shared_target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("run-cli-target");
+    let shared_target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cli-target");
     Command::new(env!("CARGO_BIN_EXE_marigold"))
         .arg("run")
         .arg("--unoptimized")

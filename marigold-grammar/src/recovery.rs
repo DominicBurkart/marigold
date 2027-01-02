@@ -42,18 +42,14 @@ pub(crate) fn top_level_chunks(src: &str) -> Vec<Range<usize>> {
             b'"' => in_string = true,
             b'(' | b'[' | b'{' => depth += 1,
             b')' | b']' | b'}' => depth = depth.saturating_sub(1),
-            b'/' if depth > 0 && bytes.get(i + 1) == Some(&b'/') => {
+            b'/' if bytes.get(i + 1) == Some(&b'/') => {
                 while i < bytes.len() && bytes[i] != b'\n' {
                     i += 1;
                 }
                 continue;
             }
-            b'/' if depth > 0 && bytes.get(i + 1) == Some(&b'*') => {
-                i += 2;
-                while i < bytes.len() && !(bytes[i] == b'*' && bytes.get(i + 1) == Some(&b'/')) {
-                    i += 1;
-                }
-                i += 2;
+            b'/' if bytes.get(i + 1) == Some(&b'*') => {
+                i += crate::sub_spans::block_comment_len(&src[i..]).unwrap_or(bytes.len() - i);
                 continue;
             }
             b'\'' if depth > 0 => {

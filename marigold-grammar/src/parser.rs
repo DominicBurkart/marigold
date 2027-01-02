@@ -112,7 +112,7 @@ impl PestParser {
     /// `Rule::expr` never nests and `PestAstBuilder::build_program` produces one
     /// `TypedExpression` per `Rule::expr`, so this list is parallel to the builder's
     /// output: the range of `expressions[i]` is `ranges[i]`. A stream variable's
-    /// `expr` pair includes its trailing whitespace, which is trimmed here.
+    /// `expr` pair includes the blanks and comments that follow it, which are trimmed here.
     fn expr_ranges(pairs: &pest::iterators::Pairs<'_, Rule>) -> Vec<crate::diagnostics::ByteRange> {
         #[cfg(test)]
         crate::source_map::count_ranges_computed();
@@ -122,7 +122,7 @@ impl PestParser {
             .filter(|p| p.as_rule() == Rule::expr)
             .map(|p| crate::diagnostics::ByteRange {
                 start: p.as_span().start(),
-                end: p.as_span().start() + p.as_str().trim_end().len(),
+                end: crate::sub_spans::content_end(&p),
             })
             .collect()
     }
