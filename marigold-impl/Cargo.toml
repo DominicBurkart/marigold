@@ -52,7 +52,8 @@ opentelemetry_sdk = { version = "=0.33.0", default-features = false, features = 
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 rustls = { version = "0.23.25", default-features = false, features = ["aws_lc_rs", "logging", "prefer-post-quantum", "std", "tls12"], optional = true }
-rustls-platform-verifier = { version = "0.6", optional = true }
+# 0.7 or later: 0.6 never consults the extra roots for a self-signed certificate on Windows.
+rustls-platform-verifier = { version = "0.7", optional = true }
 tokio = { version = "1", default-features = false, optional = true, features = ["full"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
