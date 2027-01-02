@@ -1,7 +1,8 @@
 //! [JSON:API 1.1](https://jsonapi.org/format/1.1/) documents.
 //!
 //! [`DocumentReader`] and [`DocumentWriter`] work over any [`tokio::io::AsyncRead`] and
-//! [`tokio::io::AsyncWrite`]; [`read_file`] and [`write_file`] are what marigold programs use.
+//! [`tokio::io::AsyncWrite`] (feature `json`); `read_file` and `write_file` (feature `io`) are
+//! what marigold programs use. Documents are split by [`crate::json`].
 //!
 //! # How resources map to items
 //!
@@ -23,16 +24,21 @@
 //! # What is not supported
 //!
 //! `relationships`, `included`, `links` and `meta` are not surfaced to items and are never
-//! written. `included` is checked to be an array of objects and then discarded. Unrecognized
+//! written. `included` is checked to be an array of objects and then discarded; together with the other
+//! top-level members beside `data` it must fit in the size bound of one resource. Unrecognized
 //! members are ignored, as the specification requires.
 mod read;
 mod write;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "io"))]
 mod tests;
 
-pub use read::{read_file, DocumentReader, ErrorObject, ReadError};
-pub use write::{write_file, DocumentWriter, WriteError};
+#[cfg(feature = "io")]
+pub use read::read_file;
+pub use read::{DocumentReader, ErrorObject, ReadError};
+#[cfg(feature = "io")]
+pub use write::write_file;
+pub use write::{DocumentWriter, WriteError};
 
 /// Whether `name` is a valid JSON:API member name (also required of `type` values).
 fn is_member_name(name: &str) -> bool {

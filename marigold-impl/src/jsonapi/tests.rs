@@ -1,4 +1,5 @@
 use super::*;
+use crate::json;
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 
@@ -115,7 +116,7 @@ async fn truncated_data_yields_the_complete_resources_then_an_err() {
     let items = read::<Article>(doc).await;
     assert!(matches!(
         items.as_slice(),
-        [Ok(_), Err(ReadError::Syntax(_))]
+        [Ok(_), Err(ReadError::Json(json::Error::Document { .. }))]
     ));
 }
 
@@ -232,6 +233,20 @@ async fn rejects_items_that_cannot_be_resources() {
     assert!(write(&[BadName { id: 1, _a: 1 }], None).await.is_err());
     assert!(write(&[1], None).await.is_err());
     assert!(write(&[article(1, "a")], Some("a/b")).await.is_err());
+}
+
+#[tokio::test]
+async fn a_resource_over_the_size_bound_does_not_end_the_stream() {
+    let big = "x".repeat(100);
+    let doc = format!(
+        r#"{{"data":[{{"type":"a","id":"1","attributes":{{"title":"{big}"}}}},{{"type":"a","id":"2","attributes":{{"title":"ok"}}}}]}}"#
+    );
+    let items: Vec<Result<Article, _>> = DocumentReader::new(doc.as_bytes())
+        .max_element_bytes(80)
+        .into_stream()
+        .collect()
+        .await;
+    assert!(matches!(items.as_slice(), [Err(ReadError::Json(_)), Ok(_)]));
 }
 
 #[tokio::test]

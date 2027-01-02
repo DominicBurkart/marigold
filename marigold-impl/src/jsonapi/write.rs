@@ -1,13 +1,7 @@
 use super::{is_member_name, Members};
-#[cfg(target_family = "wasm")]
-use crate::blocking_fs as fs;
-use crate::writer::Writer;
-use async_compression::tokio::write::GzipEncoder;
+#[cfg(feature = "io")]
 use futures::{Stream, StreamExt};
 use serde::ser::{Impossible, Serialize, Serializer};
-use std::path::Path;
-#[cfg(not(target_family = "wasm"))]
-use tokio::fs;
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 
 const HEADER: &str = r#"{"jsonapi":{"version":"1.1"},"data":["#;
@@ -262,6 +256,7 @@ impl Serializer for NameProbe {
     }
 }
 
+#[cfg(feature = "io")]
 async fn write_all<S, W>(items: S, output: W, default_type: Option<&str>)
 where
     S: Stream,
@@ -292,6 +287,7 @@ where
 ///
 /// Panics if the file cannot be written or an item cannot be a resource, like `write_file`
 /// with `csv`.
+#[cfg(feature = "io")]
 pub fn write_file<S>(
     items: S,
     path: &'static str,
@@ -302,8 +298,9 @@ where
     S: Stream,
     S::Item: Serialize,
 {
+    use crate::tokio::fs;
     futures::stream::once(async move {
-        if let Some(parent) = Path::new(path).parent() {
+        if let Some(parent) = std::path::Path::new(path).parent() {
             fs::create_dir_all(parent)
                 .await
                 .expect("could not create parent directory for output file");
@@ -311,9 +308,10 @@ where
         let file = fs::File::create(path)
             .await
             .expect("Could not write to file");
-        let output = tokio::io::BufWriter::new(Writer::file(file));
+        let output = tokio::io::BufWriter::new(crate::writer::Writer::file(file));
         if gzip {
-            write_all(items, GzipEncoder::new(output), default_type).await;
+            let encoder = async_compression::tokio::write::GzipEncoder::new(output);
+            write_all(items, encoder, default_type).await;
         } else {
             write_all(items, output, default_type).await;
         }
