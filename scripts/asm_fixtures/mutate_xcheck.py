@@ -24,6 +24,10 @@ if "CARGO_TARGET_DIR" not in ENV:
 CMD = "cargo test --no-fail-fast -p marigold-grammar --test asm_dwarf_crosscheck"
 E2E = ["rows_agree_with_the_line_table_llvm_builds_from_the_same_assembly", "a_hand_written_listing_with_sections"]
 
+EQUIVALENT = {
+    "H52": "on an x86_64 Linux host (the only host that runs the end-to-end tests) the mutant changes nothing; the test compares host_ok() with the host and kills it anywhere else",
+}
+
 M = []
 
 
@@ -164,6 +168,9 @@ if __name__ == "__main__":
         print(f"{name}: {status}", flush=True)
         results.append((name, status))
     killed = sum(1 for _, s in results if s.startswith("killed"))
-    survived = [n for n, s in results if s == "SURVIVED"]
+    survived = [n for n, s in results if s == "SURVIVED" and n.split()[0] not in EQUIVALENT]
+    for n, s in results:
+        if s == "SURVIVED" and n.split()[0] in EQUIVALENT:
+            print("EQUIVALENT:", n, "-", EQUIVALENT[n.split()[0]])
     other = [(n, s) for n, s in results if s != "SURVIVED" and not s.startswith("killed")]
     print(f"{killed} killed, {len(survived)} survived {survived}, other {other}")

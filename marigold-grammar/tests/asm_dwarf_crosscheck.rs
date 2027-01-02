@@ -374,6 +374,15 @@ fifth:
 \t.globl\tfourth
 fourth:
 \tretq
+\t.text
+\t.loc\t2 50 6
+\t.globl\tsixth
+sixth:
+\tretq
+\t.section\t.text.second,\"ax\",@progbits
+\t.loc\t1 60 1
+\taddq\t$2, %rax
+\tretq
 ";
 
 struct Work(PathBuf);
@@ -500,10 +509,10 @@ fn a_hand_written_listing_with_sections_and_pending_locations_agrees_with_llvm()
     assert_eq!(
         tally,
         Tally {
-            expected: 5,
-            compared: 5,
-            rows: 11,
-            with_loc: 8
+            expected: 6,
+            compared: 6,
+            rows: 14,
+            with_loc: 11
         }
     );
 }
@@ -833,6 +842,14 @@ fn a_symbol_only_one_side_lists_is_a_disagreement() {
     assert!(
         compare(&parse(&nops_only), &insns, &seqs, &paths).is_ok(),
         "a symbol of padding only is not a symbol"
+    );
+    let padded = disassembly(&format!(
+        "{CANNED_OBJDUMP}\n0000000000001050 <pad>:\n    1050:\tnop\n    1051:\tnopl   0x0(%rax)\n"
+    ));
+    assert!(padded.contains_key("pad"));
+    assert!(
+        compare(&parse(ASM), &padded, &seqs, &paths).is_ok(),
+        "nor is one of objdump's"
     );
 }
 
