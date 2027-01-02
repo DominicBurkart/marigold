@@ -1,12 +1,21 @@
-//! `std.net.http`. [`server`] is the runtime behind `std.net.http.serve` and
-//! `std.net.http.publish`.
+//! `std.net.http`. The `server` module is the runtime behind `std.net.http.serve` and
+//! `std.net.http.publish` (feature `net-http-server`), the `client` module the one behind
+//! `std.net.http.get` and `std.net.http.post` (feature `net-http`).
 
 use std::fmt;
 use std::pin::Pin;
 
 use futures::stream::Stream;
 
+#[cfg(feature = "net-http")]
+pub mod client;
+// Each side uses a part of it.
+#[cfg_attr(
+    not(all(feature = "net-http", feature = "net-http-server")),
+    allow(dead_code)
+)]
 mod codec;
+#[cfg(feature = "net-http-server")]
 pub mod server;
 
 /// A boxed stream of items or errors, as returned by the inputs.
@@ -39,6 +48,15 @@ pub enum Error {
     Transport(String),
     /// A value could not be encoded.
     Encode(String),
+    /// A body could not be decoded, or is larger than allowed.
+    Decode(String),
+    /// The server answered with a status other than 2xx.
+    Status {
+        /// The status code.
+        status: u16,
+        /// The URL, without credentials or query.
+        url: String,
+    },
 }
 
 impl fmt::Display for Error {
@@ -47,6 +65,8 @@ impl fmt::Display for Error {
             Error::Config(message) => write!(f, "invalid HTTP configuration: {message}"),
             Error::Transport(message) => write!(f, "HTTP transport error: {message}"),
             Error::Encode(message) => write!(f, "could not encode an HTTP body: {message}"),
+            Error::Decode(message) => write!(f, "could not decode an HTTP body: {message}"),
+            Error::Status { status, url } => write!(f, "HTTP status {status} from {url}"),
         }
     }
 }

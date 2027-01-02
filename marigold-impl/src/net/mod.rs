@@ -9,5 +9,8 @@ compile_error!(
 #[cfg(not(target_family = "wasm"))]
 pub mod tls;
 
-#[cfg(all(feature = "net-http-server", not(target_family = "wasm")))]
+#[cfg(all(
+    any(feature = "net-http", feature = "net-http-server"),
+    not(target_family = "wasm")
+))]
 pub mod http;

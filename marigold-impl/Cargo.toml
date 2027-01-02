@@ -19,10 +19,12 @@ io = ["json", "dep:tokio", "tokio/io-util", "dep:csv-async", "dep:async-compress
 net = ["io", "dep:rustls", "dep:rustls-platform-verifier"]
 # `std.net.http.serve` and `std.net.http.publish` over HTTP/1.1.
 net-http-server = ["net", "dep:bytes", "dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:tokio-rustls"]
+# `std.net.http.get` and `std.net.http.post`.
+net-http = ["net", "dep:bytes", "dep:reqwest"]
 # HTTP/2 for `std.net.http`: `version=2`, and negotiation when no version is asked for.
-net-http2 = ["net", "hyper?/http2", "hyper-util?/http2"]
+net-http2 = ["net", "hyper?/http2", "hyper-util?/http2", "reqwest?/http2"]
 # HTTP/3 for `std.net.http`, over QUIC: `version=3`.
-net-http3 = ["net", "dep:bytes", "dep:h3", "dep:h3-quinn", "dep:quinn"]
+net-http3 = ["net", "dep:bytes", "dep:h3", "dep:h3-quinn", "dep:http", "dep:quinn"]
 bench-instrumentation = []
 otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:pin-project-lite"]
 otel-otlp = ["otel", "dep:opentelemetry-otlp"]
@@ -66,6 +68,8 @@ rustls-platform-verifier = { version = "0.6", optional = true }
 bytes = { version = "1", optional = true }
 http-body-util = { version = "0.1", optional = true }
 h3 = { version = "0.0.9", optional = true }
+http = { version = "1", optional = true }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream"], optional = true }
 h3-quinn = { version = "0.0.12", optional = true }
 quinn = { version = "0.11.9", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"], optional = true }
 hyper = { version = "1", default-features = false, features = ["http1", "server"], optional = true }
