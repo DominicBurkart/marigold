@@ -9,6 +9,8 @@ pub mod keep_first_n;
 pub mod marifold;
 pub mod multi_consumer_stream;
 pub mod permutations;
+#[cfg(feature = "protobuf")]
+pub mod protobuf;
 pub mod run_stream;
 #[cfg(feature = "otel")]
 pub mod telemetry;
