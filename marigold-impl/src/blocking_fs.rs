@@ -1,34 +1,9 @@
+use crate::{HostReads, HostWrites};
 use std::io::{Error, Read, Write};
 use std::path::Path;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-
-/// Implemented for every path type on targets with a host file system, and for none on
-/// WebAssembly without WASI or Emscripten, so that a program which reads a file does not
-/// build there.
-#[diagnostic::on_unimplemented(
-    message = "marigold: `read_file` needs `fs.read`, which this target does not provide"
-)]
-pub trait HostReads {}
-
-/// [`HostReads`], for writing.
-#[diagnostic::on_unimplemented(
-    message = "marigold: `write_file` needs `fs.write`, which this target does not provide"
-)]
-pub trait HostWrites {}
-
-#[cfg(not(all(
-    target_family = "wasm",
-    not(any(target_os = "wasi", target_os = "emscripten"))
-)))]
-impl<T: ?Sized> HostReads for T {}
-
-#[cfg(not(all(
-    target_family = "wasm",
-    not(any(target_os = "wasi", target_os = "emscripten"))
-)))]
-impl<T: ?Sized> HostWrites for T {}
 
 #[derive(Debug)]
 pub struct File(std::fs::File);
