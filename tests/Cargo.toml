@@ -11,6 +11,7 @@ license = "Apache-2.0 OR MIT"
 tokio = ["marigold/tokio"]
 async-std = ["marigold/async-std"]
 io = ["marigold/io", "marigold/tokio"]
+vortex = ["io", "marigold/vortex"]
 otel = ["marigold/otel"]
 otel-otlp = ["otel", "marigold/otel-otlp"]
 

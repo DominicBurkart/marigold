@@ -84,6 +84,7 @@ const KEYWORDS: &[&str] = &[
     "type",
     "unsafe",
     "use",
+    "vortex",
     "where",
     "while",
 ];

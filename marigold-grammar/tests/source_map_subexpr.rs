@@ -194,6 +194,11 @@ fn check_input_text(kind: K, slice: &str, text: &str) {
             let path = a[0];
             let squash = |x: &str| x.split_whitespace().collect::<String>();
             let strukt = squash(a[2]).strip_prefix("struct=").unwrap().to_string();
+            if a[1].trim() == "vortex" {
+                let expected = format!("::marigold::marigold_impl::vortex_io::read::<{strukt}>({path}) .await .expect(\"Marigold could not open file\")");
+                assert_eq!(norm(text), norm(&expected), "{slice}");
+                return;
+            }
             let infer = a
                 .get(3)
                 .and_then(|x| {
@@ -1705,6 +1710,11 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "read_file(",
     ),
     (
+        "read_file_vortex_input",
+        "struct R { a: i32 }\nread_file(\"a.vortex\", vortex, struct=R).return",
+        "read_file(",
+    ),
+    (
         "select_all_input",
         "select_all(range(0, 3)).return",
         "select_all(",
@@ -2107,8 +2117,9 @@ fn json_has_a_stable_shape_for_nested_segments() {
     assert_eq!(segs[2]["ident"], "returning_stream_0");
     assert_eq!(segs[4]["ident"], "stream_variable_runners_0");
     let mut seen = std::collections::HashSet::new();
-    for (_, k) in RULE_KINDS {
-        if let Some(k) = k {
+    // Several input formats share one kind.
+    for (i, (_, k)) in RULE_KINDS.iter().enumerate() {
+        if let Some(k) = k.filter(|k| RULE_KINDS[..i].iter().all(|(_, other)| *other != Some(*k))) {
             let s = serde_json::to_value(k).unwrap();
             let s = s.as_str().unwrap().to_string();
             assert!(s.chars().all(|c| c.is_ascii_lowercase() || c == '_'), "{s}");
