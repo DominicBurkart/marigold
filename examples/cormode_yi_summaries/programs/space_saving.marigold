@@ -1,0 +1,27 @@
+struct Event {
+    key: u32,
+}
+
+struct Counter {
+    key: u32,
+    count: u32,
+    error: u32,
+}
+
+fn empty() -> [Counter; 16] {
+    [Counter { key: 0, count: 0, error: 0 }; 16]
+}
+
+fn observe(counters: [Counter; 16], event: Event) -> [Counter; 16] {
+    let held = counters.iter().position(|c| c.key == event.key);
+    let least = counters.iter().map(|c| c.count).min().unwrap_or(0);
+    let evicted = counters.iter().position(|c| c.count == least).unwrap_or(0);
+    let mut next = counters;
+    match held {
+        Some(slot) => next[slot].count += 1,
+        None => next[evicted] = Counter { key: event.key, count: least + 1, error: least },
+    }
+    next
+}
+
+read_file("events.csv", csv, struct=Event).ok_or_panic().fold(empty, observe).return

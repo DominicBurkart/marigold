@@ -1,0 +1,80 @@
+struct Tick {
+    time: u32,
+    bit: u8,
+}
+
+struct Bucket {
+    size: u32,
+    newest: u32,
+}
+
+struct WindowCount {
+    estimate: u32,
+    uncertainty: u32,
+    buckets: u32,
+}
+
+fn window() -> u32 {
+    4096
+}
+
+fn empty() -> [Bucket; 64] {
+    [Bucket { size: 0, newest: 0 }; 64]
+}
+
+fn held(buckets: &[Bucket; 64]) -> usize {
+    buckets.iter().filter(|bucket| bucket.size > 0).count()
+}
+
+fn expire(buckets: [Bucket; 64], now: u32) -> [Bucket; 64] {
+    buckets.map(|bucket| {
+        if bucket.newest + window() <= now { Bucket { size: 0, newest: 0 } } else { bucket }
+    })
+}
+
+fn merge_oldest_pairs(buckets: [Bucket; 64]) -> [Bucket; 64] {
+    let mut next = buckets;
+    let mut length = held(&next);
+    let mut size = 1;
+    loop {
+        let first = next[..length].iter().position(|bucket| bucket.size == size);
+        let same = next[..length].iter().filter(|bucket| bucket.size == size).count();
+        match first {
+            Some(first) if same >= 6 => {
+                let older = first + same - 1;
+                next[older - 1].size = 2 * size;
+                next.copy_within(older + 1..length, older);
+                length -= 1;
+                next[length] = Bucket { size: 0, newest: 0 };
+                size *= 2;
+            }
+            _ => return next,
+        }
+    }
+}
+
+fn arrive(buckets: [Bucket; 64], tick: Tick) -> [Bucket; 64] {
+    assert!(tick.bit <= 1, "a tick's bit must be 0 or 1");
+    let mut next = expire(buckets, tick.time);
+    if tick.bit == 0 {
+        return next;
+    }
+    assert!(buckets[0].size == 0 || buckets[0].newest < tick.time, "a one must be later than the one before it");
+    let length = held(&next);
+    assert!(length < 64, "the exponential histogram passed its capacity of 64 buckets");
+    next.copy_within(0..length, 1);
+    next[0] = Bucket { size: 1, newest: tick.time };
+    merge_oldest_pairs(next)
+}
+
+fn recent(buckets: [Bucket; 64]) -> WindowCount {
+    let total: u32 = buckets.iter().map(|bucket| bucket.size).sum();
+    let oldest = buckets.iter().map(|bucket| bucket.size).max().unwrap_or(0);
+    WindowCount {
+        estimate: total - oldest / 2,
+        uncertainty: oldest / 2,
+        buckets: held(&buckets) as u32,
+    }
+}
+
+read_file("ticks.csv", csv, struct=Tick).ok_or_panic().fold(empty, arrive).map(recent).return

@@ -1,0 +1,43 @@
+struct Member {
+    key: u32,
+}
+
+fn finalise(z: u64) -> u64 {
+    let a = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    let b = (a ^ (a >> 27)).wrapping_mul(0x94d049bb133111eb);
+    b ^ (b >> 31)
+}
+
+fn splitmix64(seed: u64, index: u32) -> u64 {
+    finalise(seed.wrapping_add((index as u64 + 1).wrapping_mul(0x9e3779b97f4a7c15)))
+}
+
+fn seed() -> u64 {
+    1970
+}
+
+fn empty() -> [u64; 64] {
+    [0; 64]
+}
+
+fn bit(probe: u64, key: u32) -> usize {
+    (splitmix64(seed() + probe, key) % 4096) as usize
+}
+
+fn insert(bits: [u64; 64], member: Member) -> [u64; 64] {
+    let mut next = bits;
+    for probe in 0..7 {
+        let at = bit(probe, member.key);
+        next[at / 64] |= 1 << (at % 64);
+    }
+    next
+}
+
+fn maybe_contains(bits: &[u64; 64], key: u32) -> bool {
+    (0..7).all(|probe| {
+        let at = bit(probe, key);
+        (bits[at / 64] >> (at % 64)) & 1 == 1
+    })
+}
+
+read_file("members.csv", csv, struct=Member).ok_or_panic().fold(empty, insert).return

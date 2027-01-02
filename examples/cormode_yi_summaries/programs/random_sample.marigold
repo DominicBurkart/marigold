@@ -1,0 +1,44 @@
+struct Arrival {
+    position: u32,
+    key: u32,
+}
+
+struct Sampled {
+    filled: bool,
+    position: u32,
+    key: u32,
+}
+
+fn finalise(z: u64) -> u64 {
+    let a = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    let b = (a ^ (a >> 27)).wrapping_mul(0x94d049bb133111eb);
+    b ^ (b >> 31)
+}
+
+fn splitmix64(seed: u64, index: u32) -> u64 {
+    finalise(seed.wrapping_add((index as u64 + 1).wrapping_mul(0x9e3779b97f4a7c15)))
+}
+
+fn seed() -> u64 {
+    1985
+}
+
+fn empty() -> [Sampled; 16] {
+    [Sampled { filled: false, position: 0, key: 0 }; 16]
+}
+
+fn offer_with(seed: u64, sample: [Sampled; 16], arrival: Arrival) -> [Sampled; 16] {
+    let seen = arrival.position as u64 + 1;
+    let slot = if seen <= 16 { seen - 1 } else { splitmix64(seed, arrival.position) % seen };
+    let mut next = sample;
+    if slot < 16 {
+        next[slot as usize] = Sampled { filled: true, position: arrival.position, key: arrival.key };
+    }
+    next
+}
+
+fn offer(sample: [Sampled; 16], arrival: Arrival) -> [Sampled; 16] {
+    offer_with(seed(), sample, arrival)
+}
+
+read_file("arrivals.csv", csv, struct=Arrival).ok_or_panic().fold(empty, offer).return
