@@ -178,6 +178,30 @@ Opt-in telemetry annotations (observed inputs, runs and errors per stream
 node) are described in
 [integrations/telemetry](https://github.com/DominicBurkart/marigold/tree/main/integrations/telemetry).
 
+## Files
+
+`read_file` and `write_file` support CSV (`csv`) and [JSON
+Lines](https://jsonlines.org/) (`jsonl`, one JSON value per line). They need the
+`io` feature, which `marigold run` enables.
+
+```text
+struct Ship { class: string_8, crew: u32 }
+
+read_file("ships.jsonl", jsonl, struct=Ship)
+    .ok_or_panic()
+    .write_file("out/ships.jsonl.gz", jsonl)
+```
+
+`read_file` yields a `Result` per record, so follow it with `.ok()` to skip bad
+records or `.ok_or_panic()` to stop at the first one. A path ending in `.gz` is
+read and written gzipped; override this with `infer_compression=false` when
+reading and `compression=none` or `compression=gz` when writing. `write_file`
+creates missing parent directories.
+
+With `jsonl`, blank lines are skipped, unknown keys are ignored and a line
+longer than 16 MiB is an error. `NaN` and infinite floats are written as `null`.
+An enum value of a `default Name(string_N)` variant is written as
+`{"Name":"value"}`, which cannot be read back into the enum.
 ## Kafka
 
 Built with the `net-kafka` feature, programs can read from and write to Apache

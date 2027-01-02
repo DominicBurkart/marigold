@@ -272,7 +272,7 @@ stream_variable_declaration = {
 // # Available Input Functions
 //
 // 1. **range(start, end)**: Generate integers from start (inclusive) to end (exclusive)
-// 2. **read_file(path, csv, struct=Type)**: Read CSV file with deserialization
+// 2. **read_file(path, csv|jsonl, struct=Type)**: Read a file with deserialization
 // 3. **select_all(stream1, stream2, ...)**: Combine multiple streams into one
 //
 // All input functions are async and produce Futures streams.
@@ -281,6 +281,7 @@ input_function = {
     range_input |
     read_file_csv_input |
     net_kafka_consume_input |
+    read_file_jsonl_input |
     select_all_input
 }
 
@@ -305,7 +306,7 @@ inclusive_marker = { "=" }
 // read_file(path, csv, struct=Type, infer_compression=true/false)
 // Arguments:
 //   path (string): File path, can include .gz extension
-//   format (csv): Currently only CSV is supported
+//   format (csv): CSV; see read_file_jsonl_input below for JSON Lines
 //   struct=Type: Rust type that implements serde::Deserialize
 //   infer_compression (optional): Auto-detect gzip compression
 // Returns: Stream<Item = Result<Type, Error>>
@@ -392,6 +393,16 @@ kafka_username = { "username" ~ "=" ~ quoted_string }
 kafka_password_env = { "password_env" ~ "=" ~ quoted_string }
 duration = @{ ASCII_DIGIT+ ~ ("ms" | "s") ~ !(ASCII_ALPHANUMERIC | "_") }
 byte_size = @{ ASCII_DIGIT+ ~ ("kb" | "mb")? ~ !(ASCII_ALPHANUMERIC | "_") }
+// read_file(path, jsonl, struct=Type, infer_compression=true/false)
+// Reads JSON Lines: one JSON value per line. Blank lines are skipped.
+// Arguments are as for csv, and so is compression: a path ending in .gz is
+// decompressed unless infer_compression=false.
+// Returns: Stream<Item = Result<Type, Error>>
+// Example: read_file("data.jsonl", jsonl, struct=MyData)
+read_file_jsonl_input = {
+    "read_file(" ~ quoted_string ~ "," ~ "jsonl" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~
+    ("," ~ "infer_compression" ~ "=" ~ boolean_value)? ~ ")"
+}
 
 // select_all(stream1, stream2, ...) - Combine multiple streams
 // Merges multiple input streams into one, allowing them to run concurrently.
@@ -528,11 +539,12 @@ return_fn = { "return" }
 // No return value; used for side effects only
 // Arguments:
 //   path (string): Output file path
-//   format (csv or other): Output format
+//   format (csv or jsonl): Output format. jsonl writes one JSON value per line.
 //   compression (optional): "none" or "gz" (auto-detects from .gz extension if omitted)
 // Examples:
 //   write_file("output.csv", csv)
 //   write_file("output.csv.gz", csv)  // auto-detects gzip
+//   write_file("output.jsonl", jsonl)
 //   write_file("output.csv", csv, compression=none)
 //   write_file("output.csv", csv, compression=gz)
 write_file_fn = {

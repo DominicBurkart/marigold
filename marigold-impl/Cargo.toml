@@ -11,7 +11,9 @@ repository = "https://github.com/DominicBurkart/marigold"
 default = []
 tokio = ["tokio/rt", "tokio/macros", "tokio/sync", "tokio/io-util", "tokio/time", "tokio/tracing", "dep:num_cpus"]
 async-std = ["dep:async-std", "dep:num_cpus"]
-io = ["dep:tokio", "tokio/io-util", "dep:csv-async", "dep:async-compression", "dep:tokio-util", "dep:flate2", "dep:serde", "arrayvec/serde"]
+# The JSON codec (`json` module) alone, for transports that do not need file I/O.
+json = ["dep:serde", "dep:serde_json", "dep:tokio", "tokio/io-util"]
+io = ["json", "dep:tokio", "tokio/io-util", "dep:csv-async", "dep:async-compression", "dep:tokio-util", "dep:flate2", "dep:serde", "arrayvec/serde"]
 # Marigold's `std.net`: everything which touches the network. The protocol features below it
 # imply it, so that networking can be turned on or off as one capability. Native targets only.
 net = ["io", "dep:rustls", "dep:rustls-platform-verifier"]
@@ -42,6 +44,8 @@ tokio-util = { version = "0.7.3", features=["compat"], optional=true }
 arrayvec = "0.7"
 flate2 = {version="1", optional=true}
 serde = {version="1", features=["derive"], optional=true}
+# `float_roundtrip`: a float written as JSON must read back as the same value.
+serde_json = {version="1", features=["float_roundtrip"], optional=true}
 once_cell = "1.13.0"
 pin-utils = "0.1.0"
 opentelemetry = { version = "=0.33.0", default-features = false, features = ["trace", "metrics"], optional = true }

@@ -628,6 +628,7 @@ impl PestAstBuilder {
             Rule::range_input => Self::build_range_input(inner),
             Rule::read_file_csv_input => Self::build_read_file_csv_input(inner),
             Rule::net_kafka_consume_input => crate::kafka::consume(inner),
+            Rule::read_file_jsonl_input => Self::build_read_file_jsonl_input(inner),
             Rule::select_all_input => Self::build_select_all_input(inner),
             _ => Err(format!("Unknown input function: {:?}", inner.as_rule())),
         }
@@ -702,16 +703,7 @@ impl PestAstBuilder {
         // Check for optional infer_compression parameter (boolean_value)
         let infer_compression = inner.next().map(|p| p.as_str() == "true");
 
-        // Determine whether to use gzip compression
-        let use_gzip = match infer_compression {
-            Some(false) => false, // Explicitly disabled
-            Some(true) | None => {
-                // Auto-detect from file extension (check if path ends with .gz")
-                // Strip quotes from path to check extension
-                let path_without_quotes = &path[1..path.len() - 1];
-                path_without_quotes.ends_with(".gz")
-            }
-        };
+        let use_gzip = Self::infer_gzip(path, infer_compression);
 
         // Generate code based on compression
         let code = if use_gzip {
@@ -745,6 +737,32 @@ impl PestAstBuilder {
             variability: InputVariability::Variable,
             input_count: InputCount::Unknown,
             code,
+            layout: Vec::new(),
+        })
+    }
+
+    /// Whether `read_file` decompresses the file at `path`, a quoted string: it does if
+    /// the path ends in `.gz`, unless `infer_compression=false`.
+    fn infer_gzip(path: &str, infer_compression: Option<bool>) -> bool {
+        infer_compression != Some(false) && path[1..path.len() - 1].ends_with(".gz")
+    }
+
+    fn build_read_file_jsonl_input(pair: Pair<Rule>) -> Result<InputFunctionNode, String> {
+        let mut inner = pair.into_inner();
+        let path = next_pair(&mut inner, "Missing path in read_file")?.as_str();
+        let deserialization_struct =
+            next_pair(&mut inner, "Missing struct type in read_file")?.as_str();
+        let infer_compression = inner.next().map(|p| p.as_str() == "true");
+        let use_gzip = Self::infer_gzip(path, infer_compression);
+
+        Ok(InputFunctionNode {
+            variability: InputVariability::Variable,
+            input_count: InputCount::Unknown,
+            code: format!(
+                "::marigold::marigold_impl::jsonl::read::<{deserialization_struct}>({path}, {use_gzip})
+               .await
+               .expect(\"Marigold could not open file\")"
+            ),
             layout: Vec::new(),
         })
     }
@@ -1009,8 +1027,7 @@ impl PestAstBuilder {
                 let format_pair = next_pair(&mut inner_pairs, "Missing format in write_file")?;
                 let format = format_pair.as_str();
 
-                // Only "csv" format is currently supported
-                if format != "csv" {
+                if !matches!(format, "csv" | "jsonl") {
                     return Err(format!("Unsupported write_file format: {}", format));
                 }
 
@@ -1037,13 +1054,34 @@ impl PestAstBuilder {
                 };
 
                 // Generate stream_prefix and stream_postfix based on compression
-                if use_gzip {
+                if format == "jsonl" {
+                    Ok(Self::generate_write_file_jsonl(path, use_gzip))
+                } else if use_gzip {
                     Self::generate_write_file_with_gzip(path)
                 } else {
                     Self::generate_write_file_no_compression(path)
                 }
             }
             _ => Err(format!("Unknown output function: {:?}", inner.as_rule())),
+        }
+    }
+
+    fn generate_write_file_jsonl(path: &str, use_gzip: bool) -> OutputFunctionNode {
+        OutputFunctionNode {
+            stream_prefix: format!(
+                "{{
+          let writer = ::marigold::marigold_impl::jsonl::Writer::create({path}, {use_gzip})
+            .await
+            .expect(\"Marigold could not create output file\");
+          let stream_to_write =
+         "
+            ),
+            stream_postfix: "
+          ;
+          writer.write_all(stream_to_write)
+        }"
+            .to_string(),
+            returning: false,
         }
     }
 
