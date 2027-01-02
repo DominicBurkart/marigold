@@ -1,0 +1,378 @@
+{
+  "version": 1,
+  "features": [
+    "io"
+  ],
+  "source": "struct Reading {\n    sensor: u32,\n    value: u32\n}\nenum Level { Low, High }\nfn to_reading(x: u32) -> Reading { Reading { sensor: x % 3, value: x * 7 } }\nfn read_value(r: Reading) -> u32 { r.value }\nrange(0, 20).map(to_reading).map(read_value).return\n",
+  "rust": "async {\n    use ::marigold::marigold_impl::*;\n    \n            #[derive(Copy, Clone, Debug, Eq, PartialEq, ::marigold::marigold_impl::serde::Serialize, ::marigold::marigold_impl::serde::Deserialize)]\n            #[serde(crate = \"::marigold::marigold_impl::serde\")]\n            struct Reading {\n            sensor: u32,\nvalue: u32,\n}\n\n#[derive(Copy, Clone, Debug, Eq, PartialEq, ::marigold::marigold_impl::serde::Serialize, ::marigold::marigold_impl::serde::Deserialize)]\n#[serde(crate = \"::marigold::marigold_impl::serde\")]enum Level {\nLow,\nHigh,\n}\n#[allow(dead_code)]\nimpl Level {\n    fn __marigold_variants() -> [Level; 2] {\n        [Level::Low, Level::High]\n    }\n}\n\nfn to_reading(x: u32) -> Reading { Reading { sensor: x % 3, value: x * 7 } }\n\nfn read_value(r: Reading) -> u32 { r.value }\n\nlet returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..20).map(to_reading).map(read_value)});\n\n        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that\n        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.\n        #[inline(always)]\n        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {\n         v\n        }\n        let streams_array = typed_stream_vec(vec![\nreturning_stream_0,\n]\n);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams\n}\n",
+  "segments": [
+    {
+      "kind": "struct",
+      "name": "Reading",
+      "ident": "Reading",
+      "expr_index": 0,
+      "parent": null,
+      "source": {
+        "start": 0,
+        "end": 50,
+        "start_line": 1,
+        "start_column": 1,
+        "end_line": 4,
+        "end_column": 2
+      },
+      "generated": {
+        "start": 50,
+        "end": 332,
+        "start_line": 3,
+        "start_column": 5,
+        "end_line": 9,
+        "end_column": 2
+      }
+    },
+    {
+      "kind": "struct_field",
+      "name": "sensor",
+      "ident": null,
+      "expr_index": 0,
+      "parent": 0,
+      "source": {
+        "start": 21,
+        "end": 32,
+        "start_line": 2,
+        "start_column": 5,
+        "end_line": 2,
+        "end_column": 16
+      },
+      "generated": {
+        "start": 306,
+        "end": 317,
+        "start_line": 7,
+        "start_column": 13,
+        "end_line": 7,
+        "end_column": 24
+      }
+    },
+    {
+      "kind": "struct_field",
+      "name": "value",
+      "ident": null,
+      "expr_index": 0,
+      "parent": 0,
+      "source": {
+        "start": 38,
+        "end": 48,
+        "start_line": 3,
+        "start_column": 5,
+        "end_line": 3,
+        "end_column": 15
+      },
+      "generated": {
+        "start": 319,
+        "end": 329,
+        "start_line": 8,
+        "start_column": 1,
+        "end_line": 8,
+        "end_column": 11
+      }
+    },
+    {
+      "kind": "enum",
+      "name": "Level",
+      "ident": "Level",
+      "expr_index": 1,
+      "parent": null,
+      "source": {
+        "start": 51,
+        "end": 75,
+        "start_line": 5,
+        "start_column": 1,
+        "end_line": 5,
+        "end_column": 25
+      },
+      "generated": {
+        "start": 334,
+        "end": 668,
+        "start_line": 11,
+        "start_column": 1,
+        "end_line": 21,
+        "end_column": 2
+      }
+    },
+    {
+      "kind": "enum_variant",
+      "name": "Low",
+      "ident": null,
+      "expr_index": 1,
+      "parent": 3,
+      "source": {
+        "start": 64,
+        "end": 67,
+        "start_line": 5,
+        "start_column": 14,
+        "end_line": 5,
+        "end_column": 17
+      },
+      "generated": {
+        "start": 536,
+        "end": 539,
+        "start_line": 13,
+        "start_column": 1,
+        "end_line": 13,
+        "end_column": 4
+      }
+    },
+    {
+      "kind": "enum_variant",
+      "name": "High",
+      "ident": null,
+      "expr_index": 1,
+      "parent": 3,
+      "source": {
+        "start": 69,
+        "end": 73,
+        "start_line": 5,
+        "start_column": 19,
+        "end_line": 5,
+        "end_column": 23
+      },
+      "generated": {
+        "start": 541,
+        "end": 545,
+        "start_line": 14,
+        "start_column": 1,
+        "end_line": 14,
+        "end_column": 5
+      }
+    },
+    {
+      "kind": "function",
+      "name": "to_reading",
+      "ident": "to_reading",
+      "expr_index": 2,
+      "parent": null,
+      "source": {
+        "start": 76,
+        "end": 152,
+        "start_line": 6,
+        "start_column": 1,
+        "end_line": 6,
+        "end_column": 77
+      },
+      "generated": {
+        "start": 670,
+        "end": 746,
+        "start_line": 23,
+        "start_column": 1,
+        "end_line": 23,
+        "end_column": 77
+      }
+    },
+    {
+      "kind": "function_signature",
+      "name": null,
+      "ident": null,
+      "expr_index": 2,
+      "parent": 6,
+      "source": {
+        "start": 79,
+        "end": 108,
+        "start_line": 6,
+        "start_column": 4,
+        "end_line": 6,
+        "end_column": 33
+      },
+      "generated": {
+        "start": 673,
+        "end": 702,
+        "start_line": 23,
+        "start_column": 4,
+        "end_line": 23,
+        "end_column": 33
+      }
+    },
+    {
+      "kind": "function_body",
+      "name": null,
+      "ident": null,
+      "expr_index": 2,
+      "parent": 6,
+      "source": {
+        "start": 109,
+        "end": 152,
+        "start_line": 6,
+        "start_column": 34,
+        "end_line": 6,
+        "end_column": 77
+      },
+      "generated": {
+        "start": 703,
+        "end": 746,
+        "start_line": 23,
+        "start_column": 34,
+        "end_line": 23,
+        "end_column": 77
+      }
+    },
+    {
+      "kind": "function",
+      "name": "read_value",
+      "ident": "read_value",
+      "expr_index": 3,
+      "parent": null,
+      "source": {
+        "start": 153,
+        "end": 197,
+        "start_line": 7,
+        "start_column": 1,
+        "end_line": 7,
+        "end_column": 45
+      },
+      "generated": {
+        "start": 748,
+        "end": 792,
+        "start_line": 25,
+        "start_column": 1,
+        "end_line": 25,
+        "end_column": 45
+      }
+    },
+    {
+      "kind": "function_signature",
+      "name": null,
+      "ident": null,
+      "expr_index": 3,
+      "parent": 9,
+      "source": {
+        "start": 156,
+        "end": 185,
+        "start_line": 7,
+        "start_column": 4,
+        "end_line": 7,
+        "end_column": 33
+      },
+      "generated": {
+        "start": 751,
+        "end": 780,
+        "start_line": 25,
+        "start_column": 4,
+        "end_line": 25,
+        "end_column": 33
+      }
+    },
+    {
+      "kind": "function_body",
+      "name": null,
+      "ident": null,
+      "expr_index": 3,
+      "parent": 9,
+      "source": {
+        "start": 186,
+        "end": 197,
+        "start_line": 7,
+        "start_column": 34,
+        "end_line": 7,
+        "end_column": 45
+      },
+      "generated": {
+        "start": 781,
+        "end": 792,
+        "start_line": 25,
+        "start_column": 34,
+        "end_line": 25,
+        "end_column": 45
+      }
+    },
+    {
+      "kind": "returning_stream",
+      "name": null,
+      "ident": "returning_stream_0",
+      "expr_index": 4,
+      "parent": null,
+      "source": {
+        "start": 198,
+        "end": 249,
+        "start_line": 8,
+        "start_column": 1,
+        "end_line": 8,
+        "end_column": 52
+      },
+      "generated": {
+        "start": 794,
+        "end": 953,
+        "start_line": 27,
+        "start_column": 1,
+        "end_line": 27,
+        "end_column": 160
+      }
+    },
+    {
+      "kind": "input_range",
+      "name": null,
+      "ident": null,
+      "expr_index": 4,
+      "parent": 12,
+      "source": {
+        "start": 198,
+        "end": 210,
+        "start_line": 8,
+        "start_column": 1,
+        "end_line": 8,
+        "end_column": 13
+      },
+      "generated": {
+        "start": 863,
+        "end": 918,
+        "start_line": 27,
+        "start_column": 70,
+        "end_line": 27,
+        "end_column": 125
+      }
+    },
+    {
+      "kind": "stream_map",
+      "name": null,
+      "ident": null,
+      "expr_index": 4,
+      "parent": 12,
+      "source": {
+        "start": 211,
+        "end": 226,
+        "start_line": 8,
+        "start_column": 14,
+        "end_line": 8,
+        "end_column": 29
+      },
+      "generated": {
+        "start": 919,
+        "end": 934,
+        "start_line": 27,
+        "start_column": 126,
+        "end_line": 27,
+        "end_column": 141
+      }
+    },
+    {
+      "kind": "stream_map",
+      "name": null,
+      "ident": null,
+      "expr_index": 4,
+      "parent": 12,
+      "source": {
+        "start": 227,
+        "end": 242,
+        "start_line": 8,
+        "start_column": 30,
+        "end_line": 8,
+        "end_column": 45
+      },
+      "generated": {
+        "start": 935,
+        "end": 950,
+        "start_line": 27,
+        "start_column": 142,
+        "end_line": 27,
+        "end_column": 157
+      }
+    }
+  ]
+}

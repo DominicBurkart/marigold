@@ -50,6 +50,8 @@
 //! - [`remap`]: Maps those diagnostics (and panic locations) to Marigold source ranges
 //! - [`asm`]: Parses the text of `rustc --emit asm` into instruction rows with their
 //!   source locations (`.file` / `.loc`), as the assembler's line table would give them
+//! - [`asm_map`]: Attributes those instructions to the segments of the source map, and
+//!   back, with honest counts of what could not be attributed
 //! - [`emit`]: The JSON document (program, generated Rust and source map with line and
 //!   column positions) printed by `marigold emit --format json`
 //! - [`line_index`]: Converts byte offsets to 1-based line and column positions (bytes,
@@ -81,6 +83,7 @@ extern crate proc_macro;
 pub use itertools;
 
 pub mod asm;
+pub mod asm_map;
 pub mod bound_resolution;
 pub mod complexity;
 pub mod diagnostics;

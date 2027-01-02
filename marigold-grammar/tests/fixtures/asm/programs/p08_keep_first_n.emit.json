@@ -1,0 +1,148 @@
+{
+  "version": 1,
+  "features": [
+    "io"
+  ],
+  "source": "fn compare(a: &u32, b: &u32) -> std::cmp::Ordering { b.cmp(a) }\nrange(0, 1000).keep_first_n(5, compare).return\n",
+  "rust": "async {\n    use ::marigold::marigold_impl::*;\n    fn compare(a: &u32, b: &u32) -> std::cmp::Ordering { b.cmp(a) }\n\nlet returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::stream::iter(0..1000).keep_first_n(5, compare).await});\n\n        /// silly function that uses generics to infer the output type (StreamItem) via generics, so that\n        /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.\n        #[inline(always)]\n        fn typed_stream_vec<StreamItem>(v: Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>>) -> Vec<core::pin::Pin<Box<dyn futures::Stream<Item=StreamItem>>>> {\n         v\n        }\n        let streams_array = typed_stream_vec(vec![\nreturning_stream_0,\n]\n);let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams\n}\n",
+  "segments": [
+    {
+      "kind": "function",
+      "name": "compare",
+      "ident": "compare",
+      "expr_index": 0,
+      "parent": null,
+      "source": {
+        "start": 0,
+        "end": 63,
+        "start_line": 1,
+        "start_column": 1,
+        "end_line": 1,
+        "end_column": 64
+      },
+      "generated": {
+        "start": 50,
+        "end": 113,
+        "start_line": 3,
+        "start_column": 5,
+        "end_line": 3,
+        "end_column": 68
+      }
+    },
+    {
+      "kind": "function_signature",
+      "name": null,
+      "ident": null,
+      "expr_index": 0,
+      "parent": 0,
+      "source": {
+        "start": 3,
+        "end": 50,
+        "start_line": 1,
+        "start_column": 4,
+        "end_line": 1,
+        "end_column": 51
+      },
+      "generated": {
+        "start": 53,
+        "end": 100,
+        "start_line": 3,
+        "start_column": 8,
+        "end_line": 3,
+        "end_column": 55
+      }
+    },
+    {
+      "kind": "function_body",
+      "name": null,
+      "ident": null,
+      "expr_index": 0,
+      "parent": 0,
+      "source": {
+        "start": 51,
+        "end": 63,
+        "start_line": 1,
+        "start_column": 52,
+        "end_line": 1,
+        "end_column": 64
+      },
+      "generated": {
+        "start": 101,
+        "end": 113,
+        "start_line": 3,
+        "start_column": 56,
+        "end_line": 3,
+        "end_column": 68
+      }
+    },
+    {
+      "kind": "returning_stream",
+      "name": null,
+      "ident": "returning_stream_0",
+      "expr_index": 1,
+      "parent": null,
+      "source": {
+        "start": 64,
+        "end": 110,
+        "start_line": 2,
+        "start_column": 1,
+        "end_line": 2,
+        "end_column": 47
+      },
+      "generated": {
+        "start": 115,
+        "end": 275,
+        "start_line": 5,
+        "start_column": 1,
+        "end_line": 5,
+        "end_column": 161
+      }
+    },
+    {
+      "kind": "input_range",
+      "name": null,
+      "ident": null,
+      "expr_index": 1,
+      "parent": 3,
+      "source": {
+        "start": 64,
+        "end": 78,
+        "start_line": 2,
+        "start_column": 1,
+        "end_line": 2,
+        "end_column": 15
+      },
+      "generated": {
+        "start": 184,
+        "end": 241,
+        "start_line": 5,
+        "start_column": 70,
+        "end_line": 5,
+        "end_column": 127
+      }
+    },
+    {
+      "kind": "stream_keep_first_n",
+      "name": null,
+      "ident": null,
+      "expr_index": 1,
+      "parent": 3,
+      "source": {
+        "start": 79,
+        "end": 103,
+        "start_line": 2,
+        "start_column": 16,
+        "end_line": 2,
+        "end_column": 40
+      },
+      "generated": {
+        "start": 242,
+        "end": 272,
+        "start_line": 5,
+        "start_column": 128,
+        "end_line": 5,
+        "end_column": 158
+      }
+    }
+  ]
+}

@@ -79,7 +79,7 @@ if __name__ == "__main__":
         elif k == "--configs": configs = a.pop(0).split(",")
     n = 0
     for prog in sorted(os.listdir(PROGRAMS)):
-        if only and only not in prog: continue
+        if not prog.endswith(".mg") or (only and only not in prog): continue
         for c in configs:
             n += 1
             dst, errors, rc = build(os.path.join(PROGRAMS, prog), c, out, n)
