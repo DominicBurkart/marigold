@@ -1,5 +1,7 @@
-use marigold_grammar::asm::{parse, AsmListing};
-use marigold_grammar::asm_map::{AsmDocument, AsmMapper, AsmReport, RowClass, SourceMatch};
+use marigold_grammar::asm::{parse, AsmListing, Dialect, MAX_INPUT_BYTES};
+use marigold_grammar::asm_map::{
+    AsmDocument, AsmMapper, AsmReport, RowClass, SourceMatch, UnmappedCount,
+};
 use marigold_grammar::diagnostics::ByteRange;
 use marigold_grammar::emit::EmitDocument;
 use marigold_grammar::node_join::NodeJoin;
@@ -25,10 +27,6 @@ struct Fixture {
     source: String,
     program: GeneratedProgram,
     oracle: Value,
-}
-
-fn recorded_features() -> bool {
-    cfg!(feature = "io") && !cfg!(feature = "tokio") && !cfg!(feature = "async-std")
 }
 
 fn range(v: &Value) -> ByteRange {
@@ -103,9 +101,24 @@ fn fixtures() -> Vec<Fixture> {
     out
 }
 
+const DEPENDS_ON_IO: [&str; 1] = ["p06_struct_enum.mg"];
+const DEPENDS_ON_THE_RUNTIME: [&str; 7] = [
+    "p01_map.mg",
+    "p02_filter_map_chain.mg",
+    "p04_select_all.mg",
+    "p05_stream_variable.mg",
+    "p09_unicode.mg",
+    "p10_crlf.mg",
+    "p11_filter_map.mg",
+];
+
+fn runtime_feature() -> bool {
+    cfg!(feature = "tokio") || cfg!(feature = "async-std")
+}
+
 #[test]
 fn the_frozen_programs_are_what_this_build_generates() {
-    let mut compared = 0;
+    let mut compared = Vec::new();
     for entry in std::fs::read_dir(dir().join("programs")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_none_or(|e| e != "mg") {
@@ -121,14 +134,34 @@ fn the_frozen_programs_are_what_this_build_generates() {
         let live = marigold_generate(&source).unwrap();
         if live.rust == frozen.rust {
             assert_eq!(live.map, frozen.map, "{prog}: same code, same map");
-            compared += 1;
-        } else if recorded_features() {
-            panic!("the code generated for {prog} changed: the asm fixtures describe the old text. Re-record them with fixtures/build_fixtures.py");
-        } else {
-            eprintln!("SKIP {prog}: marigold-grammar is built with other features than the recording (io only)");
+            compared.push(prog);
+            continue;
         }
+        let may_differ = (DEPENDS_ON_IO.contains(&prog.as_str()) && !cfg!(feature = "io"))
+            || ((DEPENDS_ON_IO.contains(&prog.as_str())
+                || DEPENDS_ON_THE_RUNTIME.contains(&prog.as_str()))
+                && runtime_feature());
+        assert!(
+            may_differ,
+            "the code generated for {prog} changed: the asm fixtures describe the old text. Re-record them with fixtures/build_fixtures.py"
+        );
+        eprintln!("SKIP {prog}: the code of this program depends on the features of the build (recorded with io only)");
     }
-    assert!(!recorded_features() || compared == 13, "{compared}");
+    compared.sort();
+    let must = 13 - DEPENDS_ON_THE_RUNTIME.len() - DEPENDS_ON_IO.len();
+    assert!(
+        compared.len() >= must,
+        "at least the {must} programs that do not depend on the features are compared under every feature set: {compared:?}"
+    );
+    if !runtime_feature() {
+        assert!(
+            compared.len() >= must + DEPENDS_ON_THE_RUNTIME.len(),
+            "{compared:?}"
+        );
+    }
+    if cfg!(feature = "io") && !runtime_feature() {
+        assert_eq!(compared.len(), 13, "{compared:?}");
+    }
 }
 
 fn report(f: &Fixture, listing: &AsmListing<'_>) -> AsmReport {
@@ -138,8 +171,36 @@ fn report(f: &Fixture, listing: &AsmListing<'_>) -> AsmReport {
 }
 
 #[test]
-fn all_fixtures_run_under_every_feature_set() {
-    assert_eq!(fixtures().len(), 26);
+fn the_fixture_inventory_is_complete_and_every_fixture_parses_as_the_oracle_says() {
+    let mut by_config: std::collections::BTreeMap<String, usize> = Default::default();
+    for f in fixtures() {
+        let config = f.name.split('.').nth(1).unwrap().to_string();
+        *by_config.entry(config).or_default() += 1;
+        let listing = parse(&f.asm);
+        assert_eq!(listing.dialect, Dialect::Gas, "{}", f.name);
+        assert_eq!(
+            listing.rows.len(),
+            f.oracle["classes"].as_str().unwrap().len(),
+            "{}: one oracle class per instruction",
+            f.name
+        );
+        assert!(
+            !listing.stats.truncated && listing.stats.bad_locs == 0,
+            "{}",
+            f.name
+        );
+        assert!(!f.program.map.segments().is_empty(), "{}", f.name);
+    }
+    let want: Vec<(&str, usize)> = vec![
+        ("aarch64", 2),
+        ("armv7", 1),
+        ("debug", 5),
+        ("i686", 3),
+        ("macho", 2),
+        ("release", 13),
+    ];
+    let got: Vec<(&str, usize)> = by_config.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+    assert_eq!(got, want);
 }
 
 fn char_of(class: RowClass, column: u32) -> char {
@@ -250,6 +311,16 @@ fn every_row_lands_where_the_independent_composition_says() {
                 "{}: exclusive[{i}] from point locations",
                 f.name
             );
+            let inclusive: u64 = subtree(&f.program, i)
+                .iter()
+                .map(|&d| point_exclusive[d])
+                .sum();
+            assert_eq!(
+                inclusive,
+                f.oracle["inclusive"][i.to_string()].as_u64().unwrap_or(0),
+                "{}: inclusive[{i}] from point locations",
+                f.name
+            );
         }
     }
 }
@@ -262,7 +333,7 @@ fn counts_conserve_and_nothing_is_dropped() {
         let c = &report.counts;
         assert_eq!(c.total(), listing.rows.len(), "{}", f.name);
         assert_eq!(report.rows.len(), listing.rows.len(), "{}", f.name);
-        let reasons: usize = report.unmapped_reasons.iter().map(|&(_, n)| n).sum();
+        let reasons: usize = report.unmapped_reasons.iter().map(|u| u.instructions).sum();
         assert_eq!(
             reasons, c.generated_unmapped,
             "{}: reasons add up to generated_unmapped",
@@ -574,12 +645,18 @@ fn columns_are_bytes_not_characters() {
     );
 }
 
+fn share(c: &Value, keys: &[&str]) -> f64 {
+    let part: u64 = keys.iter().map(|k| c[*k].as_u64().unwrap()).sum();
+    100.0 * part as f64 / c["total"].as_u64().unwrap() as f64
+}
+
 #[test]
 fn honest_coverage_numbers_come_from_the_untrimmed_files() {
     let coverage: Value =
         serde_json::from_str(&std::fs::read_to_string(dir().join("coverage.json")).unwrap())
             .unwrap();
-    let mut release = 0;
+    assert_eq!(coverage.as_object().unwrap().len(), 26);
+    let (mut release, mut debug) = (0, 0);
     for f in fixtures() {
         let c = &coverage[&f.name];
         let listing = parse(&f.asm);
@@ -602,35 +679,46 @@ fn honest_coverage_numbers_come_from_the_untrimmed_files() {
             "{}: trimming keeps every mapped instruction",
             f.name
         );
-        let upper = c["mapped"].as_u64().unwrap() + c["line"].as_u64().unwrap();
-        let library = c["library"].as_u64().unwrap();
-        if f.name.ends_with(".debug") {
-            assert!(
-                upper * 100 <= total,
-                "{}: {upper} of {total}: the documentation says below 1 % on debug builds",
-                f.name
-            );
-        } else {
-            assert!(
-                upper * 100 <= total * 2,
-                "{}: {upper} of {total}: the documentation says at most 2 % on optimized builds",
-                f.name
-            );
-        }
-        release += usize::from(f.name.ends_with(".release"));
-        let floor = if f.name.ends_with(".debug") { 75 } else { 80 };
-        assert!(
-            library * 100 >= total * floor,
-            "{}: library code is at least {floor} % ({library} of {total})",
+        let (mapped, in_generated) = (
+            share(c, &["mapped"]),
+            share(c, &["mapped", "glue", "line", "invalid"]),
+        );
+        let (library, line_zero, wrapper) = (
+            share(c, &["library"]),
+            share(c, &["compiler"]),
+            share(c, &["wrapper"]),
+        );
+        let named = format!(
+            "{}: mapped {mapped:.2} %, generated file {in_generated:.2} %, library {library:.2} %, line 0 {line_zero:.2} %, wrapper {wrapper:.2} %",
             f.name
         );
+        assert!((0.9..=3.5).contains(&wrapper), "{named}");
+        assert!((8.0..=16.5).contains(&line_zero), "{named}");
+        assert!(
+            mapped <= 2.0 && (0.4..=2.2).contains(&in_generated),
+            "{named}"
+        );
+        assert!((79.0..=88.0).contains(&library), "{named}");
+        if f.name.ends_with(".debug") {
+            debug += 1;
+            assert!(mapped <= 1.0 && in_generated <= 1.7, "{named}");
+            assert!((15.0..=16.5).contains(&line_zero), "{named}");
+            assert!((2.5..=3.5).contains(&wrapper), "{named}");
+            assert!((78.0..=80.5).contains(&library), "{named}");
+        }
+        if f.name.ends_with(".release") {
+            release += 1;
+            assert!((10.0..=11.5).contains(&line_zero), "{named}");
+            assert!((1.0..=3.2).contains(&wrapper), "{named}");
+            assert!(library >= 85.0, "{named}");
+        }
         assert!(
             c["glue"].as_u64().unwrap() > 0
                 && c["wrapper"].as_u64().unwrap() > 0
                 && c["compiler"].as_u64().unwrap() > 0
         );
     }
-    assert!(release >= 13, "{release}");
+    assert_eq!((release, debug), (13, 5));
 }
 
 #[test]
@@ -742,11 +830,13 @@ fn the_document_has_exactly_the_documented_keys_and_consistent_numbers() {
         top,
         [
             "dialect",
+            "parse",
             "profile",
             "segments",
             "symbols",
             "target",
             "totals",
+            "truncated",
             "unmapped_reasons",
             "version"
         ]
@@ -760,6 +850,7 @@ fn the_document_has_exactly_the_documented_keys_and_consistent_numbers() {
         seg_keys,
         [
             "exclusive",
+            "generated",
             "inclusive",
             "kind",
             "runs",
@@ -1037,6 +1128,12 @@ fn the_document_joins_the_emit_document_by_segment_index() {
         for segment in &doc.segments {
             let entry = &emit["segments"][segment.segment];
             assert_eq!(serde_json::to_value(segment.kind).unwrap(), entry["kind"]);
+            let generated = serde_json::to_value(&segment.generated).unwrap();
+            assert_eq!(
+                generated, entry["generated"],
+                "{}: generated range of segment {}",
+                f.name, segment.segment
+            );
             let source = serde_json::to_value(&segment.source).unwrap();
             assert_eq!(
                 source, entry["source"],
@@ -1248,7 +1345,17 @@ fn the_report_serializes_with_the_documented_tags_and_keys() {
         .map(String::as_str)
         .collect();
     keys.sort();
-    assert_eq!(keys, ["counts", "rows", "segments", "unmapped_reasons"]);
+    assert_eq!(
+        keys,
+        [
+            "counts",
+            "rows",
+            "segments",
+            "truncated",
+            "unmapped_reasons"
+        ]
+    );
+    assert_eq!(json["truncated"], false);
     let mut row: Vec<&str> = json["rows"][0]
         .as_object()
         .unwrap()
@@ -1302,7 +1409,7 @@ proptest! {
         let report = AsmMapper::new(&remapper, &|f: &str| f == "/g/main.rs").map(&listing);
         prop_assert_eq!(report.rows.len(), listing.rows.len());
         prop_assert_eq!(report.counts.total(), listing.rows.len());
-        let reasons: usize = report.unmapped_reasons.iter().map(|&(_, n)| n).sum();
+        let reasons: usize = report.unmapped_reasons.iter().map(|u| u.instructions).sum();
         prop_assert_eq!(reasons, report.counts.generated_unmapped);
         let exclusive: usize = report.segments.iter().map(|s| s.exclusive).sum();
         prop_assert_eq!(exclusive, report.counts.mapped);
@@ -1370,14 +1477,10 @@ fn the_document_lists_why_generated_rows_are_unmapped() {
             None,
             &|_| None,
         );
-        let from_doc: Vec<(UnmappedReason, usize)> = doc
-            .unmapped_reasons
-            .iter()
-            .map(|u| (u.reason, u.instructions))
-            .collect();
+        let from_doc: Vec<UnmappedCount> = doc.unmapped_reasons.clone();
         assert_eq!(from_doc, report.unmapped_reasons, "{}", f.name);
         assert_eq!(
-            from_doc.iter().map(|&(_, n)| n).sum::<usize>(),
+            from_doc.iter().map(|u| u.instructions).sum::<usize>(),
             doc.totals.generated_unmapped,
             "{}",
             f.name
@@ -1385,4 +1488,678 @@ fn the_document_lists_why_generated_rows_are_unmapped() {
         reasons += from_doc.len();
     }
     assert!(reasons > 10, "{reasons}");
+}
+
+const NEST_SRC: &str = "fn triple(x: i32) -> i32 { x * 3 }\nselect_all(range(0, 10).map(triple), range(10, 20)).return";
+
+fn map_listing(
+    program: &GeneratedProgram,
+    src: &str,
+    text: &str,
+) -> (AsmListing<'static>, AsmReport) {
+    let text: &'static str = Box::leak(text.to_string().into_boxed_str());
+    let listing = parse(text);
+    let is_generated = |f: &str| f == "/g/gen.rs";
+    let remapper = Remapper::new(program, src, &is_generated);
+    let report = AsmMapper::new(&remapper, &|f: &str| f == "/g/main.rs").map(&listing);
+    (listing, report)
+}
+
+fn depth(program: &GeneratedProgram, mut i: usize) -> usize {
+    let mut d = 0;
+    while let Some(p) = program.map.parent(i) {
+        i = p;
+        d += 1;
+    }
+    d
+}
+
+fn deepest(program: &GeneratedProgram) -> usize {
+    (0..program.map.segments().len())
+        .max_by_key(|&i| (depth(program, i), i))
+        .unwrap()
+}
+
+fn innermost_at(program: &GeneratedProgram, byte: usize) -> Option<usize> {
+    let segments = program.map.segments();
+    (0..segments.len())
+        .filter(|&i| segments[i].generated.start <= byte && byte < segments[i].generated.end)
+        .min_by_key(|&i| {
+            (
+                segments[i].generated.end - segments[i].generated.start,
+                std::cmp::Reverse(i),
+            )
+        })
+}
+
+#[test]
+fn the_document_contents_are_exact_for_a_hand_written_listing() {
+    let program = marigold_generate(NEST_SRC).unwrap();
+    let deepest = deepest(&program);
+    let parent = program.map.parent(deepest).unwrap();
+    let (l, c) = position(&program, program.map.segments()[deepest].generated.start);
+    let text = format!(
+        "\t.file 1 \"/g\" \"gen.rs\"\nfirst:\n\t.loc 1 {l} {c}\n\tmovl $1, %eax\n\taddl $2, %eax\nsecond:\n\tretq\n\t.loc 1 {l} {c}\n\tnop\n"
+    );
+    let (listing, report) = map_listing(&program, NEST_SRC, &text);
+    assert_eq!(report.counts.mapped, 4);
+    let doc = AsmDocument::new(
+        &listing,
+        &report,
+        &program,
+        NEST_SRC,
+        Some("tgt"),
+        Some("debug"),
+        &|s| Some(format!("<{s}>")),
+    );
+    assert_eq!(doc.profile.as_deref(), Some("debug"));
+    assert_eq!(doc.target.as_deref(), Some("tgt"));
+    assert!(!doc.truncated);
+    let listed: Vec<usize> = doc.segments.iter().map(|s| s.segment).collect();
+    assert!(
+        listed.contains(&parent),
+        "a segment whose instructions are all in descendants is listed: {listed:?}"
+    );
+    let shown_parent = doc.segments.iter().find(|s| s.segment == parent).unwrap();
+    assert_eq!((shown_parent.exclusive, shown_parent.inclusive), (0, 4));
+    assert!(shown_parent.runs.is_empty());
+    let seg = doc.segments.iter().find(|s| s.segment == deepest).unwrap();
+    assert_eq!(seg.runs.len(), 2);
+    let r0 = &seg.runs[0];
+    assert_eq!(r0.symbol.as_deref(), Some("first"));
+    assert_eq!(r0.demangled.as_deref(), Some("<first>"));
+    assert_eq!((r0.first_line, r0.last_line), (4, 5));
+    assert_eq!(r0.text, ["movl $1, %eax", "addl $2, %eax"]);
+    assert_eq!(r0.precision, Precision::Segment);
+    let r1 = &seg.runs[1];
+    assert_eq!(r1.symbol.as_deref(), Some("second"));
+    assert_eq!((r1.first_line, r1.last_line, r1.instructions), (7, 9, 2));
+    assert_eq!(r1.text, ["retq", "nop"]);
+    let names: Vec<(&str, Option<&str>, usize, usize)> = doc
+        .symbols
+        .iter()
+        .map(|s| {
+            (
+                s.name.as_str(),
+                s.demangled.as_deref(),
+                s.instructions,
+                s.mapped,
+            )
+        })
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("first", Some("<first>"), 2, 2),
+            ("second", Some("<second>"), 2, 2)
+        ]
+    );
+}
+
+#[test]
+fn a_codeview_listing_is_mapped_and_says_so() {
+    let src = "range(0, 1).return";
+    let program = marigold_generate(src).unwrap();
+    let (l, c) = position(&program, program.map.segments()[1].generated.start);
+    let text = format!("\t.cv_file 1 \"/g/gen.rs\"\nf:\n\t.cv_loc 0 1 {l} {c}\n\tnop\n");
+    let (listing, report) = map_listing(&program, src, &text);
+    assert_eq!(listing.dialect, Dialect::CodeView);
+    assert_eq!(report.counts.mapped, 1, "{report:?}");
+    let doc = AsmDocument::new(&listing, &report, &program, src, None, None, &|_| None);
+    let json = serde_json::to_value(&doc).unwrap();
+    assert_eq!(json["dialect"], "code_view");
+    assert_eq!(json["totals"]["mapped"], 1);
+    assert_eq!(json["profile"], Value::Null);
+    assert_eq!(json["target"], Value::Null);
+}
+
+#[test]
+fn reasons_are_counted_per_reason_in_first_seen_order() {
+    let src = "range(0, 1).return";
+    let program = marigold_generate(src).unwrap();
+    let lines = program.rust.matches('\n').count() + 1;
+    let text = format!(
+        "\t.file 1 \"/g\" \"gen.rs\"\nf:\n\t.loc 1 1 999\n\tnop\n\t.loc 1 {} 1\n\tnop\n\tnop\n\t.loc 1 1 999\n\tnop\n\tnop\n\tnop\n\t.loc 1 {} 1\n\tnop\n",
+        lines + 4,
+        lines + 4
+    );
+    let (listing, report) = map_listing(&program, src, &text);
+    assert_eq!(
+        report.unmapped_reasons,
+        [
+            UnmappedCount::new(UnmappedReason::InvalidSpan, 4),
+            UnmappedCount::new(UnmappedReason::OutsideGeneratedRegion, 3)
+        ]
+    );
+    assert_eq!(report.counts.generated_unmapped, 7);
+    let doc = AsmDocument::new(&listing, &report, &program, src, None, None, &|_| None);
+    assert_eq!(
+        doc.unmapped_reasons, report.unmapped_reasons,
+        "same order in the document"
+    );
+    let json = serde_json::to_value(&report).unwrap();
+    assert_eq!(
+        json["unmapped_reasons"][0],
+        serde_json::json!({"reason": "invalid_span", "instructions": 4}),
+        "objects, like the document's"
+    );
+}
+
+#[test]
+fn every_non_mapped_class_is_counted_in_its_own_field() {
+    let src = "range(0, 1).return";
+    let program = marigold_generate(src).unwrap();
+    let text = "\t.file 1 \"/g\" \"gen.rs\"\n\t.file 2 \"/g\" \"main.rs\"\n\t.file 3 \"/r\" \"lib.rs\"\nf:\n\tnop\n\tnop\n\t.loc 9 1 1\n\tnop\n\tnop\n\tnop\n\t.loc 2 5 5\n\tnop\n\tnop\n\tnop\n\tnop\n\t.loc 3 5 5\n\tnop\n\t.loc 3 0 0\n\tnop\n\tnop\n";
+    let (_, report) = map_listing(&program, src, text);
+    let c = &report.counts;
+    assert_eq!(
+        (
+            c.no_location,
+            c.unknown_file,
+            c.wrapper,
+            c.library,
+            c.compiler_generated,
+            c.mapped,
+            c.generated_unmapped
+        ),
+        (2, 3, 4, 1, 2, 0, 0)
+    );
+}
+
+#[test]
+fn column_one_is_a_byte_and_file_zero_is_a_file() {
+    let program = marigold_generate(NEST_SRC).unwrap();
+    let segments = program.map.segments();
+    let mut checked = 0;
+    for (k, s) in segments.iter().enumerate() {
+        let (l, c) = position(&program, s.generated.start);
+        if c != 1 {
+            continue;
+        }
+        let text = format!("\t.file 0 \"/g\" \"gen.rs\"\nf:\n\t.loc 0 {l} 1\n\tnop\n");
+        let (listing, report) = map_listing(&program, NEST_SRC, &text);
+        assert_eq!(listing.rows.len(), 1);
+        assert_eq!(
+            report.rows[0].class,
+            RowClass::Mapped,
+            "segment {k} starts at column 1 of line {l}"
+        );
+        let got = report.rows[0]
+            .located
+            .as_ref()
+            .unwrap()
+            .segment
+            .as_ref()
+            .unwrap()
+            .index;
+        assert_eq!(
+            Some(got),
+            innermost_at(&program, s.generated.start),
+            "the byte at column 1 belongs to the innermost segment, not to the whole line"
+        );
+        checked += 1;
+    }
+    assert!(checked >= 1);
+}
+
+#[test]
+fn for_segments_takes_any_order_and_ignores_what_is_not_there() {
+    let program = marigold_generate(NEST_SRC).unwrap();
+    let n = program.map.segments().len();
+    let deepest = deepest(&program);
+    let mut root = deepest;
+    while let Some(p) = program.map.parent(root) {
+        root = p;
+    }
+    let (l, c) = position(&program, program.map.segments()[deepest].generated.start);
+    let text = format!("\t.file 1 \"/g\" \"gen.rs\"\nf:\n\t.loc 1 {l} {c}\n\tnop\n\tnop\n\tnop\n");
+    let (_, report) = map_listing(&program, NEST_SRC, &text);
+    assert_eq!(report.for_segments(&program, &[deepest, root]).inclusive, 3);
+    let unsorted = report.for_segments(&program, &[deepest, root, deepest]);
+    assert_eq!((unsorted.exclusive, unsorted.inclusive), (3, 3));
+    assert_eq!(report.for_segments(&program, &[n]), Default::default());
+    assert_eq!(report.for_segments(&program, &[deepest, n]).inclusive, 3);
+}
+
+#[test]
+fn extreme_query_ranges_do_not_overflow() {
+    let program = marigold_generate(NEST_SRC).unwrap();
+    let (l, c) = position(&program, program.map.segments()[1].generated.start);
+    let text = format!("\t.file 1 \"/g\" \"gen.rs\"\nf:\n\t.loc 1 {l} {c}\n\tnop\n");
+    let (listing, report) = map_listing(&program, NEST_SRC, &text);
+    let q = ByteRange {
+        start: usize::MAX,
+        end: usize::MAX,
+    };
+    assert!(report
+        .rows_for_source(&listing, q, SourceMatch::Overlapping)
+        .is_empty());
+    assert!(report
+        .rows_for_source(&listing, q, SourceMatch::Within)
+        .is_empty());
+    let inverted = ByteRange { start: 10, end: 2 };
+    assert!(report
+        .rows_for_source(&listing, inverted, SourceMatch::Within)
+        .is_empty());
+}
+
+#[test]
+fn a_run_does_not_cross_from_a_symbol_into_an_unnamed_section() {
+    let program = marigold_generate(NEST_SRC).unwrap();
+    let (l, c) = position(&program, program.map.segments()[1].generated.start);
+    let text = format!(
+        "\t.file 1 \"/g\" \"gen.rs\"\n\t.section .text.a,\"ax\",@progbits\nf:\n\t.loc 1 {l} {c}\n\tnop\n\t.section .text.b,\"ax\",@progbits\n\t.loc 1 {l} {c}\n\tnop\n"
+    );
+    let (listing, report) = map_listing(&program, NEST_SRC, &text);
+    assert_eq!(report.counts.mapped, 2);
+    assert_eq!(listing.rows[0].symbol, Some(0));
+    assert_eq!(listing.rows[1].symbol, None);
+    let segment = (0..report.segments.len())
+        .find(|&i| report.segments[i].exclusive == 2)
+        .unwrap();
+    let runs = report.runs(&listing, &program, segment, false);
+    assert_eq!(
+        runs.iter().map(|r| r.instructions()).collect::<Vec<_>>(),
+        [1, 1]
+    );
+    let doc = AsmDocument::new(&listing, &report, &program, NEST_SRC, None, None, &|_| None);
+    let shown = doc.segments.iter().find(|s| s.segment == segment).unwrap();
+    assert_eq!(
+        shown
+            .runs
+            .iter()
+            .map(|r| (r.symbol.as_deref(), r.instructions))
+            .collect::<Vec<_>>(),
+        [(Some("f"), 1), (None, 1)]
+    );
+}
+
+#[test]
+fn a_cut_listing_says_so_in_the_report_and_the_document() {
+    let program = marigold_generate(NEST_SRC).unwrap();
+    let (l, c) = position(&program, program.map.segments()[1].generated.start);
+    let short = format!("\t.file 1 \"/g\" \"gen.rs\"\nf:\n\t.loc 1 {l} {c}\n\tnop\n");
+    let (listing, report) = map_listing(&program, NEST_SRC, &short);
+    assert!(!listing.stats.truncated && !report.truncated);
+    let doc = AsmDocument::new(&listing, &report, &program, NEST_SRC, None, None, &|_| None);
+    assert!(!doc.truncated);
+    assert_eq!(serde_json::to_value(&doc).unwrap()["truncated"], false);
+
+    let long = format!("{short}{}", "#".repeat(MAX_INPUT_BYTES));
+    let (listing, report) = map_listing(&program, NEST_SRC, &long);
+    assert!(listing.stats.truncated);
+    assert_eq!(report.counts.mapped, 1, "what was read is mapped");
+    assert!(report.truncated);
+    let doc = AsmDocument::new(&listing, &report, &program, NEST_SRC, None, None, &|_| None);
+    assert!(doc.truncated);
+    let json = serde_json::to_value(&doc).unwrap();
+    assert_eq!(json["truncated"], true);
+    assert_eq!(serde_json::to_value(&report).unwrap()["truncated"], true);
+}
+
+#[test]
+fn the_document_says_what_the_parser_did_not_understand() {
+    let program = marigold_generate(NEST_SRC).unwrap();
+    let text = "\t.file 1 \"/g\" \"gen.rs\"\nf:\n\t.loc 1 zz 1\n\tnop\n\t.loc 1 2 3\n\tnop\n";
+    let (listing, report) = map_listing(&program, NEST_SRC, text);
+    assert_eq!(listing.stats.bad_locs, 1);
+    let doc = AsmDocument::new(&listing, &report, &program, NEST_SRC, None, None, &|_| None);
+    let json = serde_json::to_value(&doc).unwrap();
+    let mut keys: Vec<&str> = json["parse"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort();
+    assert_eq!(
+        keys,
+        [
+            "bad_files",
+            "bad_locs",
+            "conflicting_files",
+            "lines",
+            "locs",
+            "unrecognized_lines"
+        ]
+    );
+    assert_eq!(json["parse"]["bad_locs"], 1);
+    assert_eq!(json["parse"]["locs"], listing.stats.locs);
+    assert_eq!(json["parse"]["lines"], listing.stats.lines);
+    assert_eq!(json["parse"]["bad_files"], 0);
+}
+
+fn rank(p: Precision) -> u8 {
+    match p {
+        Precision::Exact => 0,
+        Precision::Segment => 1,
+        _ => 2,
+    }
+}
+
+#[test]
+fn the_document_of_a_real_listing_says_what_its_rows_say() {
+    let mut runs_seen = 0;
+    for f in fixtures()
+        .into_iter()
+        .filter(|f| f.name.ends_with(".debug") || f.name.ends_with(".release"))
+    {
+        let profile = f.name.rsplit('.').next().unwrap();
+        let listing = parse(&f.asm);
+        let report = report(&f, &listing);
+        let doc = AsmDocument::new(
+            &listing,
+            &report,
+            &f.program,
+            &f.source,
+            Some("x86_64-unknown-linux-gnu"),
+            Some(profile),
+            &|s| Some(format!("d:{s}")),
+        );
+        assert_eq!(doc.dialect, Dialect::Gas);
+        assert_eq!(doc.profile.as_deref(), Some(profile));
+        assert_eq!(doc.totals, report.counts);
+        assert_eq!(doc.symbols.len(), listing.symbols.len());
+        for (i, summary) in doc.symbols.iter().enumerate() {
+            let sym = &listing.symbols[i];
+            let mapped = listing
+                .rows
+                .iter()
+                .zip(&report.rows)
+                .filter(|(r, m)| r.symbol == Some(i) && m.class == RowClass::Mapped)
+                .count();
+            assert_eq!(summary.name, sym.name, "{}", f.name);
+            assert_eq!(summary.demangled, Some(format!("d:{}", sym.name)));
+            assert_eq!(summary.instructions, sym.instructions);
+            assert_eq!(summary.mapped, mapped, "{}: {}", f.name, sym.name);
+        }
+        let want_listed: Vec<usize> = (0..report.segments.len())
+            .filter(|&i| report.segments[i].inclusive > 0)
+            .collect();
+        let listed: Vec<usize> = doc.segments.iter().map(|s| s.segment).collect();
+        assert_eq!(listed, want_listed, "{}", f.name);
+        for shown in &doc.segments {
+            let rows: Vec<usize> = (0..listing.rows.len())
+                .filter(|&i| {
+                    report.rows[i].class == RowClass::Mapped
+                        && report.rows[i]
+                            .located
+                            .as_ref()
+                            .unwrap()
+                            .segment
+                            .as_ref()
+                            .unwrap()
+                            .index
+                            == shown.segment
+                })
+                .collect();
+            let mut want: Vec<Vec<usize>> = Vec::new();
+            for &r in &rows {
+                match want.last_mut() {
+                    Some(run)
+                        if *run.last().unwrap() + 1 == r
+                            && listing.rows[r].symbol == listing.rows[run[0]].symbol =>
+                    {
+                        run.push(r)
+                    }
+                    _ => want.push(vec![r]),
+                }
+            }
+            assert_eq!(
+                shown.runs.len(),
+                want.len(),
+                "{}: segment {}",
+                f.name,
+                shown.segment
+            );
+            for (run, rows) in shown.runs.iter().zip(&want) {
+                runs_seen += 1;
+                let first = &listing.rows[rows[0]];
+                let last = &listing.rows[*rows.last().unwrap()];
+                assert_eq!((run.first_line, run.last_line), (first.line, last.line));
+                assert_eq!(run.instructions, rows.len());
+                let name = first.symbol.map(|s| listing.symbols[s].name.clone());
+                assert_eq!(run.symbol, name);
+                assert_eq!(run.demangled, name.map(|n| format!("d:{n}")));
+                let texts: Vec<&str> = rows.iter().map(|&r| listing.rows[r].text).collect();
+                assert_eq!(run.text, texts);
+                let worst = rows
+                    .iter()
+                    .map(|&r| rank(report.rows[r].located.as_ref().unwrap().precision))
+                    .max()
+                    .unwrap();
+                assert_eq!(rank(run.precision), worst);
+            }
+        }
+    }
+    assert!(runs_seen > 100, "{runs_seen}");
+}
+
+#[test]
+fn a_crlf_program_is_mapped_through_its_own_bytes() {
+    let (source, program) = frozen_program("p10_crlf.mg");
+    assert!(source.contains("\r\n"));
+    let segments = program.map.segments();
+    let mut text = String::from("\t.file 1 \"/g\" \"gen.rs\"\nf:\n");
+    let mut wanted = Vec::new();
+    for (k, s) in segments.iter().enumerate() {
+        let Some(inner) = innermost_at(&program, s.generated.start) else {
+            continue;
+        };
+        let (l, c) = position(&program, s.generated.start);
+        text.push_str(&format!("\t.loc 1 {l} {c}\n\tnop\n"));
+        wanted.push((k, inner));
+    }
+    let (listing, report) = map_listing(&program, &source, &text);
+    assert_eq!(listing.rows.len(), wanted.len());
+    assert!(wanted.len() >= 3);
+    for (row, (k, inner)) in report.rows.iter().zip(&wanted) {
+        assert_eq!(row.class, RowClass::Mapped, "segment {k}");
+        let located = row.located.as_ref().unwrap();
+        assert_eq!(
+            located.segment.as_ref().unwrap().index,
+            *inner,
+            "segment {k}"
+        );
+        let range = located.marigold.unwrap().range;
+        let own = segments[*inner].source;
+        assert!(
+            own.start <= range.start && range.end <= own.end,
+            "segment {k}"
+        );
+        assert!(source.is_char_boundary(range.start) && source.is_char_boundary(range.end));
+    }
+}
+
+#[test]
+fn a_statement_node_counts_its_statement_not_itself() {
+    let src = "range(0, 5).map(double).return";
+    let program = marigold_generate(src).unwrap();
+    let nodes = marigold_node_ids(src, "t");
+    let join = NodeJoin::new(&program.map, &nodes);
+    let output = nodes.last().unwrap();
+    let entry = join.segments(&output.id).unwrap();
+    assert_eq!(
+        entry.precision,
+        marigold_grammar::node_join::Precision::Statement
+    );
+    let map_node = join.segments(&nodes[1].id).unwrap();
+    assert_eq!(
+        map_node.precision,
+        marigold_grammar::node_join::Precision::Exact
+    );
+    let (l, c) = position(
+        &program,
+        program.map.segments()[map_node.segments[0]].generated.start,
+    );
+    let text = format!("\t.file 1 \"/g\" \"gen.rs\"\nf:\n\t.loc 1 {l} {c}\n\tnop\n\tnop\n\tnop\n");
+    let (_, report) = map_listing(&program, src, &text);
+    let own = report.for_segments(&program, &map_node.segments);
+    assert_eq!((own.exclusive, own.inclusive), (3, 3));
+    let statement = report.for_segments(&program, &entry.segments);
+    assert_eq!(
+        statement.inclusive, 3,
+        "the output node has no code of its own: its count is its statement's, which holds the map"
+    );
+    assert_eq!(statement.exclusive, 0);
+}
+
+fn overlaps(line: &std::ops::Range<usize>, focus: &std::ops::Range<usize>) -> bool {
+    line.start < focus.end && line.end > focus.start
+}
+
+#[test]
+fn the_page_marks_the_segment_its_descendants_and_the_segments_around_it() {
+    let (mut extra_total, mut compared) = (0, 0);
+    for f in fixtures()
+        .into_iter()
+        .filter(|f| f.name.ends_with(".debug") || f.name.ends_with(".release"))
+    {
+        let listing = parse(&f.asm);
+        let report = report(&f, &listing);
+        let lines = report.viewer_lines(&listing, &f.program);
+        let ranges: Vec<Option<std::ops::Range<usize>>> = lines
+            .iter()
+            .map(|l| l.generated.as_ref().map(|g| g.start..g.end))
+            .collect();
+        for (s, segment) in f.program.map.segments().iter().enumerate() {
+            let focus = segment.generated.start..segment.generated.end;
+            let marked: BTreeSet<usize> = (0..lines.len())
+                .filter(|&i| ranges[i].as_ref().is_some_and(|r| overlaps(r, &focus)))
+                .collect();
+            let exact: BTreeSet<usize> = report
+                .runs(&listing, &f.program, s, true)
+                .iter()
+                .flat_map(|r| r.first_row..=r.last_row)
+                .collect();
+            assert_eq!(exact.len(), report.segments[s].inclusive);
+            assert!(
+                exact.is_subset(&marked),
+                "{}: segment {s}: every instruction of the segment and its descendants is marked",
+                f.name
+            );
+            let inside = subtree(&f.program, s);
+            for &row in marked.difference(&exact) {
+                let owner = report.rows[row]
+                    .located
+                    .as_ref()
+                    .unwrap()
+                    .segment
+                    .as_ref()
+                    .unwrap()
+                    .index;
+                assert!(
+                    !inside.contains(&owner) && {
+                        let mut at = Some(s);
+                        let mut found = false;
+                        while let Some(a) = at {
+                            found |= a == owner;
+                            at = f.program.map.parent(a);
+                        }
+                        found
+                    },
+                    "{}: segment {s}: row {row} is marked but belongs to segment {owner}, which is neither inside nor around it",
+                    f.name
+                );
+                extra_total += 1;
+            }
+            compared += 1;
+        }
+    }
+    assert!(compared > 100);
+    assert!(
+        extra_total > 0,
+        "the documented superset exists: enclosing segments' instructions are marked too"
+    );
+}
+
+#[test]
+fn a_line_only_location_is_placed_by_the_text_of_the_line() {
+    let (mut mapped, mut glue, mut several) = (0, 0, 0);
+    for f in fixtures() {
+        let listing = parse(&f.asm);
+        let report = report(&f, &listing);
+        let rust = &f.program.rust;
+        let segments = f.program.map.segments();
+        let mut starts = vec![0usize];
+        starts.extend(rust.match_indices('\n').map(|(i, _)| i + 1));
+        for (row, m) in listing.rows.iter().zip(&report.rows) {
+            let Some(loc) = row.loc else { continue };
+            let in_generated = listing.file(loc.file).is_some_and(|x| x.path == GENERATED);
+            if !in_generated || loc.column != 0 || loc.line == 0 {
+                continue;
+            }
+            let Some(&start) = starts.get(loc.line as usize - 1) else {
+                continue;
+            };
+            let line = rust[start..].split('\n').next().unwrap();
+            let end = start + line.strip_suffix('\r').unwrap_or(line).len();
+            let overlapping: Vec<usize> = (0..segments.len())
+                .filter(|&i| {
+                    start < end
+                        && segments[i].generated.start < end
+                        && segments[i].generated.end > start
+                })
+                .collect();
+            let expressions: BTreeSet<usize> = overlapping
+                .iter()
+                .map(|&i| segments[i].expr_index)
+                .collect();
+            let width = |i: usize| segments[i].source.end - segments[i].source.start;
+            if overlapping.is_empty() {
+                assert_eq!(
+                    m.class,
+                    RowClass::GeneratedUnmapped {
+                        reason: UnmappedReason::Glue
+                    },
+                    "{}: line {}",
+                    f.name,
+                    loc.line
+                );
+                glue += 1;
+            } else if expressions.len() > 1 {
+                assert_eq!(
+                    m.class,
+                    RowClass::GeneratedUnmapped {
+                        reason: UnmappedReason::MultipleExpressions
+                    },
+                    "{}: line {}",
+                    f.name,
+                    loc.line
+                );
+                several += 1;
+            } else {
+                assert_eq!(m.class, RowClass::Mapped, "{}: line {}", f.name, loc.line);
+                let got = m.located.as_ref().unwrap().segment.as_ref().unwrap().index;
+                let holder = (0..segments.len())
+                    .filter(|&i| {
+                        segments[i].generated.start <= start && end <= segments[i].generated.end
+                    })
+                    .min_by_key(|&i| {
+                        (
+                            segments[i].generated.end - segments[i].generated.start,
+                            std::cmp::Reverse(i),
+                        )
+                    });
+                match holder {
+                    Some(h) => assert_eq!(got, h, "{}: line {}", f.name, loc.line),
+                    None => {
+                        let widest = overlapping.iter().map(|&i| width(i)).max().unwrap();
+                        assert_eq!(
+                            width(got),
+                            widest,
+                            "{}: line {}: no segment holds the line, so the widest one is used",
+                            f.name,
+                            loc.line
+                        );
+                    }
+                }
+                mapped += 1;
+            }
+        }
+    }
+    assert!(
+        mapped >= 15 && glue >= 15,
+        "{mapped} mapped, {glue} glue, {several} several"
+    );
 }

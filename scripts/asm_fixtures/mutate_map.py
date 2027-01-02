@@ -18,6 +18,8 @@ SEEDS = os.path.join(ROOT, "marigold-grammar", "tests", "asm_map.proptest-regres
 
 M = []
 EQUIVALENT = {
+    "L04": "a run exists only for rows that have a located answer, so the default of an empty precision list is never read",
+    "U04": "the memo key (file, column, line) is a permutation of (file, line, column): the same distinct locations share a key",
     "C23": "Remapper::locate treats a column of Some(0) and None alike (column.unwrap_or(0)), so passing None for column 0 is only the explicit spelling",
 }
 
@@ -32,7 +34,7 @@ m("C03 line 0 is not compiler generated", "        if loc.line == 0 {\n         
 m("C04 wrapper and library swapped", "if (self.is_wrapper)(&file.path) {\n                    (RowClass::Wrapper, None)\n                } else {\n                    (RowClass::Library, None)\n                }", "if (self.is_wrapper)(&file.path) {\n                    (RowClass::Library, None)\n                } else {\n                    (RowClass::Wrapper, None)\n                }")
 m("C05 inclusive computed parents-first", "for i in (0..n).rev() {", "for i in 0..n {")
 m("C06 unmapped generated rows counted as mapped too", "                    counts.generated_unmapped += 1;", "                    counts.generated_unmapped += 1;\n                    counts.mapped += 1;")
-m("C07 unmapped reasons not recorded", "                    match reasons.iter_mut().find(|(r, _)| *r == reason) {\n                        Some((_, c)) => *c += 1,\n                        None => reasons.push((reason, 1)),\n                    }", "                    let _ = reason;")
+m("C07 unmapped reasons not recorded", "                    match reasons.iter_mut().find(|u| u.reason == reason) {\n                        Some(u) => u.instructions += 1,\n                        None => reasons.push(UnmappedCount {\n                            reason,\n                            instructions: 1,\n                        }),\n                    }", "                    let _ = reason;")
 m("C08 column off by one", "let column = (loc.column != 0).then_some(loc.column as usize);", "let column = (loc.column != 0).then_some(loc.column as usize + 1);")
 m("C09 runs merge across symbols", "Some(last) if last.last_row + 1 == i && last.symbol == row.symbol => {", "Some(last) if last.last_row + 1 == i => {")
 m("C09b exclusive runs merge across symbols", "Some(last) if last.last_row + 1 == i && last.symbol == row.symbol => {", "Some(last) if last.last_row + 1 == i => {", 2)
@@ -71,9 +73,19 @@ m("F06 segments without instructions are listed", "            if count.inclusiv
 m("F07 the document lists the inclusive runs", "            let runs = all_runs[i]", "            let runs = report.runs(listing, program, i, true)\n                .iter()\n                .map(|r| *r)\n                .collect::<Vec<_>>()\n                .into_iter()\n                .collect::<Vec<_>>();\n            let runs = runs")
 m("F08 run texts are cut short", "                        text: listing.rows[run.first_row..=run.last_row]", "                        text: listing.rows[run.first_row..run.last_row.max(run.first_row + 1) - 0]")
 m("F09 exclusive runs are not counted by the linear pass", "        for (i, row) in listing.rows.iter().enumerate() {\n            visit(1);\n            let Some(runs)", "        for (i, row) in listing.rows.iter().enumerate() {\n            let Some(runs)")
-m("F10 unmapped_reasons are swapped for totals", "                .map(|&(reason, instructions)| UnmappedCount {\n                    reason,\n                    instructions,\n                })", "                .map(|&(reason, _)| UnmappedCount {\n                    reason,\n                    instructions: 0,\n                })")
+m("F10 the document lists the reasons in reverse", "            unmapped_reasons: report.unmapped_reasons.clone(),", "            unmapped_reasons: report.unmapped_reasons.iter().rev().cloned().collect(),")
 m("G01 a mapped row past the segment table is counted", "                    if let Some(slot) = index.and_then(|i| exclusive.get_mut(i)) {\n                        *slot += 1;\n                    }", "                    if let Some(slot) = index.and_then(|i| exclusive.get_mut(i)) {\n                        *slot += 2;\n                    }")
 m("G02 the segment count of the report is shifted", "        let segments = exclusive\n            .iter()\n            .zip(&inclusive)", "        let segments = exclusive\n            .iter()\n            .skip(1)\n            .zip(&inclusive)")
+m("A05 all reasons merge under the first", "match reasons.iter_mut().find(|u| u.reason == reason) {", "match reasons.iter_mut().find(|_| true) {")
+m("A07 a first reason counts two", "                        None => reasons.push(UnmappedCount {\n                            reason,\n                            instructions: 1,", "                        None => reasons.push(UnmappedCount {\n                            reason,\n                            instructions: 2,")
+m("L04 the precision of an empty run defaults to exact", ".unwrap_or(Precision::Segment);", ".unwrap_or(Precision::Exact);")
+m("U04 the memo key swaps line and column", "let key = (loc.file, loc.line, loc.column);", "let key = (loc.file, loc.column, loc.line);")
+m("T01 the report forgets that the listing was cut", "            truncated: listing.stats.truncated,", "            truncated: false,")
+m("T02 the document forgets that the listing was cut", "            truncated: report.truncated,", "            truncated: false,")
+m("T03 the document forgets the bad locs", "                bad_locs: listing.stats.bad_locs,", "                bad_locs: 0,")
+m("T04 the document gives the source as the generated range", "                generated: EmitRange::new(segment.generated, &rust_index),", "                generated: EmitRange::new(segment.source, &index),")
+m("T05 reasons are kept last seen first", "                        None => reasons.push(UnmappedCount {", "                        None => reasons.insert(0, UnmappedCount {")
+m("T06 for_segments does not sort", "        listed.sort_unstable();\n", "")
 m("G03 the located answer is dropped for unmapped generated rows", "                (RowClass::GeneratedUnmapped { reason }, Some(located))", "                (RowClass::GeneratedUnmapped { reason }, None)")
 
 TESTS = [
