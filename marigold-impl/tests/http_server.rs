@@ -556,6 +556,8 @@ mod http3 {
     use quinn::crypto::rustls::QuicClientConfig;
     use std::path::PathBuf;
     use std::sync::Arc;
+    use tokio_rustls::rustls::pki_types::pem::PemObject;
+    use tokio_rustls::rustls::pki_types::CertificateDer;
 
     type Sender = h3::client::SendRequest<h3_quinn::OpenStreams, Bytes>;
 
@@ -567,18 +569,13 @@ mod http3 {
 
     impl Certified {
         fn new(name: &str) -> Self {
-            let certified =
-                rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
             let directory =
                 std::env::temp_dir().join(format!("marigold-h3-{name}-{}", std::process::id()));
             std::fs::create_dir_all(&directory).unwrap();
-            std::fs::write(directory.join("cert.pem"), certified.cert.pem()).unwrap();
-            std::fs::write(
-                directory.join("key.pem"),
-                certified.signing_key.serialize_pem(),
-            )
-            .unwrap();
-            let der = certified.cert.der().clone();
+            std::fs::write(directory.join("cert.pem"), certificate::CERTIFICATE).unwrap();
+            std::fs::write(directory.join("key.pem"), certificate::KEY).unwrap();
+            let der =
+                CertificateDer::from_pem_slice(super::certificate::CERTIFICATE.as_bytes()).unwrap();
             Certified { directory, der }
         }
 
