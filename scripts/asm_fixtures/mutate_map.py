@@ -92,6 +92,7 @@ m("P04 the document forgets the conflicting files", "                conflicting
 m("P05 the document forgets the unrecognized lines", "                unrecognized_lines: listing.stats.unrecognized_lines,", "                unrecognized_lines: 0,")
 m("P06 bad files are the conflicting files", "                bad_files: listing.stats.bad_files,", "                bad_files: listing.stats.conflicting_files,")
 m("P07 unrecognized lines are the bad files", "                unrecognized_lines: listing.stats.unrecognized_lines,", "                unrecognized_lines: listing.stats.bad_files,")
+m("P08 a document needs a mapped row to say it was cut", "            truncated: report.truncated,", "            truncated: report.truncated && report.counts.mapped > 0,")
 
 TESTS = [
     "cargo test --no-fail-fast -p marigold-grammar --test asm_map",

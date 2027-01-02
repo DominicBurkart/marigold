@@ -725,8 +725,8 @@ pub struct ParseCounts {
 /// ([`crate::asm::MAX_INPUT_BYTES`]) and every number is that of a prefix of the listing**;
 /// `parse` counts the lines and locations the parser read and what it did not understand (its
 /// `bad_locs`, `bad_files`, `conflicting_files` and `unrecognized_lines` are zero for the
-/// assembly of a compiler). Counts are integers, ranges are [`EmitRange`]s like the ones of the emit
-/// document. `segments` lists only segments with at least one instruction (inclusive), in
+/// assembly of a compiler). Counts are integers, ranges are [`EmitRange`]s like the ones of the
+/// emit document. `segments` lists only segments with at least one instruction (inclusive), in
 /// segment order. `totals` add up to the number of instructions and `unmapped_reasons` to
 /// `totals.generated_unmapped`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
