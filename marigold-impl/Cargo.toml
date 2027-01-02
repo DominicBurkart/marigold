@@ -16,6 +16,7 @@ protobuf = ["io", "dep:prost"]
 # Marigold's `std.net`: everything which touches the network. The protocol features below it
 # imply it, so that networking can be turned on or off as one capability. Native targets only.
 net = ["io", "dep:rustls", "dep:rustls-platform-verifier"]
+net-grpc = ["net", "protobuf", "dep:tonic", "dep:bytes", "dep:tokio-rustls"]
 bench-instrumentation = []
 otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:pin-project-lite"]
 otel-otlp = ["otel", "dep:opentelemetry-otlp"]
@@ -55,9 +56,12 @@ tracing-subscriber = { version = "0.3", features = ["registry"] }
 opentelemetry_sdk = { version = "=0.33.0", default-features = false, features = ["trace", "metrics", "testing"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+bytes = { version = "1", optional = true }
+tonic = { version = "0.14", default-features = false, features = ["codegen", "server"], optional = true }
 rustls = { version = "0.23.25", default-features = false, features = ["aws_lc_rs", "logging", "prefer-post-quantum", "std", "tls12"], optional = true }
 # 0.7 or later: 0.6 never consults the extra roots for a self-signed certificate on Windows.
 rustls-platform-verifier = { version = "0.7", optional = true }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws-lc-rs", "tls12"], optional = true }
 tokio = { version = "1", default-features = false, optional = true, features = ["full"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
