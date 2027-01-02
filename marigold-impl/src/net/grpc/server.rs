@@ -58,6 +58,7 @@ use super::codec::RawCodec;
 use super::incoming::incoming;
 use super::request::Pending;
 use super::{split_target, Error, ReplyHandle, Request};
+use crate::protobuf::Message;
 
 const DEFAULT_BUFFER: usize = 64;
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -162,7 +163,7 @@ pub type Items<T> = Pin<Box<dyn Stream<Item = Result<Request<T>, Error>> + Send>
 /// the stream's only item is the error.
 pub fn source<T>(target: &'static str, options: InputOptions) -> Items<T>
 where
-    T: DeserializeOwned + Send + 'static,
+    T: DeserializeOwned + Message + Send + 'static,
 {
     Box::pin(
         futures::stream::once(async move {
@@ -186,7 +187,7 @@ impl<T> Stream for Input<T> {
 /// Listen on `target`, of the form `host:port/package.Service/Method`.
 pub async fn listen<T>(target: &str, options: InputOptions) -> Result<Input<T>, Error>
 where
-    T: DeserializeOwned + Send + 'static,
+    T: DeserializeOwned + Message + Send + 'static,
 {
     let (address, path) = split_target(target)?;
     let (sender, receiver) = mpsc::channel(options.buffer.unwrap_or(DEFAULT_BUFFER).max(1));
@@ -452,7 +453,7 @@ impl<T> Clone for InputService<T> {
 
 impl<T> Service<http::Request<Body>> for InputService<T>
 where
-    T: DeserializeOwned + Send + 'static,
+    T: DeserializeOwned + Message + Send + 'static,
 {
     type Response = http::Response<Body>;
     type Error = Infallible;
@@ -495,7 +496,7 @@ struct Receive<T> {
 
 impl<T> Service<tonic::Request<Streaming<Bytes>>> for Receive<T>
 where
-    T: DeserializeOwned + Send + 'static,
+    T: DeserializeOwned + Message + Send + 'static,
 {
     type Response = Response<Bytes>;
     type Error = Status;
@@ -529,7 +530,7 @@ where
     }
 }
 
-async fn next_message<T: DeserializeOwned>(
+async fn next_message<T: DeserializeOwned + Message>(
     messages: &mut Streaming<Bytes>,
 ) -> Result<Option<T>, Status> {
     let bytes = messages.message().await.map_err(|status| {
@@ -558,7 +559,7 @@ impl<T> Call<T> {
     }
 }
 
-async fn acknowledge<T: DeserializeOwned>(
+async fn acknowledge<T: DeserializeOwned + Message>(
     call: &Call<T>,
     mut messages: Streaming<Bytes>,
 ) -> Result<Bytes, Status> {
@@ -568,7 +569,7 @@ async fn acknowledge<T: DeserializeOwned>(
     Ok(Bytes::new())
 }
 
-async fn answer<T: DeserializeOwned>(
+async fn answer<T: DeserializeOwned + Message>(
     call: &Call<T>,
     mut messages: Streaming<Bytes>,
 ) -> Result<Bytes, Status> {

@@ -3,7 +3,8 @@
 //   struct Reading { sensor: u32, value: i64, label: string_16, color: Color,
 //                    note: Option<i32>, tag: Tag }
 //
-// as a message whose field numbers follow the declaration order.
+// as a message. The numbers below are the ones the Marigold side gives its fields and enum
+// values.
 syntax = "proto3";
 
 package interop;
