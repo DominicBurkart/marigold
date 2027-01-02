@@ -150,7 +150,7 @@ def tests(group):
     if group == "H":
         return CMD + " -- " + " ".join("--skip " + t for t in E2E), dict(ENV)
     if group == "G":
-        return CMD + " -- the_switch_decides a_tally_that", dict(ENV)
+        return CMD + " -- the_switch_decides a_tally_that a_checked_build", dict(ENV)
     return CMD + " -- " + " ".join(E2E), dict(ENV, T8_REQUIRE_LLVM="1")
 
 
