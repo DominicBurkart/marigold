@@ -627,6 +627,7 @@ impl PestAstBuilder {
         match inner.as_rule() {
             Rule::range_input => Self::build_range_input(inner),
             Rule::read_file_csv_input => Self::build_read_file_csv_input(inner),
+            Rule::read_file_jsonapi_input => Self::build_read_file_jsonapi_input(inner),
             Rule::select_all_input => Self::build_select_all_input(inner),
             _ => Err(format!("Unknown input function: {:?}", inner.as_rule())),
         }
@@ -744,6 +745,27 @@ impl PestAstBuilder {
             variability: InputVariability::Variable,
             input_count: InputCount::Unknown,
             code,
+            layout: Vec::new(),
+        })
+    }
+
+    fn build_read_file_jsonapi_input(pair: Pair<Rule>) -> Result<InputFunctionNode, String> {
+        let mut inner = pair.into_inner();
+        let path = next_pair(&mut inner, "Missing path in read_file")?.as_str();
+        let deserialization_struct =
+            next_pair(&mut inner, "Missing struct type in read_file")?.as_str();
+        // `path` still has its quotes.
+        let gzip = match inner.next() {
+            Some(infer) if infer.as_str() == "false" => false,
+            _ => path.ends_with(".gz\""),
+        };
+
+        Ok(InputFunctionNode {
+            variability: InputVariability::Variable,
+            input_count: InputCount::Unknown,
+            code: format!(
+                "::marigold::marigold_impl::jsonapi::read_file::<{deserialization_struct}>({path}, {gzip}).await"
+            ),
             layout: Vec::new(),
         })
     }

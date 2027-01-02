@@ -206,7 +206,11 @@ fn check_input_text(kind: K, slice: &str, text: &str) {
                 Some(false) => false,
                 _ => path.trim_matches('"').ends_with(".gz"),
             };
-            let expected = if gz {
+            let expected = if squash(a[1]) == "jsonapi" {
+                format!(
+                    "::marigold::marigold_impl::jsonapi::read_file::<{strukt}>({path}, {gz}).await"
+                )
+            } else if gz {
                 format!("::marigold::marigold_impl::csv_async::AsyncDeserializer::from_reader( ::marigold::marigold_impl::async_compression::tokio::bufread::GzipDecoder::new( ::marigold::marigold_impl::tokio::io::BufReader::new( ::marigold::marigold_impl::tokio::fs::File::open({path}) .await .expect(\"Marigold could not open file\") ) ).compat() ).into_deserialize::<{strukt}>()")
             } else {
                 format!("::marigold::marigold_impl::csv_async::AsyncDeserializer::from_reader( ::marigold::marigold_impl::tokio::fs::File::open({path}) .await .expect(\"Marigold could not open file\") .compat() ).into_deserialize::<{strukt}>()")
@@ -1705,6 +1709,11 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "read_file(",
     ),
     (
+        "read_file_jsonapi_input",
+        "struct R { a: i32 }\nread_file(\"a.json\", jsonapi, struct=R).return",
+        "read_file(",
+    ),
+    (
         "select_all_input",
         "select_all(range(0, 3)).return",
         "select_all(",
@@ -2107,13 +2116,18 @@ fn json_has_a_stable_shape_for_nested_segments() {
     assert_eq!(segs[2]["ident"], "returning_stream_0");
     assert_eq!(segs[4]["ident"], "stream_variable_runners_0");
     let mut seen = std::collections::HashSet::new();
-    for (_, k) in RULE_KINDS {
-        if let Some(k) = k {
-            let s = serde_json::to_value(k).unwrap();
-            let s = s.as_str().unwrap().to_string();
-            assert!(s.chars().all(|c| c.is_ascii_lowercase() || c == '_'), "{s}");
-            assert!(seen.insert(s));
+    // Several rules may share a kind (one per `read_file` format), but kinds share no name.
+    let mut rule_kinds: Vec<K> = Vec::new();
+    for k in RULE_KINDS.iter().filter_map(|(_, k)| *k) {
+        if !rule_kinds.contains(&k) {
+            rule_kinds.push(k);
         }
+    }
+    for k in &rule_kinds {
+        let s = serde_json::to_value(k).unwrap();
+        let s = s.as_str().unwrap().to_string();
+        assert!(s.chars().all(|c| c.is_ascii_lowercase() || c == '_'), "{s}");
+        assert!(seen.insert(s));
     }
     for k in [
         K::SelectAllBranch,

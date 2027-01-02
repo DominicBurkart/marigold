@@ -273,13 +273,15 @@ stream_variable_declaration = {
 //
 // 1. **range(start, end)**: Generate integers from start (inclusive) to end (exclusive)
 // 2. **read_file(path, csv, struct=Type)**: Read CSV file with deserialization
-// 3. **select_all(stream1, stream2, ...)**: Combine multiple streams into one
+// 3. **read_file(path, jsonapi, struct=Type)**: Read the resources of a JSON:API document
+// 4. **select_all(stream1, stream2, ...)**: Combine multiple streams into one
 //
 // All input functions are async and produce Futures streams.
 
 input_function = {
     range_input |
     read_file_csv_input |
+    read_file_jsonapi_input |
     select_all_input
 }
 
@@ -312,6 +314,17 @@ inclusive_marker = { "=" }
 // Example with compression: read_file("data.csv.gz", csv, struct=MyData, infer_compression=true)
 read_file_csv_input = {
     "read_file(" ~ quoted_string ~ "," ~ "csv" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~
+    ("," ~ "infer_compression" ~ "=" ~ boolean_value)? ~ ")"
+}
+
+// read_file(path, jsonapi, struct=Type, infer_compression=true/false)
+// Reads a JSON:API 1.1 document: one item per resource object in `data`. The struct's
+// `id` and `type` fields take the resource's `id` and `type`; other fields take the
+// attributes of the same name. An errors document is one Err item.
+// Returns: Stream<Item = Result<Type, Error>>
+// Example: read_file("articles.json", jsonapi, struct=Article)
+read_file_jsonapi_input = {
+    "read_file(" ~ quoted_string ~ "," ~ "jsonapi" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~
     ("," ~ "infer_compression" ~ "=" ~ boolean_value)? ~ ")"
 }
 
