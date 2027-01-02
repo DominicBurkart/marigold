@@ -1,6 +1,7 @@
 //! Kafka as a sink.
 //!
-//! Each item becomes one message. Messages are sent in the order of the items, and the
+//! Each item becomes one message, unless [`ProducerOptions::batch`] puts several in one.
+//! Messages are sent in the order of the items, and the
 //! producer is idempotent, so retries neither reorder nor duplicate them within a
 //! partition; a message is delivered once every in-sync replica has it.
 //!
@@ -21,7 +22,7 @@ use rdkafka::producer::{DeliveryFuture, FutureProducer, FutureRecord, Producer};
 
 use super::codec::Encode;
 use super::context::Context;
-use super::record::{IntoOutgoing, Outgoing};
+use super::record::{Header, IntoOutgoing, Outgoing};
 use super::{client_config, need_runtime, Error, Security, DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT};
 
 const DEFAULT_MAX_IN_FLIGHT: usize = 1024;
@@ -60,6 +61,7 @@ pub struct ProducerOptions {
     compression: Compression,
     max_bytes: Option<usize>,
     max_in_flight: Option<usize>,
+    batch: Option<usize>,
     timeout: Option<Duration>,
     security: Security,
 }
@@ -80,6 +82,16 @@ impl ProducerOptions {
     /// How many messages may await delivery (default 1024).
     pub fn max_in_flight(mut self, messages: usize) -> Self {
         self.max_in_flight = Some(messages);
+        self
+    }
+
+    /// Put up to this many consecutive items in each message (default 1), for the formats
+    /// whose messages can hold several. Items share a message only if they have the same
+    /// key, headers and partition. A message is sent once it is full, the next item does
+    /// not belong in it, or the stream ends: there is no time limit, so on a slow stream
+    /// items wait.
+    pub fn batch(mut self, items: usize) -> Self {
+        self.batch = Some(items);
         self
     }
 
@@ -108,8 +120,8 @@ pub struct ProduceReport {
 }
 
 impl ProduceReport {
-    fn fail(&mut self, error: Error) {
-        self.failed += 1;
+    fn fail(&mut self, items: u64, error: Error) {
+        self.failed += items;
         self.first_error.get_or_insert(error);
     }
 
@@ -122,19 +134,124 @@ impl ProduceReport {
     }
 }
 
-async fn settle(delivery: DeliveryFuture, report: &mut ProduceReport) -> bool {
-    match delivery.await {
+/// A message awaiting delivery, and how many items are in it.
+struct Delivery {
+    future: DeliveryFuture,
+    items: u64,
+}
+
+/// Count a delivery. `false` if it failed.
+fn count(
+    delivered: <DeliveryFuture as std::future::Future>::Output,
+    items: u64,
+    report: &mut ProduceReport,
+) -> bool {
+    let error = match delivered {
         Ok(Ok(_)) => {
             report.delivered += 1;
-            true
+            return true;
         }
-        Ok(Err((error, _))) => {
-            report.fail(Error::Delivery(error.to_string()));
-            false
+        Ok(Err((error, _))) => error.to_string(),
+        Err(_) => "the producer was closed".to_string(),
+    };
+    report.fail(items, Error::Delivery(error));
+    false
+}
+
+async fn settle(delivery: Delivery, report: &mut ProduceReport) -> bool {
+    count(delivery.future.await, delivery.items, report)
+}
+
+/// The items of the next message, and what they have in common.
+struct Group<V> {
+    values: Vec<V>,
+    key: Option<Vec<u8>>,
+    headers: Vec<Header>,
+    partition: Option<i32>,
+    tombstone: bool,
+}
+
+impl<V> Group<V> {
+    fn takes(&self, next: &Group<V>) -> bool {
+        !self.tombstone
+            && !next.tombstone
+            && self.key == next.key
+            && self.headers == next.headers
+            && self.partition == next.partition
+    }
+}
+
+struct Sender<'t, E> {
+    producer: FutureProducer<Context>,
+    topic: &'t str,
+    codec: E,
+    limit: usize,
+    deliveries: VecDeque<Delivery>,
+    report: ProduceReport,
+}
+
+impl<E> Sender<'_, E> {
+    /// Encode a group and hand it to librdkafka. `false` if the sink has to stop.
+    async fn send<V>(&mut self, group: Group<V>) -> bool
+    where
+        E: Encode<V>,
+    {
+        let items = group.values.len() as u64;
+        let payload = if group.tombstone {
+            None
+        } else {
+            let values: Vec<&V> = group.values.iter().collect();
+            match self.codec.encode(&values).await {
+                Ok(payload) if payload.len() > self.limit => {
+                    let error = Error::TooLarge {
+                        bytes: payload.len(),
+                        limit: self.limit,
+                    };
+                    self.report.fail(items, error);
+                    return true;
+                }
+                Ok(payload) => Some(payload),
+                Err(message) => {
+                    self.report.fail(items, Error::Encode(message));
+                    return true;
+                }
+            }
+        };
+        let mut record: FutureRecord<'_, [u8], [u8]> = FutureRecord::to(self.topic);
+        record.payload = payload.as_deref();
+        record.key = group.key.as_deref();
+        record.partition = group.partition;
+        if !group.headers.is_empty() {
+            record.headers = Some(group.headers.iter().fold(OwnedHeaders::new(), |owned, h| {
+                owned.insert(KafkaHeader {
+                    key: &h.key,
+                    value: h.value.as_deref(),
+                })
+            }));
         }
-        Err(_) => {
-            report.fail(Error::Delivery("the producer was closed".to_string()));
-            false
+        loop {
+            match self.producer.send_result(record) {
+                Ok(future) => {
+                    self.deliveries.push_back(Delivery { future, items });
+                    return true;
+                }
+                Err((KafkaError::MessageProduction(RDKafkaErrorCode::QueueFull), again)) => {
+                    record = again;
+                    match self.deliveries.pop_front() {
+                        Some(oldest) => {
+                            if !settle(oldest, &mut self.report).await {
+                                self.report.failed += items;
+                                return false;
+                            }
+                        }
+                        None => tokio::time::sleep(Duration::from_millis(10)).await,
+                    }
+                }
+                Err((error, _)) => {
+                    self.report.fail(items, Error::Delivery(error.to_string()));
+                    return false;
+                }
+            }
         }
     }
 }
@@ -200,48 +317,56 @@ where
     if topic.is_empty() {
         return Err(Error::Config("no topic is given".to_string()));
     }
+    let batch = options.batch.unwrap_or(1).max(1);
+    if batch > 1 && !E::BATCHES {
+        return Err(Error::Config(
+            "a message of this format holds exactly one item, so it cannot be batched".to_string(),
+        ));
+    }
     let producer = {
         let (brokers, topic, options) = (brokers.to_string(), topic.to_string(), options.clone());
         tokio::task::spawn_blocking(move || open(&brokers, &topic, &options))
             .await
             .map_err(|e| Error::Connect(e.to_string()))??
     };
-    let limit = options.max_bytes.unwrap_or(DEFAULT_MAX_BYTES);
     let in_flight = options
         .max_in_flight
         .unwrap_or(DEFAULT_MAX_IN_FLIGHT)
         .max(1);
-    let mut report = ProduceReport::default();
-    let mut deliveries: VecDeque<DeliveryFuture> = VecDeque::new();
+    let mut sender = Sender {
+        producer,
+        topic,
+        codec,
+        limit: options.max_bytes.unwrap_or(DEFAULT_MAX_BYTES),
+        deliveries: VecDeque::new(),
+        report: ProduceReport::default(),
+    };
+    let mut group: Option<Group<<S::Item as IntoOutgoing>::Value>> = None;
     let mut items = std::pin::pin!(items);
     'items: loop {
         // Deliveries are reported while the next item is awaited, so that a failure is
         // noticed on a stream with long pauses.
         let item = loop {
-            let room = deliveries.len() < in_flight;
-            let Some(oldest) = deliveries.front_mut() else {
+            let room = sender.deliveries.len() < in_flight;
+            let Some(oldest) = sender.deliveries.front_mut() else {
                 break items.next().await;
             };
             tokio::select! {
                 biased;
-                delivered = oldest => {
-                    deliveries.pop_front();
-                    match delivered {
-                        Ok(Ok(_)) => report.delivered += 1,
-                        Ok(Err((error, _))) => {
-                            report.fail(Error::Delivery(error.to_string()));
-                            break 'items;
-                        }
-                        Err(_) => {
-                            report.fail(Error::Delivery("the producer was closed".to_string()));
-                            break 'items;
-                        }
+                delivered = &mut oldest.future => {
+                    let items = oldest.items;
+                    sender.deliveries.pop_front();
+                    if !count(delivered, items, &mut sender.report) {
+                        break 'items;
                     }
                 }
                 item = items.next(), if room => break item,
             }
         };
         let Some(item) = item else {
+            if let Some(rest) = group.take() {
+                sender.send(rest).await;
+            }
             break;
         };
         let Outgoing {
@@ -251,61 +376,41 @@ where
             partition,
             tombstone,
         } = item.into_outgoing();
-        let key = own_key.or_else(|| key(&value));
-        let payload = if tombstone {
-            None
-        } else {
-            match codec.encode(&[&value]) {
-                Ok(payload) if payload.len() > limit => {
-                    report.fail(Error::TooLarge {
-                        bytes: payload.len(),
-                        limit,
-                    });
-                    continue;
-                }
-                Ok(payload) => Some(payload),
-                Err(message) => {
-                    report.fail(Error::Encode(message));
-                    continue;
-                }
-            }
+        let next = Group {
+            key: own_key.or_else(|| key(&value)),
+            values: vec![value],
+            headers,
+            partition,
+            tombstone,
         };
-        let mut record: FutureRecord<'_, [u8], [u8]> = FutureRecord::to(topic);
-        record.payload = payload.as_deref();
-        record.key = key.as_deref();
-        record.partition = partition;
-        if !headers.is_empty() {
-            record.headers = Some(headers.iter().fold(OwnedHeaders::new(), |owned, h| {
-                owned.insert(KafkaHeader {
-                    key: &h.key,
-                    value: h.value.as_deref(),
-                })
-            }));
-        }
-        loop {
-            match producer.send_result(record) {
-                Ok(delivery) => {
-                    deliveries.push_back(delivery);
+        group = match group.take() {
+            Some(mut current) if current.takes(&next) => {
+                current.values.extend(next.values);
+                Some(current)
+            }
+            Some(current) => {
+                if !sender.send(current).await {
+                    sender.report.failed += next.values.len() as u64;
                     break;
                 }
-                Err((KafkaError::MessageProduction(RDKafkaErrorCode::QueueFull), again)) => {
-                    record = again;
-                    match deliveries.pop_front() {
-                        Some(oldest) => {
-                            if !settle(oldest, &mut report).await {
-                                break 'items;
-                            }
-                        }
-                        None => tokio::time::sleep(Duration::from_millis(10)).await,
-                    }
-                }
-                Err((error, _)) => {
-                    report.fail(Error::Delivery(error.to_string()));
-                    break 'items;
-                }
+                Some(next)
+            }
+            None => Some(next),
+        };
+        if let Some(full) = group.take_if(|g| g.tombstone || g.values.len() >= batch) {
+            if !sender.send(full).await {
+                break;
             }
         }
     }
+    let Sender {
+        producer,
+        deliveries,
+        mut report,
+        ..
+    } = sender;
+    // Items taken for a message which was never sent because the sink stopped.
+    report.failed += group.map_or(0, |unsent| unsent.values.len() as u64);
     for delivery in deliveries {
         settle(delivery, &mut report).await;
     }

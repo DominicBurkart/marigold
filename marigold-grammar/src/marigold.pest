@@ -335,11 +335,14 @@ read_file_csv_input = {
 //   with their key, headers, partition and offset.
 // std.net.kafka.produce(brokers, topic, format[, option]*)
 //   An output: every item is sent as one message.
-// format: bytes.
+// format: bytes, or json, jsonl, csv, jsonapi, protobuf, parquet, vortex. consume names
+// the type decoded, as in json<Order>; produce does not.
 //
 // Examples:
 //   std.net.kafka.consume("localhost:9092", "orders", bytes, until=end).ok().return
 //   range(0, 10).map(to_bytes).std.net.kafka.produce("localhost:9092", "numbers", bytes)
+//   std.net.kafka.consume("localhost:9092", "orders", json<Order>).ok().return
+//   range(0, 10).map(order).std.net.kafka.produce("localhost:9092", "orders", csv, batch=5)
 net_kafka_consume_input = {
     "std" ~ "." ~ "net" ~ "." ~ "kafka" ~ "." ~ kafka_consume_function ~ "(" ~
     quoted_string ~ "," ~ quoted_string ~ "," ~ kafka_codec ~ ("," ~ kafka_option)* ~ ")"
@@ -347,7 +350,12 @@ net_kafka_consume_input = {
 kafka_consume_function = @{
     ("consume_records" | "consume") ~ !(ASCII_ALPHANUMERIC | "_")
 }
-kafka_codec = { kafka_bytes }
+kafka_codec = { kafka_bytes | kafka_format ~ ("<" ~ kafka_codec_type ~ ">")? }
+kafka_format = @{
+    ("jsonapi" | "jsonl" | "json" | "csv" | "protobuf" | "parquet" | "vortex") ~
+    !(ASCII_ALPHANUMERIC | "_")
+}
+kafka_codec_type = { type_identifier }
 kafka_bytes = @{ "bytes" ~ !(ASCII_ALPHANUMERIC | "_") }
 
 // The options allowed, which differ between consume and produce, are checked when the code
@@ -356,8 +364,10 @@ kafka_option = {
     kafka_group | kafka_start | kafka_commit | kafka_until | kafka_max_messages |
     kafka_idle_timeout | kafka_timeout | kafka_max_bytes | kafka_max_in_flight |
     kafka_compression | kafka_key | kafka_tls | kafka_client_cert | kafka_sasl |
-    kafka_username | kafka_password_env
+    kafka_username | kafka_password_env | kafka_batch | kafka_resource_type
 }
+kafka_batch = { "batch" ~ "=" ~ number }
+kafka_resource_type = { "type" ~ "=" ~ quoted_string }
 kafka_group = { "group" ~ "=" ~ quoted_string }
 kafka_start = {
     "start" ~ "=" ~ (

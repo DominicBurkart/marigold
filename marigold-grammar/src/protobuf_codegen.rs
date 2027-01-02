@@ -232,6 +232,22 @@ pub(crate) fn message_impls(program: Pairs<'_, Rule>) -> Result<HashMap<String, 
                     named.push((construct, item.as_str()));
                 }
             }
+            rule @ (Rule::net_kafka_consume_input | Rule::net_kafka_produce_fn) => {
+                let Some(codec) = pair.into_inner().find(|p| p.as_rule() == Rule::kafka_codec)
+                else {
+                    continue;
+                };
+                let mut codec = codec.into_inner();
+                if codec
+                    .next()
+                    .is_some_and(|format| format.as_str() == "protobuf")
+                {
+                    uses_protobuf = true;
+                    if let (Rule::net_kafka_consume_input, Some(item)) = (rule, codec.next()) {
+                        named.push(("std.net.kafka.consume", item.as_str()));
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -356,6 +372,24 @@ mod tests {
             let code = generated(&format!("struct R {{ a: u8 = 3 }}\n{program}"));
             assert!(code.contains("impl Message for R"), "{program}: {code}");
         }
+    }
+
+    #[test]
+    fn kafka_protobuf_needs_numbers_and_other_formats_do_not() {
+        let consume = "std.net.kafka.consume(\"h:1\", \"t\", protobuf<R>).return";
+        let produce = "range(0, 1).std.net.kafka.produce(\"h:1\", \"t\", protobuf)";
+        let error = error(&format!("struct R {{ a: u8 }}\n{consume}"));
+        assert!(
+            error.contains("std.net.kafka.consume") && error.contains("has no number"),
+            "{error}"
+        );
+        for program in [consume, produce] {
+            let code = generated(&format!("struct R {{ a: u8 = 3 }}\n{program}"));
+            assert!(code.contains("impl Message for R"), "{program}: {code}");
+        }
+        let json = "std.net.kafka.consume(\"h:1\", \"t\", json<R>).return";
+        let code = generated(&format!("struct R {{ a: u8 = 3 }}\n{json}"));
+        assert!(!code.contains("impl Message"), "{code}");
     }
 
     #[test]

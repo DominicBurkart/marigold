@@ -153,3 +153,287 @@ async fn bytes_go_round() {
     .await;
     assert!(second.is_empty());
 }
+
+#[rustfmt::skip] // rustfmt puts commas between the statements of m!
+#[tokio::test(flavor = "multi_thread")]
+async fn json_structs_go_round() {
+    if !broker() {
+        return;
+    }
+    reset_topics(&["marigold-m-json"]);
+    m!(
+        struct Order { id: i32, item: string_8 }
+        fn order(id: i32) -> Order {
+            Order { id: id, item: ::marigold::marigold_impl::arrayvec::ArrayString::from("a,\"b").unwrap() }
+        }
+        range(0, 7).map(order)
+            .std.net.kafka.produce("localhost:19092", "marigold-m-json", json, batch=3)
+    )
+    .await;
+
+    let records: Vec<String> = m!(
+        struct Order { id: i32, item: string_8 }
+        fn seen(r: ::marigold::marigold_impl::net::kafka::Record<Order>) -> String {
+            format!("{} {} {}", r.offset, r.value.id, r.value.item)
+        }
+        std.net.kafka.consume_records("localhost:19092", "marigold-m-json", json<Order>, until=end)
+            .ok_or_panic()
+            .map(seen)
+            .return
+    )
+    .await
+    .collect()
+    .await;
+    // Three items to a message, and the rest in the last one.
+    let expected: Vec<String> = (0..7).map(|i| format!("{} {i} a,\"b", i / 3)).collect();
+    assert_eq!(records, expected);
+}
+
+#[rustfmt::skip] // rustfmt puts commas between the statements of m!
+#[tokio::test(flavor = "multi_thread")]
+async fn jsonl_structs_go_round() {
+    if !broker() {
+        return;
+    }
+    reset_topics(&["marigold-m-jsonl"]);
+    m!(
+        struct Order { id: i32, item: string_8 }
+        fn order(id: i32) -> Order {
+            Order { id: id, item: ::marigold::marigold_impl::arrayvec::ArrayString::from("a,\"b").unwrap() }
+        }
+        range(0, 7).map(order)
+            .std.net.kafka.produce("localhost:19092", "marigold-m-jsonl", jsonl, batch=3)
+    )
+    .await;
+
+    let records: Vec<String> = m!(
+        struct Order { id: i32, item: string_8 }
+        fn seen(r: ::marigold::marigold_impl::net::kafka::Record<Order>) -> String {
+            format!("{} {} {}", r.offset, r.value.id, r.value.item)
+        }
+        std.net.kafka.consume_records("localhost:19092", "marigold-m-jsonl", jsonl<Order>, until=end)
+            .ok_or_panic()
+            .map(seen)
+            .return
+    )
+    .await
+    .collect()
+    .await;
+    // Three items to a message.
+    let expected: Vec<String> = (0..7).map(|i| format!("{} {i} a,\"b", i / 3)).collect();
+    assert_eq!(records, expected);
+}
+
+#[rustfmt::skip] // rustfmt puts commas between the statements of m!
+#[tokio::test(flavor = "multi_thread")]
+async fn csv_structs_go_round() {
+    if !broker() {
+        return;
+    }
+    reset_topics(&["marigold-m-csv"]);
+    m!(
+        struct Order { id: i32, item: string_8 }
+        fn order(id: i32) -> Order {
+            Order { id: id, item: ::marigold::marigold_impl::arrayvec::ArrayString::from("a,\"b").unwrap() }
+        }
+        range(0, 7).map(order)
+            .std.net.kafka.produce("localhost:19092", "marigold-m-csv", csv, batch=3)
+    )
+    .await;
+
+    let records: Vec<String> = m!(
+        struct Order { id: i32, item: string_8 }
+        fn seen(r: ::marigold::marigold_impl::net::kafka::Record<Order>) -> String {
+            format!("{} {} {}", r.offset, r.value.id, r.value.item)
+        }
+        std.net.kafka.consume_records("localhost:19092", "marigold-m-csv", csv<Order>, until=end)
+            .ok_or_panic()
+            .map(seen)
+            .return
+    )
+    .await
+    .collect()
+    .await;
+    // Three rows to a message, each with its header.
+    let expected: Vec<String> = (0..7).map(|i| format!("{} {i} a,\"b", i / 3)).collect();
+    assert_eq!(records, expected);
+}
+
+#[rustfmt::skip] // rustfmt puts commas between the statements of m!
+#[tokio::test(flavor = "multi_thread")]
+async fn jsonapi_structs_go_round() {
+    if !broker() {
+        return;
+    }
+    reset_topics(&["marigold-m-jsonapi"]);
+    m!(
+        struct Order { id: i32, item: string_8 }
+        fn order(id: i32) -> Order {
+            Order { id: id, item: ::marigold::marigold_impl::arrayvec::ArrayString::from("a,\"b").unwrap() }
+        }
+        range(0, 7).map(order)
+            .std.net.kafka.produce("localhost:19092", "marigold-m-jsonapi", jsonapi, batch=3)
+    )
+    .await;
+
+    let records: Vec<String> = m!(
+        struct Order { id: i32, item: string_8 }
+        fn seen(r: ::marigold::marigold_impl::net::kafka::Record<Order>) -> String {
+            format!("{} {} {}", r.offset, r.value.id, r.value.item)
+        }
+        std.net.kafka.consume_records("localhost:19092", "marigold-m-jsonapi", jsonapi<Order>, until=end)
+            .ok_or_panic()
+            .map(seen)
+            .return
+    )
+    .await
+    .collect()
+    .await;
+    // Three resources to a document.
+    let expected: Vec<String> = (0..7).map(|i| format!("{} {i} a,\"b", i / 3)).collect();
+    assert_eq!(records, expected);
+}
+
+#[cfg(feature = "protobuf")]
+#[rustfmt::skip] // rustfmt puts commas between the statements of m!
+#[tokio::test(flavor = "multi_thread")]
+async fn protobuf_structs_go_round() {
+    if !broker() {
+        return;
+    }
+    reset_topics(&["marigold-m-protobuf"]);
+    m!(
+        struct Order { id: i32 = 1, item: string_8 = 2 }
+        fn order(id: i32) -> Order {
+            Order { id: id, item: ::marigold::marigold_impl::arrayvec::ArrayString::from("a,\"b").unwrap() }
+        }
+        range(0, 7).map(order)
+            .std.net.kafka.produce("localhost:19092", "marigold-m-protobuf", protobuf)
+    )
+    .await;
+
+    let records: Vec<String> = m!(
+        struct Order { id: i32 = 1, item: string_8 = 2 }
+        fn seen(r: ::marigold::marigold_impl::net::kafka::Record<Order>) -> String {
+            format!("{} {} {}", r.offset, r.value.id, r.value.item)
+        }
+        std.net.kafka.consume_records("localhost:19092", "marigold-m-protobuf", protobuf<Order>, until=end)
+            .ok_or_panic()
+            .map(seen)
+            .return
+    )
+    .await
+    .collect()
+    .await;
+    // One item to a message.
+    let expected: Vec<String> = (0..7).map(|i| format!("{} {i} a,\"b", i / 1)).collect();
+    assert_eq!(records, expected);
+}
+
+#[cfg(feature = "parquet")]
+#[rustfmt::skip] // rustfmt puts commas between the statements of m!
+#[tokio::test(flavor = "multi_thread")]
+async fn parquet_structs_go_round() {
+    if !broker() {
+        return;
+    }
+    reset_topics(&["marigold-m-parquet"]);
+    m!(
+        struct Order { id: i32, item: string_8 }
+        fn order(id: i32) -> Order {
+            Order { id: id, item: ::marigold::marigold_impl::arrayvec::ArrayString::from("a,\"b").unwrap() }
+        }
+        range(0, 7).map(order)
+            .std.net.kafka.produce("localhost:19092", "marigold-m-parquet", parquet, batch=3)
+    )
+    .await;
+
+    let records: Vec<String> = m!(
+        struct Order { id: i32, item: string_8 }
+        fn seen(r: ::marigold::marigold_impl::net::kafka::Record<Order>) -> String {
+            format!("{} {} {}", r.offset, r.value.id, r.value.item)
+        }
+        std.net.kafka.consume_records("localhost:19092", "marigold-m-parquet", parquet<Order>, until=end)
+            .ok_or_panic()
+            .map(seen)
+            .return
+    )
+    .await
+    .collect()
+    .await;
+    // Three rows to a file.
+    let expected: Vec<String> = (0..7).map(|i| format!("{} {i} a,\"b", i / 3)).collect();
+    assert_eq!(records, expected);
+}
+
+#[cfg(feature = "vortex")]
+#[rustfmt::skip] // rustfmt puts commas between the statements of m!
+#[tokio::test(flavor = "multi_thread")]
+async fn vortex_structs_go_round() {
+    if !broker() {
+        return;
+    }
+    reset_topics(&["marigold-m-vortex"]);
+    m!(
+        struct Order { id: i32, item: string_8 }
+        fn order(id: i32) -> Order {
+            Order { id: id, item: ::marigold::marigold_impl::arrayvec::ArrayString::from("a,\"b").unwrap() }
+        }
+        range(0, 7).map(order)
+            .std.net.kafka.produce("localhost:19092", "marigold-m-vortex", vortex, batch=3)
+    )
+    .await;
+
+    let records: Vec<String> = m!(
+        struct Order { id: i32, item: string_8 }
+        fn seen(r: ::marigold::marigold_impl::net::kafka::Record<Order>) -> String {
+            format!("{} {} {}", r.offset, r.value.id, r.value.item)
+        }
+        std.net.kafka.consume_records("localhost:19092", "marigold-m-vortex", vortex<Order>, until=end)
+            .ok_or_panic()
+            .map(seen)
+            .return
+    )
+    .await
+    .collect()
+    .await;
+    // Three rows to a file.
+    let expected: Vec<String> = (0..7).map(|i| format!("{} {i} a,\"b", i / 3)).collect();
+    assert_eq!(records, expected);
+}
+
+#[rustfmt::skip] // rustfmt puts commas between the statements of m!
+#[tokio::test(flavor = "multi_thread")]
+async fn a_payload_of_another_format_is_an_error_item() {
+    if !broker() {
+        return;
+    }
+    reset_topics(&["marigold-m-bad"]);
+    m!(
+        fn junk(i: i32) -> Vec<u8> {
+            if i == 0 { b"nonsense".to_vec() } else { br#"{"id":5}"#.to_vec() }
+        }
+        range(0, 2).map(junk).std.net.kafka.produce("localhost:19092", "marigold-m-bad", bytes)
+    )
+    .await;
+
+    let items: Vec<String> = m!(
+        struct Id { id: i32 }
+        fn show(r: Result<Id, ::marigold::marigold_impl::net::kafka::Error>) -> String {
+            match r {
+                Ok(id) => id.id.to_string(),
+                Err(::marigold::marigold_impl::net::kafka::Error::Decode { offset, .. }) => {
+                    format!("bad {offset}")
+                }
+                Err(e) => e.to_string(),
+            }
+        }
+        std.net.kafka.consume("localhost:19092", "marigold-m-bad", json<Id>, until=end)
+            .map(show)
+            .return
+    )
+    .await
+    .collect()
+    .await;
+    assert_eq!(items, ["bad 0", "5"]);
+}

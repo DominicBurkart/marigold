@@ -107,7 +107,22 @@ where
     let file = crate::tokio::fs::File::open(path)
         .await
         .expect("Marigold could not open file");
+    rows(file).await
+}
 
+/// [`read_parquet`] for a Parquet file held in memory.
+pub async fn from_bytes<T>(file: Vec<u8>) -> Rows<T>
+where
+    T: DeserializeOwned + Send + 'static,
+{
+    rows(std::io::Cursor::new(file)).await
+}
+
+async fn rows<T, R>(file: R) -> Rows<T>
+where
+    T: DeserializeOwned + Send + 'static,
+    R: crate::tokio::io::AsyncRead + crate::tokio::io::AsyncSeek + Send + Unpin + 'static,
+{
     let batches = match ParquetRecordBatchStreamBuilder::new(file).await {
         Ok(builder) => builder.with_batch_size(READ_BATCH_ROWS).build(),
         Err(e) => Err(e),
@@ -240,6 +255,32 @@ where
     )
 }
 
+fn properties(compression: ParquetCompression) -> WriterProperties {
+    WriterProperties::builder()
+        .set_compression(compression.into())
+        .set_max_row_group_row_count(Some(MAX_ROW_GROUP_ROWS))
+        .set_max_row_group_bytes(Some(MAX_ROW_GROUP_BYTES))
+        .build()
+}
+
+/// A Parquet file of `rows` in memory. It has the same columns as one written by
+/// [`write_parquet`]. The rows are converted as one batch, so keep them few.
+pub async fn to_bytes<T>(rows: &[&T], compression: ParquetCompression) -> Result<Vec<u8>, String>
+where
+    T: Serialize + DeserializeOwned + Sync,
+{
+    let error = |e: &dyn fmt::Display| format!("could not write Parquet: {e}");
+    let layout = layout::<T>().map_err(|e| error(&e))?;
+    let batch = layout.batch(rows).map_err(|e| error(&e))?;
+    let schema = Arc::new(Schema::new(layout.fields));
+    let mut file = Vec::new();
+    let mut writer = AsyncArrowWriter::try_new(&mut file, schema, Some(properties(compression)))
+        .map_err(|e| error(&e))?;
+    writer.write(&batch).await.map_err(|e| error(&e))?;
+    writer.close().await.map_err(|e| error(&e))?;
+    Ok(file)
+}
+
 async fn write_all<S, T>(stream: S, path: &Path, compression: ParquetCompression)
 where
     S: Stream<Item = T>,
@@ -256,11 +297,7 @@ where
         .await
         .expect("Could not write to file");
 
-    let properties = WriterProperties::builder()
-        .set_compression(compression.into())
-        .set_max_row_group_row_count(Some(MAX_ROW_GROUP_ROWS))
-        .set_max_row_group_bytes(Some(MAX_ROW_GROUP_BYTES))
-        .build();
+    let properties = properties(compression);
     let schema = Arc::new(Schema::new(layout.fields.clone()));
     let mut writer = AsyncArrowWriter::try_new(file, schema, Some(properties))
         .expect("could not start Parquet file");

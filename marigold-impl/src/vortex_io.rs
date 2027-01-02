@@ -23,6 +23,7 @@ use serde_arrow::schema::{SchemaLike, TracingOptions};
 use vortex::array::dtype::DType;
 use vortex::array::{ArrayRef, VortexSessionExecute};
 use vortex::arrow::{ArrowSessionExt, ExecuteArrowExt};
+use vortex::file::VortexFile;
 use vortex::file::{OpenOptionsSessionExt, WriteOptionsSessionExt};
 use vortex::io::session::RuntimeSessionExt;
 use vortex::layout::scan::split_by::SplitBy;
@@ -113,6 +114,23 @@ where
     // `open_path` reports a missing file as a Vortex error; check first to keep the IO error.
     crate::tokio::fs::metadata(path.as_ref()).await?;
     let file = session.open_options().open_path(path).await?;
+    rows(session, file)
+}
+
+/// [`read`] for a Vortex file held in memory. Must be called in a Tokio runtime.
+pub fn from_bytes<T>(file: Vec<u8>) -> Result<Rows<T>, Error>
+where
+    T: DeserializeOwned + Send + 'static,
+{
+    let session = session();
+    let file = session.open_options().open_buffer(file)?;
+    rows(session, file)
+}
+
+fn rows<T>(session: VortexSession, file: VortexFile) -> Result<Rows<T>, Error>
+where
+    T: DeserializeOwned + Send + 'static,
+{
     match file.dtype() {
         DType::Struct(..) if !file.dtype().is_nullable() => {}
         other => return Err(Error::NotATable(other.to_string())),
@@ -157,6 +175,34 @@ fn decode<T: DeserializeOwned>(
         .collect())
 }
 
+/// The columns of a file of `T`.
+fn columns<T: Serialize + DeserializeOwned>() -> Result<Vec<FieldRef>, Error> {
+    Ok(Vec::<FieldRef>::from_type::<T>(
+        TracingOptions::default()
+            .enums_without_data_as_strings(true)
+            .from_type_budget(10_000),
+    )?)
+}
+
+/// A Vortex file of `rows` in memory, with the columns [`Writer`] would give it. Must be
+/// called in a Tokio runtime. The rows are converted as one batch, so keep them few.
+pub async fn to_bytes<T>(rows: &[&T]) -> Result<Vec<u8>, Error>
+where
+    T: Serialize + DeserializeOwned + Sync,
+{
+    let fields = columns::<T>()?;
+    let schema = Schema::new(fields.clone());
+    let session = session();
+    let dtype = session.arrow().from_arrow_schema(&schema)?;
+    let batch = serde_arrow::to_record_batch(&fields, &rows)?;
+    let array = session.arrow().from_arrow_record_batch(batch, &schema)?;
+    let mut file = Vec::new();
+    let mut writer = session.write_options().writer(&mut file, dtype);
+    writer.push(array).await?;
+    writer.finish().await?;
+    Ok(file)
+}
+
 /// Writes rows of type `T` to a Vortex file.
 ///
 /// The columns come from the type `T`, not from the rows, so a file with no rows still has
@@ -181,11 +227,7 @@ impl<T: Serialize + DeserializeOwned> Writer<T> {
     /// Fails if `T` cannot be stored as a table, in which case no file is touched, or if the
     /// file cannot be created.
     pub async fn create(path: impl AsRef<Path>) -> Result<Self, Error> {
-        let fields = Vec::<FieldRef>::from_type::<T>(
-            TracingOptions::default()
-                .enums_without_data_as_strings(true)
-                .from_type_budget(10_000),
-        )?;
+        let fields = columns::<T>()?;
         let schema = Schema::new(fields.clone());
         let session = session();
         let dtype = session.arrow().from_arrow_schema(&schema)?;

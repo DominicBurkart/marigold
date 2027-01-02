@@ -241,8 +241,8 @@ fields are declared never changes what is sent. Numbers are 1 to 536870911,
 without 19000 to 19999, and each is used once per struct. Enum values in a
 message are numbered the same way, as in `enum Level { Low = 0, High = 1 }` or
 `Low = "low" = 0` for an enum which is also read from CSV; one of them has to be
-0, and the enum cannot have a `default` variant. Structs which are not sent over
-gRPC need no numbers. A Rust type declared outside the program is sent by
+0, and the enum cannot have a `default` variant. The same holds for Kafka's
+`protobuf` format. Structs which are not sent as protobuf need no numbers. A Rust type declared outside the program is sent by
 implementing `marigold::marigold_impl::protobuf::Message`.
 
 The target is `host:port/package.Service/Method`; `:port` alone listens on
@@ -512,8 +512,8 @@ std.net.kafka.consume("localhost:9092", "orders,returns", bytes, group="billing"
     .std.net.kafka.produce("localhost:9092", "reversed", bytes, compression=zstd)
 ```
 
-- `std.net.kafka.consume(brokers, topics, bytes, ...)` yields a `Result` for each
-  message's payload. `consume_records` yields
+- `std.net.kafka.consume(brokers, topics, format, ...)` yields a `Result` for each
+  item of each message's payload. `consume_records` yields
   `marigold_impl::net::kafka::Record` values, which add the key, headers, topic,
   partition, offset and timestamp.
 - The source runs until the program stops, unless it has `until=end` (the end
@@ -523,7 +523,7 @@ std.net.kafka.consume("localhost:9092", "orders,returns", bytes, group="billing"
   (default) commits a message once the pipeline has taken it; stages which work
   on several items at once may not have finished, so use `commit=manual` and
   `Record::commit` if a crash must not lose any. `commit=never` commits nothing.
-- `std.net.kafka.produce(brokers, topic, bytes, ...)` sends one message per item,
+- `std.net.kafka.produce(brokers, topic, format, ...)` sends one message per item,
   in order, and flushes before it finishes. `key=f` names a function from `&T`
   to bytes or a string. Failures are reported on standard error.
 - `tls=std.net.tls.system_roots()` or `tls=std.net.tls.ca_file("ca.pem")`,
@@ -532,6 +532,43 @@ std.net.kafka.consume("localhost:9092", "orders,returns", bytes, group="billing"
   `password_env="VARIABLE"`.
 - Also: `compression=gzip|snappy|lz4|zstd`, `max_bytes=1mb` (the default),
   `timeout=30s`, `max_in_flight=1024`.
+
+#### Payload formats
+
+| Format | A message holds | `consume` | `produce` |
+|---|---|---|---|
+| `bytes` | arbitrary bytes | `bytes` | `bytes` |
+| JSON | a value, or an array of items | `json<T>` | `json` |
+| JSON Lines | an item per line | `jsonl<T>` | `jsonl` |
+| CSV | a header row and rows | `csv<T>` | `csv` |
+| JSON:API | a document | `jsonapi<T>` | `jsonapi` |
+| Protobuf | one message | `protobuf<T>` | `protobuf` |
+| Parquet | a whole file | `parquet<T>` | `parquet` |
+| Vortex | a whole file | `vortex<T>` | `vortex` |
+
+```marigold
+struct Order { id: i32, total: i32 }
+
+std.net.kafka.consume("localhost:9092", "orders", json<Order>, until=end)
+    .ok()
+    .std.net.kafka.produce("localhost:9092", "orders-parquet", parquet, batch=1000)
+```
+
+- `protobuf` needs a number on every field, as gRPC does: `struct Order { id:
+  i32 = 1, total: i32 = 2 }`.
+- `batch=N` puts up to N consecutive items with the same key in a message, for
+  every format but `bytes` and `protobuf`. A message waits until it is full or
+  the stream ends, with no time limit.
+- A payload which cannot be decoded, including a null payload (tombstone), is an
+  `Err` item; the source carries on. A tombstone is an empty item with `bytes`.
+- `max_bytes` bounds the payload. Parquet and Vortex payloads are compressed, so
+  their rows can take much more memory than that.
+- `produce(..., jsonapi, type="orders")` sets the resource type; it defaults to
+  the struct's name.
+- Protobuf needs the `protobuf` feature, Parquet `parquet` and Vortex `vortex`,
+  next to `net-kafka`. `marigold run` enables them.
+- `Record::commit`, and `commit=taken`, work on whole messages: committing one
+  item of a batch commits the others with it.
 
 Kafka connections use librdkafka and OpenSSL, not the rustls used elsewhere in
 `std.net`.
