@@ -82,6 +82,8 @@ pub mod bound_resolution;
 pub mod complexity;
 pub mod diagnostics;
 pub mod emit;
+mod grpc_codegen;
+mod http;
 #[cfg(feature = "otel")]
 pub mod instrument;
 mod kafka;
@@ -89,6 +91,7 @@ pub mod line_index;
 pub mod node_ids;
 pub mod nodes;
 pub mod parser;
+mod protobuf_codegen;
 mod recovery;
 pub mod remap;
 mod resolver;
@@ -320,8 +323,8 @@ pub fn marigold_node_ids(s: &str, program: &str) -> Vec<NodeInfo> {
     node_ids::node_infos(s, program)
 }
 
-/// The features of the `marigold` crate, beyond `tokio` and `io`, that the code generated
-/// for a program needs. A program which does not parse needs none.
+/// The `marigold` cargo features, beyond `tokio` and `io`, that the code generated for `s`
+/// needs for its `std.net` built-ins. Empty if `s` does not parse.
 ///
 /// ```
 /// use marigold_grammar::marigold_required_features;
@@ -329,9 +332,31 @@ pub fn marigold_node_ids(s: &str, program: &str) -> Vec<NodeInfo> {
 /// assert!(marigold_required_features("range(0, 5).return").is_empty());
 /// let src = "std.net.kafka.consume(\"localhost:9092\", \"t\", bytes).return";
 /// assert_eq!(marigold_required_features(src), ["net-kafka"]);
+/// let src = "struct R { a: u8 = 1 }\nstd.net.grpc.serve(\":1/p.S/M\", struct=R).return";
+/// assert_eq!(marigold_required_features(src), ["net-grpc"]);
+/// let src = "range(0, 5).std.net.http.publish(\"127.0.0.1:8080\", json)";
+/// assert_eq!(marigold_required_features(src), ["net-http-server"]);
 /// ```
 pub fn marigold_required_features(s: &str) -> Vec<&'static str> {
-    kafka::required_features(s)
+    use pest::Parser;
+    let mut features = kafka::required_features(s);
+    let uses_grpc =
+        parser::MarigoldPestParser::parse(parser::Rule::program, s).is_ok_and(|pairs| {
+            pairs.flatten().any(|pair| {
+                matches!(
+                    pair.as_rule(),
+                    parser::Rule::grpc_serve_input
+                        | parser::Rule::grpc_serve_output
+                        | parser::Rule::grpc_call_input
+                        | parser::Rule::grpc_send_output
+                )
+            })
+        });
+    if uses_grpc {
+        features.push("net-grpc");
+    }
+    features.extend(http::required_features(s));
+    features
 }
 
 /// Complexity of every variable declaration and output stream, with its name and source range.

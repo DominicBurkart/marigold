@@ -62,11 +62,24 @@ fn is_input(k: K) -> bool {
             | K::InputKafkaConsume
             | K::InputSelectAll
             | K::InputVariable
+            | K::InputGrpcServe
+            | K::InputGrpcCall
+            | K::InputHttpServe
+            | K::InputHttpGet
     )
 }
 
 fn is_output(k: K) -> bool {
-    matches!(k, K::OutputWriteFile | K::OutputKafkaProduce)
+    matches!(
+        k,
+        K::OutputWriteFile
+            | K::OutputKafkaProduce
+            | K::OutputGrpcServe
+            | K::OutputGrpcSend
+            | K::OutputHttpPublish
+            | K::OutputHttpRespond
+            | K::OutputHttpPost
+    )
 }
 
 fn is_stream_fn(k: K) -> bool {
@@ -205,11 +218,34 @@ fn check_input_text(kind: K, slice: &str, text: &str) {
             );
             assert!(text.ends_with('}'), "{slice}: {text}");
         }
+        K::InputHttpServe => {
+            assert!(
+                text.starts_with("::marigold::marigold_impl::net::http::server::"),
+                "{slice}: {text}"
+            );
+            assert!(text.ends_with(").await"), "{slice}: {text}");
+        }
+        K::InputHttpGet => {
+            assert!(
+                text.starts_with("::marigold::marigold_impl::net::http::client::Request::new("),
+                "{slice}: {text}"
+            );
+        }
         K::InputReadFile => {
             let (_, a) = call_parts(slice);
             let path = a[0];
             let squash = |x: &str| x.split_whitespace().collect::<String>();
             let strukt = squash(a[2]).strip_prefix("struct=").unwrap().to_string();
+            if a[1].trim() == "vortex" {
+                let expected = format!("::marigold::marigold_impl::vortex_io::read::<{strukt}>({path}) .await .expect(\"Marigold could not open file\")");
+                assert_eq!(norm(text), norm(&expected), "{slice}");
+                return;
+            }
+            if squash(a[1]) == "parquet" {
+                let expected = format!("::marigold::marigold_impl::parquet_format::read_parquet::<{strukt}>({path}).await");
+                assert_eq!(norm(text), norm(&expected), "{slice}");
+                return;
+            }
             let infer = a
                 .get(3)
                 .and_then(|x| {
@@ -222,7 +258,13 @@ fn check_input_text(kind: K, slice: &str, text: &str) {
                 Some(false) => false,
                 _ => path.trim_matches('"').ends_with(".gz"),
             };
-            let expected = if gz {
+            let expected = if squash(a[1]) == "jsonl" {
+                format!("::marigold::marigold_impl::jsonl::read::<{strukt}>({path}, {gz}) .await .expect(\"Marigold could not open file\")")
+            } else if squash(a[1]) == "jsonapi" {
+                format!(
+                    "::marigold::marigold_impl::jsonapi::read_file::<{strukt}>({path}, {gz}).await"
+                )
+            } else if gz {
                 format!("::marigold::marigold_impl::csv_async::AsyncDeserializer::from_reader( ::marigold::marigold_impl::async_compression::tokio::bufread::GzipDecoder::new( ::marigold::marigold_impl::tokio::io::BufReader::new( ::marigold::marigold_impl::tokio::fs::File::open({path}) .await .expect(\"Marigold could not open file\") ) ).compat() ).into_deserialize::<{strukt}>()")
             } else {
                 format!("::marigold::marigold_impl::csv_async::AsyncDeserializer::from_reader( ::marigold::marigold_impl::tokio::fs::File::open({path}) .await .expect(\"Marigold could not open file\") .compat() ).into_deserialize::<{strukt}>()")
@@ -230,6 +272,14 @@ fn check_input_text(kind: K, slice: &str, text: &str) {
             assert_eq!(norm(text), norm(&expected), "{slice}");
         }
         K::InputSelectAll => {}
+        K::InputGrpcServe => assert!(
+            text.contains("::marigold::marigold_impl::net::grpc::server::source::<"),
+            "{text}"
+        ),
+        K::InputGrpcCall => assert!(
+            text.contains("::marigold::marigold_impl::net::grpc::client::call::<"),
+            "{text}"
+        ),
         k => panic!("{k:?}"),
     }
 }
@@ -284,11 +334,14 @@ fn check_chain_gap(
                 ".",
                 "source gap between {prev:?} and {s:?}"
             );
-            assert_eq!(
-                gtext(g, s),
-                expected_fn_text(s.kind, stext(src, s)),
-                "{s:?}"
-            );
+            let text = gtext(g, s);
+            // A stage on a stream of requests keeps each request's reply handle.
+            if s.kind == K::StreamMap && text.starts_with("map(|exchange|") {
+                let (_, a) = call_parts(stext(src, s));
+                assert_eq!(text, format!("map(|exchange| exchange.map({}))", a[0]));
+            } else {
+                assert_eq!(text, expected_fn_text(s.kind, stext(src, s)), "{s:?}");
+            }
         }
         if is_input(s.kind) && s.kind != K::InputSelectAll {
             check_input_text(s.kind, stext(src, s), gtext(g, s));
@@ -357,7 +410,7 @@ fn check_statement_layout(src: &str, g: &GeneratedProgram, i: usize) {
             assert_eq!(
                 s.kind == K::NonReturningStream,
                 prefix.is_some(),
-                "write_file <=> two OutputWriteFile regions"
+                "a sink <=> two regions"
             );
             assert_eq!(prefix.is_some(), postfix.is_some());
             let text = gtext(g, s);
@@ -404,6 +457,20 @@ fn check_statement_layout(src: &str, g: &GeneratedProgram, i: usize) {
                 let (p, q) = (&segs[p], &segs[q]);
                 assert_eq!(p.source, q.source, "both regions come from the same call");
                 let call = stext(src, p);
+                if p.kind == K::OutputGrpcServe {
+                    assert!(call.starts_with("std.net.grpc.serve("), "{call}");
+                    let (pt, qt) = (gtext(g, p), gtext(g, q));
+                    assert!(pt.ends_with("net::grpc::server::sink("), "{pt}");
+                    assert!(qt.contains("OutputOptions::default()"), "{qt}");
+                    return;
+                }
+                if p.kind == K::OutputGrpcSend {
+                    assert!(call.starts_with("std.net.grpc.send("), "{call}");
+                    let (pt, qt) = (gtext(g, p), gtext(g, q));
+                    assert!(pt.ends_with("net::grpc::client::sink("), "{pt}");
+                    assert!(qt.contains("ClientOptions::default()"), "{qt}");
+                    return;
+                }
                 if p.kind == K::OutputKafkaProduce {
                     let compact: String = call.split_whitespace().collect();
                     assert!(compact.starts_with("std.net.kafka.produce("), "{call}");
@@ -415,11 +482,20 @@ fn check_statement_layout(src: &str, g: &GeneratedProgram, i: usize) {
                     assert!(qt.starts_with(", ") && qt.ends_with(") }"), "{qt}");
                     return;
                 }
+                let (pt, qt) = (gtext(g, p), gtext(g, q));
+                if p.kind != K::OutputWriteFile {
+                    assert_eq!(pt, "{ let stream_to_write = ");
+                    assert!(
+                        qt.starts_with("; ::marigold::marigold_impl::net::http::"),
+                        "{qt}"
+                    );
+                    assert!(qt.ends_with('}'), "{qt}");
+                    return;
+                }
                 assert!(
                     call.starts_with("write_file(") && call.ends_with(')'),
                     "{call}"
                 );
-                let (pt, qt) = (gtext(g, p), gtext(g, q));
                 let path = call_parts(call).1[0].to_string();
                 assert!(pt.starts_with('{'), "{pt}");
                 assert!(
@@ -1737,6 +1813,31 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "std.net.kafka.consume(",
     ),
     (
+        "read_file_jsonl_input",
+        "struct R { a: i32 }\nread_file(\"a.jsonl\", jsonl, struct=R).return",
+        "read_file(",
+    ),
+    (
+        "read_file_jsonapi_input",
+        "struct R { a: i32 }\nread_file(\"a.json\", jsonapi, struct=R).return",
+        "read_file(",
+    ),
+    (
+        "read_file_vortex_input",
+        "struct R { a: i32 }\nread_file(\"a.vortex\", vortex, struct=R).return",
+        "read_file(",
+    ),
+    (
+        "net_http_get_input",
+        "std.net.http.get(\"http://h/\", bytes).return",
+        "std.net.http.get(",
+    ),
+    (
+        "net_http_serve_input",
+        "std.net.http.serve(\":1\").post(\"/\", bytes).ack().return",
+        "std.net.http.serve(",
+    ),
+    (
         "select_all_input",
         "select_all(range(0, 3)).return",
         "select_all(",
@@ -1780,6 +1881,11 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "ok_or_panic()",
     ),
     (
+        "read_file_parquet_input",
+        "struct R { a: i32 }\nread_file(\"a.parquet\", parquet, struct=R).return",
+        "read_file(",
+    ),
+    (
         "write_file_fn",
         "range(0, 3).write_file(\"a.csv\", csv)",
         "write_file(",
@@ -1790,6 +1896,41 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "std.net.kafka.produce(",
     ),
     ("return_fn", "range(0, 3).return", "return"),
+    (
+        "grpc_serve_input",
+        "struct R { a: i32 = 1 }\nstd.net.grpc.serve(\":1/p.S/M\", struct=R).return",
+        "std.net.grpc.serve(",
+    ),
+    (
+        "grpc_serve_output",
+        "range(0, 3).std.net.grpc.serve(\":1/p.S/M\")",
+        "std.net.grpc.serve(",
+    ),
+    (
+        "grpc_call_input",
+        "struct R { a: i32 = 1 }\nstd.net.grpc.call(\"http://h:1/p.S/M\", struct=R).return",
+        "std.net.grpc.call(",
+    ),
+    (
+        "grpc_send_output",
+        "range(0, 3).std.net.grpc.send(\"http://h:1/p.S/M\")",
+        "std.net.grpc.send(",
+    ),
+    (
+        "net_http_post_fn",
+        "range(0, 3).std.net.http.post(\"http://h/\", json)",
+        "std.net.http.post(",
+    ),
+    (
+        "net_http_publish_fn",
+        "range(0, 3).std.net.http.publish(\":1\", json)",
+        "std.net.http.publish(",
+    ),
+    (
+        "net_http_respond_fn",
+        "std.net.http.serve(\":1\").post(\"/\", bytes).respond(bytes)",
+        "respond(",
+    ),
 ];
 
 /// Names of the alternatives of the grammar rule `rule_name`, read from `marigold.pest`.
@@ -2144,13 +2285,18 @@ fn json_has_a_stable_shape_for_nested_segments() {
     assert_eq!(segs[2]["ident"], "returning_stream_0");
     assert_eq!(segs[4]["ident"], "stream_variable_runners_0");
     let mut seen = std::collections::HashSet::new();
-    for (_, k) in RULE_KINDS {
-        if let Some(k) = k {
-            let s = serde_json::to_value(k).unwrap();
-            let s = s.as_str().unwrap().to_string();
-            assert!(s.chars().all(|c| c.is_ascii_lowercase() || c == '_'), "{s}");
-            assert!(seen.insert(s));
+    // Several rules may share a kind (one per `read_file` format), but kinds share no name.
+    let mut rule_kinds: Vec<K> = Vec::new();
+    for k in RULE_KINDS.iter().filter_map(|(_, k)| *k) {
+        if !rule_kinds.contains(&k) {
+            rule_kinds.push(k);
         }
+    }
+    for k in &rule_kinds {
+        let s = serde_json::to_value(k).unwrap();
+        let s = s.as_str().unwrap().to_string();
+        assert!(s.chars().all(|c| c.is_ascii_lowercase() || c == '_'), "{s}");
+        assert!(seen.insert(s));
     }
     for k in [
         K::SelectAllBranch,
@@ -2469,15 +2615,21 @@ fn dot(w1: &str, w2: &str) -> String {
 }
 
 fn arb_leaf_input() -> impl Strategy<Value = String> {
-    (0u8..5, 0u32..9, ws(), ws()).prop_map(|(k, n, w1, w2)| match k {
+    (0u8..9, 0u32..9, ws(), ws()).prop_map(|(k, n, w1, w2)| match k {
         0 => format!("range({w1}{n},{w2}{})", n + 3),
         1 => format!("range({n},{w1}={w2}{})", n + 3),
         2 => format!("read_file({w1}\"in{n}.csv\"{w2},csv,struct=R{n})"),
-        3 => format!(
+        3 => format!("std.net.grpc.serve({w1}\":1/p.S/M{n}\"{w2},struct=R{n})"),
+        4 => format!(
+            "std.net.grpc.call({w1}\"http://h:1/p.S/M{n}\"{w2},struct=R{n},{w1}request=f{n})"
+        ),
+        5 => format!(
             "read_file(\"in{n}.csv.gz\",{w1}csv,struct=R{n}{w2},{w1}infer_compression={})",
             n % 2 == 0
         ),
-        _ => format!("std.net.kafka.consume({w1}\"h:{n}\"{w2},{w1}\"t\",{w1}bytes)"),
+        6 => format!("std.net.kafka.consume({w1}\"h:{n}\"{w2},{w1}\"t\",{w1}bytes)"),
+        7 => format!("std.net.http.serve({w1}\":{n}\"{w2}).post(\"/\",{w1}bytes).ack()"),
+        _ => format!("std.net.http.get({w1}\"http://h/{n}\"{w2},{w1}bytes)"),
     })
 }
 
@@ -2527,13 +2679,17 @@ fn arb_chain() -> impl Strategy<Value = String> {
 }
 
 fn arb_output() -> impl Strategy<Value = String> {
-    (0u8..7, 0u32..5).prop_map(|(k, n)| match k {
+    (0u8..11, 0u32..5).prop_map(|(k, n)| match k {
         0 | 1 => "return".to_string(),
         2 => format!("write_file(\"o{n}.csv\", csv)"),
         3 => format!("write_file(\"o{n}.csv.gz\",csv)"),
         4 => format!("write_file( \"\u{65e5}{n}.csv\" , csv , compression=gz )"),
         5 => format!("write_file(\"o{n}.csv\", csv, compression=none)"),
-        _ => format!("std.net.kafka.produce(\"h:{n}\", \"t\", bytes)"),
+        6 => format!("std.net.grpc.serve(\":1/p.S/M{n}\", subscribers=2)"),
+        7 => format!("std.net.grpc.send(\"http://h:1/p.S/M{n}\" , buffer = 2)"),
+        8 => format!("std.net.kafka.produce(\"h:{n}\", \"t\", bytes)"),
+        9 => format!("std.net.http.publish(\":{n}\", json)"),
+        _ => format!("std.net.http.post(\"http://h/{n}\", csv)"),
     })
 }
 
@@ -2634,6 +2790,10 @@ fn arb_program2() -> impl Strategy<Value = String> {
                     }
                     s
                 }),
+            1 => (0usize..3, ws()).prop_map(|(maps, w)| {
+                let maps = format!("{w}.map(f)").repeat(maps);
+                format!("std.net.http.serve(\":1\").post(\"/\", bytes){maps}{w}.respond(bytes)")
+            }),
             2 => arb_struct(i).boxed(),
             2 => arb_enum(i).boxed(),
             2 => arb_fn_decl(i).boxed(),

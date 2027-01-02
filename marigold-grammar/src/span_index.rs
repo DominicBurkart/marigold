@@ -11,6 +11,7 @@ pub(crate) enum ReferenceSource {
     FilterMapFn,
     FoldFn,
     KeepFirstNFn,
+    RequestFn,
     ReadFileStruct,
     StreamStart,
     VariableSource,
@@ -89,11 +90,29 @@ impl SpanIndex {
                 Rule::keep_first_n_fn => {
                     index.add_function_ref(&pair, 1, ReferenceSource::KeepFirstNFn, expr_index)
                 }
-                Rule::read_file_csv_input => {
+                Rule::read_file_csv_input
+                | Rule::read_file_jsonl_input
+                | Rule::read_file_jsonapi_input
+                | Rule::read_file_parquet_input
+                | Rule::read_file_vortex_input
+                | Rule::grpc_serve_input
+                | Rule::grpc_call_input => {
+                    let request = pair
+                        .clone()
+                        .into_inner()
+                        .find(|p| p.as_rule() == Rule::grpc_request);
+                    if let Some(request) = request {
+                        index.add_function_ref(&request, 0, ReferenceSource::RequestFn, expr_index)
+                    }
                     let target = pair
                         .into_inner()
                         .find(|p| p.as_rule() == Rule::free_text_identifier);
                     if let Some(target) = target {
+                        index.push_reference(&target, ReferenceSource::ReadFileStruct, expr_index);
+                    }
+                }
+                Rule::http_codec_type => {
+                    if let Some(target) = pair.into_inner().next() {
                         index.push_reference(&target, ReferenceSource::ReadFileStruct, expr_index);
                     }
                 }

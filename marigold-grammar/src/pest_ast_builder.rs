@@ -78,7 +78,12 @@ impl PestAstBuilder {
                 // Collect stream functions
                 while let Some(next) = inner.peek() {
                     if next.as_rule() == Rule::stream_function {
-                        funs.push(Self::build_stream_function(inner.next().unwrap())?);
+                        let stage = inner.next().unwrap();
+                        funs.push(if inp.request {
+                            crate::http::request_stage(stage)?
+                        } else {
+                            Self::build_stream_function(stage)?
+                        });
                     } else if next.as_rule() == Rule::output_function {
                         break;
                     } else {
@@ -87,8 +92,9 @@ impl PestAstBuilder {
                 }
 
                 // Get output function (should be last)
-                let out =
-                    Self::build_output_function(next_pair(&mut inner, "Missing output function")?)?;
+                let out = next_pair(&mut inner, "Missing output function")?;
+                crate::http::check_output(inp.request, &out)?;
+                let out = Self::build_output_function(out)?;
 
                 Ok(TypedExpression::from(UnnamedStreamNode {
                     inp_and_funs: InputAndMaybeStreamFunctions { inp, funs },
@@ -112,8 +118,9 @@ impl PestAstBuilder {
                 }
 
                 // Get output function (should be last)
-                let out =
-                    Self::build_output_function(next_pair(&mut inner, "Missing output function")?)?;
+                let out = next_pair(&mut inner, "Missing output function")?;
+                crate::http::check_output(false, &out)?;
+                let out = Self::build_output_function(out)?;
 
                 Ok(TypedExpression::from(NamedStreamNode {
                     stream_variable,
@@ -141,6 +148,7 @@ impl PestAstBuilder {
             Rule::input_function => {
                 // var = input_function.stream_function*
                 let inp = Self::build_input_function(second)?;
+                crate::http::reject_requests(&inp, "a stream variable")?;
                 let mut funs = Vec::new();
 
                 // Collect stream functions
@@ -185,6 +193,7 @@ impl PestAstBuilder {
 
     /// Build struct declaration
     fn build_struct_decl(pair: Pair<Rule>) -> Result<TypedExpression, String> {
+        crate::protobuf_codegen::check_declaration(pair.clone())?;
         let mut inner = pair.into_inner();
 
         let struct_name = next_pair(&mut inner, "Missing struct name")?
@@ -436,6 +445,7 @@ impl PestAstBuilder {
 
     /// Build enum declaration
     fn build_enum_decl(pair: Pair<Rule>) -> Result<TypedExpression, String> {
+        crate::protobuf_codegen::check_declaration(pair.clone())?;
         let mut inner = pair.into_inner();
 
         let enum_name = next_pair(&mut inner, "Missing enum name")?
@@ -628,7 +638,15 @@ impl PestAstBuilder {
             Rule::range_input => Self::build_range_input(inner),
             Rule::read_file_csv_input => Self::build_read_file_csv_input(inner),
             Rule::net_kafka_consume_input => crate::kafka::consume(inner),
+            Rule::read_file_jsonl_input => Self::build_read_file_jsonl_input(inner),
+            Rule::read_file_jsonapi_input => Self::build_read_file_jsonapi_input(inner),
+            Rule::read_file_parquet_input => Self::build_read_file_parquet_input(inner),
+            Rule::read_file_vortex_input => Self::build_read_file_vortex_input(inner),
+            Rule::net_http_serve_input => crate::http::server_input(inner),
+            Rule::net_http_get_input => crate::http::get(inner),
             Rule::select_all_input => Self::build_select_all_input(inner),
+            Rule::grpc_serve_input => crate::grpc_codegen::serve_input(inner),
+            Rule::grpc_call_input => crate::grpc_codegen::call_input(inner),
             _ => Err(format!("Unknown input function: {:?}", inner.as_rule())),
         }
     }
@@ -676,6 +694,7 @@ impl PestAstBuilder {
                 input_count: InputCount::Known(count),
                 code: range_expr,
                 layout: Vec::new(),
+                request: false,
             })
         } else {
             let enum_name = first.as_str();
@@ -684,6 +703,7 @@ impl PestAstBuilder {
                 input_count: InputCount::Enum(enum_name.to_string()),
                 code: format!("::marigold::marigold_impl::futures::stream::iter({enum_name}::__marigold_variants())"),
                 layout: Vec::new(),
+                request: false,
             })
         }
     }
@@ -702,16 +722,7 @@ impl PestAstBuilder {
         // Check for optional infer_compression parameter (boolean_value)
         let infer_compression = inner.next().map(|p| p.as_str() == "true");
 
-        // Determine whether to use gzip compression
-        let use_gzip = match infer_compression {
-            Some(false) => false, // Explicitly disabled
-            Some(true) | None => {
-                // Auto-detect from file extension (check if path ends with .gz")
-                // Strip quotes from path to check extension
-                let path_without_quotes = &path[1..path.len() - 1];
-                path_without_quotes.ends_with(".gz")
-            }
-        };
+        let use_gzip = Self::infer_gzip(path, infer_compression);
 
         // Generate code based on compression
         let code = if use_gzip {
@@ -745,6 +756,92 @@ impl PestAstBuilder {
             variability: InputVariability::Variable,
             input_count: InputCount::Unknown,
             code,
+            layout: Vec::new(),
+            request: false,
+        })
+    }
+
+    /// Whether `read_file` decompresses the file at `path`, a quoted string: it does if
+    /// the path ends in `.gz`, unless `infer_compression=false`.
+    fn infer_gzip(path: &str, infer_compression: Option<bool>) -> bool {
+        infer_compression != Some(false) && path[1..path.len() - 1].ends_with(".gz")
+    }
+
+    fn build_read_file_jsonl_input(pair: Pair<Rule>) -> Result<InputFunctionNode, String> {
+        let mut inner = pair.into_inner();
+        let path = next_pair(&mut inner, "Missing path in read_file")?.as_str();
+        let deserialization_struct =
+            next_pair(&mut inner, "Missing struct type in read_file")?.as_str();
+        let infer_compression = inner.next().map(|p| p.as_str() == "true");
+        let use_gzip = Self::infer_gzip(path, infer_compression);
+
+        Ok(InputFunctionNode {
+            request: false,
+            variability: InputVariability::Variable,
+            input_count: InputCount::Unknown,
+            code: format!(
+                "::marigold::marigold_impl::jsonl::read::<{deserialization_struct}>({path}, {use_gzip})
+               .await
+               .expect(\"Marigold could not open file\")"
+            ),
+            layout: Vec::new(),
+        })
+    }
+
+    fn build_read_file_jsonapi_input(pair: Pair<Rule>) -> Result<InputFunctionNode, String> {
+        let mut inner = pair.into_inner();
+        let path = next_pair(&mut inner, "Missing path in read_file")?.as_str();
+        let deserialization_struct =
+            next_pair(&mut inner, "Missing struct type in read_file")?.as_str();
+        let infer_compression = inner.next().map(|p| p.as_str() == "true");
+        let use_gzip = Self::infer_gzip(path, infer_compression);
+
+        Ok(InputFunctionNode {
+            request: false,
+            variability: InputVariability::Variable,
+            input_count: InputCount::Unknown,
+            code: format!(
+                "::marigold::marigold_impl::jsonapi::read_file::<{deserialization_struct}>({path}, {use_gzip}).await"
+            ),
+            layout: Vec::new(),
+        })
+    }
+
+    fn build_read_file_parquet_input(pair: Pair<Rule>) -> Result<InputFunctionNode, String> {
+        let mut inner = pair.into_inner();
+        let path = next_pair(&mut inner, "Missing path in read_file")?.as_str();
+        let deserialization_struct =
+            next_pair(&mut inner, "Missing struct type in read_file")?.as_str();
+
+        Ok(InputFunctionNode {
+            request: false,
+            variability: InputVariability::Variable,
+            input_count: InputCount::Unknown,
+            code: format!(
+                "::marigold::marigold_impl::parquet_format::read_parquet::<{deserialization_struct}>({path}).await"
+            ),
+            layout: Vec::new(),
+        })
+    }
+
+    fn build_read_file_vortex_input(pair: Pair<Rule>) -> Result<InputFunctionNode, String> {
+        let mut inner = pair.into_inner();
+        // The path keeps its quotes, so it is a string literal in the generated code.
+        let path = next_pair(&mut inner, "Missing path in read_file")?.as_str();
+        let deserialization_struct =
+            next_pair(&mut inner, "Missing struct type in read_file")?.as_str();
+
+        Ok(InputFunctionNode {
+            request: false,
+            variability: InputVariability::Variable,
+            input_count: InputCount::Unknown,
+            code: format!(
+                "
+           ::marigold::marigold_impl::vortex_io::read::<{deserialization_struct}>({path})
+             .await
+             .expect(\"Marigold could not open file\")
+           "
+            ),
             layout: Vec::new(),
         })
     }
@@ -790,6 +887,7 @@ impl PestAstBuilder {
             input_count,
             code: emit.s,
             layout: emit.pieces,
+            request: false,
         })
     }
 
@@ -802,6 +900,7 @@ impl PestAstBuilder {
         let inp = Self::build_input_function(inner.next().ok_or_else(|| {
             "Missing input function in input_and_maybe_stream_functions".to_string()
         })?)?;
+        crate::http::reject_requests(&inp, "select_all")?;
 
         let mut funs = Vec::new();
         for item in inner {
@@ -997,8 +1096,11 @@ impl PestAstBuilder {
                 returning: true,
             }),
             Rule::net_kafka_produce_fn => crate::kafka::produce(inner),
+            Rule::net_http_publish_fn => crate::http::publish(inner),
+            Rule::net_http_post_fn => crate::http::post(inner),
+            Rule::net_http_respond_fn => crate::http::respond(inner),
             Rule::write_file_fn => {
-                // Parse write_file(path, format[, compression=none|gz])
+                // Parse write_file(path, format[, type="..."][, compression=none|gz])
                 let mut inner_pairs = inner.into_inner();
 
                 // Extract path (quoted_string) - keep quotes for LALRPOP compatibility
@@ -1009,22 +1111,52 @@ impl PestAstBuilder {
                 let format_pair = next_pair(&mut inner_pairs, "Missing format in write_file")?;
                 let format = format_pair.as_str();
 
-                // Only "csv" format is currently supported
-                if format != "csv" {
+                if !matches!(format, "csv" | "jsonl" | "jsonapi" | "parquet" | "vortex") {
                     return Err(format!("Unsupported write_file format: {}", format));
                 }
 
-                // Extract optional compression (write_file_compression)
-                let compression = if let Some(compression_pair) = inner_pairs.next() {
-                    // compression_pair is write_file_compression, get its inner compression_type
-                    let compression_type = compression_pair
+                // Extract the optional type and compression
+                let mut resource_type = None;
+                let mut compression = None;
+                for option in inner_pairs {
+                    let rule = option.as_rule();
+                    let value = option
                         .into_inner()
                         .next()
-                        .ok_or_else(|| "Missing compression type".to_string())?;
-                    Some(compression_type.as_str())
-                } else {
-                    None
-                };
+                        .ok_or_else(|| "Missing write_file option value".to_string())?
+                        .as_str();
+                    if rule == Rule::write_file_type {
+                        resource_type = Some(value);
+                    } else {
+                        compression = Some(value);
+                    }
+                }
+                if format != "jsonapi" && resource_type.is_some() {
+                    return Err(format!("write_file format {format} does not take `type`"));
+                }
+
+                if format == "vortex" {
+                    // Vortex compresses internally, and a gzipped file could not be read back.
+                    if compression == Some("gz") || path.ends_with(".gz\"") {
+                        return Err("write_file with the vortex format does not support gzip: \
+                             Vortex compresses internally"
+                            .to_string());
+                    }
+                    return Ok(Self::generate_write_file_vortex(path));
+                }
+                if format == "parquet" {
+                    return Self::generate_write_file_parquet(path, compression);
+                }
+
+                if format == "vortex" {
+                    // Vortex compresses internally, and a gzipped file could not be read back.
+                    if compression == Some("gz") || path.ends_with(".gz\"") {
+                        return Err("write_file with the vortex format does not support gzip: \
+                             Vortex compresses internally"
+                            .to_string());
+                    }
+                    return Ok(Self::generate_write_file_vortex(path));
+                }
 
                 // Determine whether to use gzip based on compression parameter or .gz extension
                 let use_gzip = match compression {
@@ -1037,13 +1169,93 @@ impl PestAstBuilder {
                 };
 
                 // Generate stream_prefix and stream_postfix based on compression
-                if use_gzip {
+                if format == "jsonl" {
+                    Ok(Self::generate_write_file_jsonl(path, use_gzip))
+                } else if format == "jsonapi" {
+                    Ok(Self::generate_write_file_jsonapi(
+                        path,
+                        use_gzip,
+                        resource_type,
+                    ))
+                } else if use_gzip {
                     Self::generate_write_file_with_gzip(path)
                 } else {
                     Self::generate_write_file_no_compression(path)
                 }
             }
+            Rule::grpc_serve_output => crate::grpc_codegen::serve_output(inner),
+            Rule::grpc_send_output => crate::grpc_codegen::send_output(inner),
             _ => Err(format!("Unknown output function: {:?}", inner.as_rule())),
+        }
+    }
+
+    fn generate_write_file_jsonl(path: &str, use_gzip: bool) -> OutputFunctionNode {
+        OutputFunctionNode {
+            stream_prefix: format!(
+                "{{
+          let writer = ::marigold::marigold_impl::jsonl::Writer::create({path}, {use_gzip})
+            .await
+            .expect(\"Marigold could not create output file\");
+          let stream_to_write =
+         "
+            ),
+            stream_postfix: "
+          ;
+          writer.write_all(stream_to_write)
+        }"
+            .to_string(),
+            returning: false,
+        }
+    }
+
+    /// `path` and `resource_type` are quoted strings.
+    fn generate_write_file_jsonapi(
+        path: &str,
+        gzip: bool,
+        resource_type: Option<&str>,
+    ) -> OutputFunctionNode {
+        let resource_type = match resource_type {
+            Some(t) => format!("Some({t})"),
+            None => "None".to_string(),
+        };
+        OutputFunctionNode {
+            stream_prefix: "::marigold::marigold_impl::jsonapi::write_file(".to_string(),
+            stream_postfix: format!(", {path}, {gzip}, {resource_type})"),
+            returning: false,
+        }
+    }
+
+    /// Parquet compresses the pages inside the file, so `compression` picks the codec
+    /// of the pages (Snappy if omitted) and the file itself is never gzipped.
+    fn generate_write_file_parquet(
+        path: &str,
+        compression: Option<&str>,
+    ) -> Result<OutputFunctionNode, String> {
+        if path.ends_with(".gz\"") {
+            return Err(format!(
+                "Parquet files are compressed internally and are not gzipped: remove `.gz` from {path}"
+            ));
+        }
+        let codec = match compression {
+            None => "Snappy",
+            Some("gz") => "Gzip",
+            Some("none") => "Uncompressed",
+            Some(other) => return Err(format!("Invalid compression type: {other}")),
+        };
+        Ok(OutputFunctionNode {
+            stream_prefix: "{ let stream_to_write = ".to_string(),
+            stream_postfix: format!(
+                "; ::marigold::marigold_impl::parquet_format::write_parquet(stream_to_write, {path}, ::marigold::marigold_impl::parquet_format::ParquetCompression::{codec}) }}"
+            ),
+            returning: false,
+        })
+    }
+
+    fn generate_write_file_vortex(path: &str) -> OutputFunctionNode {
+        OutputFunctionNode {
+            stream_prefix: format!("::marigold::marigold_impl::vortex_io::write({path}, "),
+            stream_postfix: ").await".to_string(),
+            returning: false,
         }
     }
 

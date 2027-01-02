@@ -146,6 +146,7 @@ impl PestParser {
     ) -> Vec<crate::diagnostics::Diagnostic> {
         use crate::diagnostics::Diagnostic;
 
+        let message_pairs = pairs.clone();
         let mut expressions = match crate::pest_ast_builder::PestAstBuilder::build_program(pairs) {
             Ok(expressions) => expressions,
             Err(msg) => return vec![Diagnostic::whole(input, "invalid-program", msg)],
@@ -174,6 +175,10 @@ impl PestParser {
 
         if Self::first_redeclared_stream_variable(&expressions).is_some() {
             return Vec::new();
+        }
+
+        if let Err(msg) = crate::protobuf_codegen::message_impls(message_pairs) {
+            return vec![Diagnostic::whole(input, "codegen-error", msg)];
         }
 
         match Self::generate_rust_code(expressions, resolved_bounds, None) {
@@ -307,6 +312,8 @@ impl PestParser {
             (Vec::new(), Vec::new())
         };
 
+        let message_pairs = pairs.clone();
+
         // Stage 2: Build AST from parse tree
         let mut expressions = crate::pest_ast_builder::PestAstBuilder::build_program(pairs)?;
 
@@ -316,9 +323,11 @@ impl PestParser {
         // Stage 3: Validate bounded types (if any)
         let resolved_bounds = Self::validate_bounded_types(&expressions)?;
 
+        let messages = crate::protobuf_codegen::message_impls(message_pairs)?;
+
         // Stage 4: Generate Rust code (replicating LALRPOP logic)
         let (rust, generated) =
-            Self::generate_rust_code_mapped(expressions, resolved_bounds, plan, layout)?;
+            Self::generate_rust_code_mapped(expressions, resolved_bounds, plan, layout, &messages)?;
 
         if !layout {
             return Ok(crate::source_map::GeneratedProgram {
@@ -427,7 +436,8 @@ impl PestParser {
         resolved_bounds: Option<crate::bound_resolution::ResolvedBounds>,
         plan: Option<&Plan>,
     ) -> Result<String, String> {
-        Self::generate_rust_code_mapped(expressions, resolved_bounds, plan, false)
+        let messages = Default::default();
+        Self::generate_rust_code_mapped(expressions, resolved_bounds, plan, false, &messages)
             .map(|(rust, _)| rust)
     }
 
@@ -444,6 +454,7 @@ impl PestParser {
         resolved_bounds: Option<crate::bound_resolution::ResolvedBounds>,
         plan: Option<&Plan>,
         record: bool,
+        messages: &std::collections::HashMap<String, String>,
     ) -> Result<(String, Vec<crate::source_map::GeneratedSegment>), String> {
         use crate::nodes::TypedExpression;
         use crate::source_map::{CodeBuilder, SegmentKind};
@@ -471,6 +482,9 @@ impl PestParser {
                         || (Some(s.name.clone()), Some(s.name.clone())),
                         code,
                     );
+                    if let Some(message) = messages.get(&s.name) {
+                        out.glue(message);
+                    }
                 }
                 TypedExpression::EnumDeclaration(e) => {
                     out.segment(
@@ -906,6 +920,83 @@ mod tests {
     }
 
     #[test]
+    fn test_parser_read_file_parquet() {
+        let output = parse_marigold(r#"read_file("d.parquet", parquet, struct=Data).return"#)
+            .expect("Pest should parse read_file of a Parquet file");
+        assert!(output.contains(r#"parquet_format::read_parquet::<Data>("d.parquet").await"#));
+    }
+
+    #[test]
+    fn test_reject_read_file_parquet_with_csv_arguments() {
+        for program in [
+            r#"read_file("d.parquet", parquet).return"#,
+            r#"read_file("d.parquet", parquet, struct=Data, infer_compression=false).return"#,
+        ] {
+            assert!(parse_marigold(program).is_err(), "{program}");
+        }
+    }
+
+    #[test]
+    fn test_parser_read_file_vortex() {
+        let input = r#"read_file("data.vortex", vortex, struct=Data).return"#;
+        let generated = parse_marigold(input).unwrap();
+        assert!(generated.contains("::marigold::marigold_impl::vortex_io::read::<Data>"));
+    }
+
+    #[test]
+    fn test_reject_read_file_vortex_compression_argument() {
+        let input =
+            r#"read_file("data.vortex", vortex, struct=Data, infer_compression=true).return"#;
+        assert!(parse_marigold(input).is_err());
+    }
+
+    #[test]
+    fn test_parser_write_file_vortex() {
+        let generated = parse_marigold(r#"range(0, 1).write_file("o.vortex", vortex)"#).unwrap();
+        assert!(generated.contains("::marigold::marigold_impl::vortex_io::write(\"o.vortex\", "));
+        assert!(
+            parse_marigold(r#"range(0, 1).write_file("o.vortex", vortex, compression=none)"#)
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn test_reject_gzipped_vortex_output() {
+        for program in [
+            r#"range(0, 1).write_file("o.vortex", vortex, compression=gz)"#,
+            r#"range(0, 1).write_file("o.vortex.gz", vortex)"#,
+        ] {
+            assert!(parse_marigold(program).is_err(), "{program}");
+        }
+    }
+
+    #[test]
+    fn test_parser_write_file_parquet() {
+        for (arguments, codec) in [
+            ("parquet", "Snappy"),
+            ("parquet, compression=gz", "Gzip"),
+            ("parquet, compression=none", "Uncompressed"),
+        ] {
+            let program = format!(r#"range(0, 5).write_file("o.parquet", {arguments})"#);
+            let output = parse_marigold(&program).expect("should write Parquet");
+            assert!(
+                output.contains(&format!("ParquetCompression::{codec})")),
+                "{output}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_reject_write_file_parquet_to_a_gz_path() {
+        let error = parse_marigold(r#"range(0, 5).write_file("o.parquet.gz", parquet)"#)
+            .expect_err("a .gz path should be rejected");
+        assert!(
+            error.to_string().contains("compressed internally"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn test_parser_read_file_gzip() {
         let input = r#"read_file("data.csv.gz", csv, struct=Data).return"#;
         let pest_parser = PestParser::new();
@@ -934,6 +1025,76 @@ mod tests {
         let pest_output = pest_result.unwrap();
         assert!(pest_output.contains("csv_async::AsyncDeserializer"));
         assert!(!pest_output.contains("GzipDecoder"));
+    }
+
+    #[test]
+    fn test_parser_read_file_jsonl() {
+        let generate = |input: &str| parse_marigold(input).expect("jsonl should parse");
+
+        let plain = generate(r#"read_file("data.jsonl", jsonl, struct=Data).return"#);
+        assert!(
+            plain.contains(r#"jsonl::read::<Data>("data.jsonl", false)"#),
+            "{plain}"
+        );
+
+        let gzip = generate(r#"read_file("data.jsonl.gz", jsonl, struct=Data).return"#);
+        assert!(
+            gzip.contains(r#"jsonl::read::<Data>("data.jsonl.gz", true)"#),
+            "{gzip}"
+        );
+
+        let off = generate(
+            r#"read_file("data.jsonl.gz", jsonl, struct=Data, infer_compression=false).return"#,
+        );
+        assert!(
+            off.contains(r#"jsonl::read::<Data>("data.jsonl.gz", false)"#),
+            "{off}"
+        );
+
+        assert!(parse_marigold(r#"read_file("data.jsonl", jsonl).return"#).is_err());
+    }
+
+    #[test]
+    fn test_parser_write_file_jsonl() {
+        let generate = |output: &str| {
+            parse_marigold(&format!("range(0, 3).{output}")).expect("jsonl should parse")
+        };
+        let writer = |path: &str, gzip: bool| format!("jsonl::Writer::create(\"{path}\", {gzip})");
+
+        let code = generate(r#"write_file("o.jsonl", jsonl)"#);
+        assert!(code.contains(&writer("o.jsonl", false)), "{code}");
+        let code = generate(r#"write_file("o.jsonl.gz", jsonl)"#);
+        assert!(code.contains(&writer("o.jsonl.gz", true)), "{code}");
+        let code = generate(r#"write_file("o.jsonl", jsonl, compression=gz)"#);
+        assert!(code.contains(&writer("o.jsonl", true)), "{code}");
+        let code = generate(r#"write_file("o.jsonl.gz", jsonl, compression=none)"#);
+        assert!(code.contains(&writer("o.jsonl.gz", false)), "{code}");
+
+        assert!(parse_marigold(r#"range(0, 3).write_file("o.json", jsonlines)"#).is_err());
+    }
+
+    #[test]
+    fn test_parser_read_file_jsonapi() {
+        let generate = |src| PestParser::new().parse(src).unwrap();
+        let plain = generate(r#"read_file("d.json", jsonapi, struct=Data).return"#);
+        assert!(plain.contains(r#"jsonapi::read_file::<Data>("d.json", false)"#));
+        let gzip = generate(r#"read_file("d.json.gz", jsonapi, struct=Data).return"#);
+        assert!(gzip.contains(r#"jsonapi::read_file::<Data>("d.json.gz", true)"#));
+        let forced = generate(
+            r#"read_file("d.json.gz", jsonapi, struct=Data, infer_compression=false).return"#,
+        );
+        assert!(forced.contains(r#"jsonapi::read_file::<Data>("d.json.gz", false)"#));
+    }
+
+    #[test]
+    fn test_parser_write_file_jsonapi() {
+        let generate = |src| PestParser::new().parse(src);
+        let plain = generate(r#"range(0, 1).write_file("o.json", jsonapi)"#).unwrap();
+        assert!(plain.contains(r#", "o.json", false, None)"#));
+        let all = generate(r#"range(0, 1).write_file("o", jsonapi, type="rows", compression=gz)"#)
+            .unwrap();
+        assert!(all.contains(r#", "o", true, Some("rows"))"#));
+        assert!(generate(r#"range(0, 1).write_file("o.csv", csv, type="rows")"#).is_err());
     }
 
     #[test]
@@ -2396,8 +2557,14 @@ mod function_grammar_tests {
         let expressions = crate::pest_ast_builder::PestAstBuilder::build_program(pairs).unwrap();
         let statements = expressions.len();
         crate::source_map::reset_codegen_steps();
-        let (rust, segments) =
-            PestParser::generate_rust_code_mapped(expressions, None, None, true).unwrap();
+        let (rust, segments) = PestParser::generate_rust_code_mapped(
+            expressions,
+            None,
+            None,
+            true,
+            &Default::default(),
+        )
+        .unwrap();
         std::hint::black_box((&rust, &segments));
         (statements, crate::source_map::codegen_steps(), rust.len())
     }

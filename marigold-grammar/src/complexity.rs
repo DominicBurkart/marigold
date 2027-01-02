@@ -1584,6 +1584,16 @@ fn describe_output(out: &crate::nodes::OutputFunctionNode) -> &'static str {
         "return"
     } else if out.stream_prefix.contains("::net::kafka::sink(") {
         "std.net.kafka.produce(...)"
+    } else if out.stream_prefix.contains("::net::grpc::client::") {
+        "std.net.grpc.send(...)"
+    } else if out.stream_prefix.contains(crate::grpc_codegen::RUNTIME) {
+        "std.net.grpc.serve(...)"
+    } else if out.stream_postfix.contains("::http::server::respond_") {
+        "respond(...)"
+    } else if out.stream_postfix.contains("::http::client::post_") {
+        "std.net.http.post(...)"
+    } else if out.stream_postfix.contains("::http::server::publish_") {
+        "std.net.http.publish(...)"
     } else {
         "write_file(...)"
     }
@@ -2038,6 +2048,7 @@ mod tests {
             input_count: InputCount::Known(BigUint::from(100u64)),
             code: String::new(),
             layout: vec![],
+            request: false,
         };
         let card = input_cardinality(&inp);
         assert_eq!(card, Symbolic::Constant(BigUint::from(100u64)));

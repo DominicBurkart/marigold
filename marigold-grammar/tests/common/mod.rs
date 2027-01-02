@@ -61,6 +61,10 @@ use pest::iterators::Pair;
 pub const RULE_KINDS: &[(&str, Option<K>)] = &[
     ("range_input", Some(K::InputRange)),
     ("read_file_csv_input", Some(K::InputReadFile)),
+    ("read_file_jsonl_input", Some(K::InputReadFile)),
+    ("read_file_jsonapi_input", Some(K::InputReadFile)),
+    ("read_file_parquet_input", Some(K::InputReadFile)),
+    ("read_file_vortex_input", Some(K::InputReadFile)),
     ("select_all_input", Some(K::InputSelectAll)),
     ("permutations_fn", Some(K::StreamPermutations)),
     (
@@ -79,6 +83,15 @@ pub const RULE_KINDS: &[(&str, Option<K>)] = &[
     ("write_file_fn", Some(K::OutputWriteFile)),
     ("net_kafka_consume_input", Some(K::InputKafkaConsume)),
     ("net_kafka_produce_fn", Some(K::OutputKafkaProduce)),
+    ("grpc_serve_input", Some(K::InputGrpcServe)),
+    ("grpc_serve_output", Some(K::OutputGrpcServe)),
+    ("grpc_call_input", Some(K::InputGrpcCall)),
+    ("grpc_send_output", Some(K::OutputGrpcSend)),
+    ("net_http_serve_input", Some(K::InputHttpServe)),
+    ("net_http_get_input", Some(K::InputHttpGet)),
+    ("net_http_post_fn", Some(K::OutputHttpPost)),
+    ("net_http_publish_fn", Some(K::OutputHttpPublish)),
+    ("net_http_respond_fn", Some(K::OutputHttpRespond)),
 ];
 
 fn rule_kind(rule: Rule) -> Option<K> {
@@ -134,6 +147,7 @@ pub fn expected_nested(src: &str) -> Option<Vec<Exp>> {
         let inner = expr.into_inner().next().unwrap();
         match inner.as_rule() {
             Rule::stream => {
+                // Every output but `return` makes the stream a non-returning one.
                 let mut writes_file = false;
                 for p in inner.clone().into_inner() {
                     if p.as_rule() == Rule::output_function {

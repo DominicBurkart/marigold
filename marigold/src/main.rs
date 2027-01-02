@@ -445,21 +445,35 @@ fn main() -> Result<()> {
     run_cargo_command(args)
 }
 
+/// The marigold features the project `marigold run` writes needs to build `program`.
 #[cfg(all(feature = "cli", not(target_family = "wasm")))]
-fn marigold_dependency(workspace_path: Option<&str>, version: &str, program: &str) -> String {
-    let features: Vec<_> = ["tokio", "io"]
-        .into_iter()
-        .chain(marigold_grammar::marigold_required_features(program))
-        .map(|feature| format!("\"{feature}\""))
-        .collect();
-    let features = features.join(", ");
+fn marigold_dependency(workspace_path: Option<&str>, version: &str, features: &[&str]) -> String {
+    let features = serde_json::Value::from(features)
+        .to_string()
+        .replace(',', ", ");
     match workspace_path {
         Some(path) => format!(
-            r#"marigold = {{ path = {}, features = [{features}]}}"#,
+            r#"marigold = {{ path = {}, features = {features}}}"#,
             serde_json::Value::from(path)
         ),
-        None => format!(r#"marigold = {{ version = "={version}", features = [{features}]}}"#),
+        None => format!(r#"marigold = {{ version = "={version}", features = {features}}}"#),
     }
+}
+
+/// The marigold features the project built for `program` needs. A program that does not
+/// parse gets the basic ones: compiling it reports the error.
+#[cfg(all(feature = "cli", not(target_family = "wasm")))]
+fn marigold_features(program: &str) -> Vec<&'static str> {
+    let mut features = vec!["tokio", "io"];
+    features.extend(marigold_grammar::marigold_required_features(program));
+    let code = marigold_grammar::marigold_parse(program).unwrap_or_default();
+    if code.contains("::marigold::marigold_impl::parquet_format::") {
+        features.push("parquet");
+    }
+    if code.contains("::marigold::marigold_impl::vortex_io::") {
+        features.push("vortex");
+    }
+    features
 }
 
 #[cfg(feature = "cli")]
@@ -585,7 +599,7 @@ fn run_cargo_command(args: Args) -> Result<()> {
     let marigold_dep = marigold_dependency(
         std::env::var("MARIGOLD_WORKSPACE_PATH").ok().as_deref(),
         MARIGOLD_VERSION,
-        &program_contents,
+        &marigold_features(&program_contents),
     );
 
     std::fs::write(
@@ -1025,12 +1039,34 @@ mod tests {
 
 #[cfg(all(test, feature = "cli", not(target_family = "wasm")))]
 mod manifest_dependency {
-    use super::marigold_dependency;
+    use super::{marigold_dependency, marigold_features};
+
+    #[test]
+    fn only_a_program_that_uses_vortex_enables_it() {
+        let row = "struct Row { a: i32 }";
+        assert_eq!(
+            marigold_features(&format!(
+                "{row} read_file(\"vortex.csv\", csv, struct=Row).return"
+            )),
+            ["tokio", "io"]
+        );
+        assert_eq!(
+            marigold_features(&format!(
+                "{row} read_file(\"a\", vortex, struct=Row).return"
+            )),
+            ["tokio", "io", "vortex"]
+        );
+        assert_eq!(
+            marigold_features("range(0, 1).write_file(\"a\", vortex)"),
+            ["tokio", "io", "vortex"]
+        );
+        assert_eq!(marigold_features("not a program"), ["tokio", "io"]);
+    }
 
     #[test]
     fn a_windows_workspace_path_is_escaped_for_toml() {
         assert_eq!(
-            marigold_dependency(Some(r"D:\a\marigold"), "1.2.3", ""),
+            marigold_dependency(Some(r"D:\a\marigold"), "1.2.3", &["tokio", "io"]),
             r#"marigold = { path = "D:\\a\\marigold", features = ["tokio", "io"]}"#
         );
     }
@@ -1038,7 +1074,7 @@ mod manifest_dependency {
     #[test]
     fn combining_characters_are_not_written_as_rust_escapes() {
         assert_eq!(
-            marigold_dependency(Some("/tmp/e\u{301}"), "1.2.3", ""),
+            marigold_dependency(Some("/tmp/e\u{301}"), "1.2.3", &["tokio", "io"]),
             "marigold = { path = \"/tmp/e\u{301}\", features = [\"tokio\", \"io\"]}"
         );
     }
@@ -1047,16 +1083,47 @@ mod manifest_dependency {
     fn a_kafka_program_enables_the_kafka_feature() {
         let program = r#"std.net.kafka.consume("localhost:9092", "t", bytes).return"#;
         assert_eq!(
-            marigold_dependency(None, "1.2.3", program),
+            marigold_dependency(None, "1.2.3", &marigold_features(program)),
             r#"marigold = { version = "=1.2.3", features = ["tokio", "io", "net-kafka"]}"#
+        );
+    }
+
+    #[test]
+    fn an_http_server_program_enables_the_feature() {
+        let program = r#"std.net.http.serve("127.0.0.1:0").post("/", bytes).ack().return"#;
+        assert_eq!(
+            marigold_dependency(None, "1.2.3", &marigold_features(program)),
+            r#"marigold = { version = "=1.2.3", features = ["tokio", "io", "net-http-server"]}"#
         );
     }
 
     #[test]
     fn without_a_workspace_the_exact_version_is_required() {
         assert_eq!(
-            marigold_dependency(None, "1.2.3", ""),
+            marigold_dependency(None, "1.2.3", &["tokio", "io"]),
             r#"marigold = { version = "=1.2.3", features = ["tokio", "io"]}"#
+        );
+    }
+
+    #[test]
+    fn a_grpc_program_enables_the_grpc_feature() {
+        let program = "struct R { a: u8 = 1 }\nstd.net.grpc.serve(\":1/p.S/M\", struct=R).return";
+        assert_eq!(
+            marigold_dependency(None, "1.2.3", &marigold_features(program)),
+            r#"marigold = { version = "=1.2.3", features = ["tokio", "io", "net-grpc"]}"#
+        );
+    }
+
+    #[test]
+    fn parquet_is_enabled_only_for_programs_that_use_it() {
+        assert_eq!(marigold_features("range(0, 1).return"), ["tokio", "io"]);
+        assert_eq!(
+            marigold_features(r#"read_file("a.parquet", parquet, struct=A).return"#),
+            ["tokio", "io", "parquet"]
+        );
+        assert_eq!(
+            marigold_features(r#"range(0, 1).write_file("a.parquet", parquet)"#),
+            ["tokio", "io", "parquet"]
         );
     }
 }

@@ -272,8 +272,10 @@ stream_variable_declaration = {
 // # Available Input Functions
 //
 // 1. **range(start, end)**: Generate integers from start (inclusive) to end (exclusive)
-// 2. **read_file(path, csv, struct=Type)**: Read CSV file with deserialization
-// 3. **select_all(stream1, stream2, ...)**: Combine multiple streams into one
+// 2. **read_file(path, csv|jsonl|parquet, struct=Type)**: Read a file with deserialization
+// 3. **read_file(path, jsonapi, struct=Type)**: Read the resources of a JSON:API document
+// 4. **select_all(stream1, stream2, ...)**: Combine multiple streams into one
+// 5. **std.net.http.serve(address).post(path, codec)**: Receive HTTP requests
 //
 // All input functions are async and produce Futures streams.
 
@@ -281,7 +283,15 @@ input_function = {
     range_input |
     read_file_csv_input |
     net_kafka_consume_input |
-    select_all_input
+    read_file_jsonl_input |
+    read_file_jsonapi_input |
+    read_file_parquet_input |
+    read_file_vortex_input |
+    select_all_input |
+    grpc_serve_input |
+    grpc_call_input |
+    net_http_serve_input |
+    net_http_get_input
 }
 
 // range(start, end) - Generate integers from start to end-1 (exclusive)
@@ -305,7 +315,7 @@ inclusive_marker = { "=" }
 // read_file(path, csv, struct=Type, infer_compression=true/false)
 // Arguments:
 //   path (string): File path, can include .gz extension
-//   format (csv): Currently only CSV is supported
+//   format (csv): CSV; see read_file_jsonl_input below for JSON Lines
 //   struct=Type: Rust type that implements serde::Deserialize
 //   infer_compression (optional): Auto-detect gzip compression
 // Returns: Stream<Item = Result<Type, Error>>
@@ -392,12 +402,141 @@ kafka_username = { "username" ~ "=" ~ quoted_string }
 kafka_password_env = { "password_env" ~ "=" ~ quoted_string }
 duration = @{ ASCII_DIGIT+ ~ ("ms" | "s") ~ !(ASCII_ALPHANUMERIC | "_") }
 byte_size = @{ ASCII_DIGIT+ ~ ("kb" | "mb")? ~ !(ASCII_ALPHANUMERIC | "_") }
+// read_file(path, jsonl, struct=Type, infer_compression=true/false)
+// Reads JSON Lines: one JSON value per line. Blank lines are skipped.
+// Arguments are as for csv, and so is compression: a path ending in .gz is
+// decompressed unless infer_compression=false.
+// Returns: Stream<Item = Result<Type, Error>>
+// Example: read_file("data.jsonl", jsonl, struct=MyData)
+read_file_jsonl_input = {
+    "read_file(" ~ quoted_string ~ "," ~ "jsonl" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~
+    ("," ~ "infer_compression" ~ "=" ~ boolean_value)? ~ ")"
+}
+
+// read_file(path, jsonapi, struct=Type, infer_compression=true/false)
+// Reads a JSON:API 1.1 document: one item per resource object in `data`. The struct's
+// `id` and `type` fields take the resource's `id` and `type`; other fields take the
+// attributes of the same name. An errors document is one Err item.
+// Returns: Stream<Item = Result<Type, Error>>
+// Example: read_file("articles.json", jsonapi, struct=Article)
+read_file_jsonapi_input = {
+    "read_file(" ~ quoted_string ~ "," ~ "jsonapi" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~
+    ("," ~ "infer_compression" ~ "=" ~ boolean_value)? ~ ")"
+}
+
+// read_file(path, parquet, struct=Type) - Read an Apache Parquet file
+// Columns are matched to the fields of Type by name. Compression is recorded in the file.
+// Needs the `parquet` feature.
+// Returns: Stream<Item = Result<Type, Error>>
+// Example: read_file("data.parquet", parquet, struct=MyData)
+read_file_parquet_input = {
+    "read_file(" ~ quoted_string ~ "," ~ "parquet" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~ ")"
+}
+
+// read_file(path, vortex, struct=Type)
+// Arguments:
+//   path (string): Path of a Vortex file
+//   struct=Type: Rust type that implements serde::Deserialize
+// Returns: Stream<Item = Result<Type, Error>>
+// Needs the `vortex` cargo feature. Vortex compresses internally, so there is no
+// compression argument.
+// Example: read_file("data.vortex", vortex, struct=MyData)
+read_file_vortex_input = {
+    "read_file(" ~ quoted_string ~ "," ~ "vortex" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~ ")"
+}
+
+// === std.net.http server ===
+//
+// Built-ins of `std.net` are written with their full path.
+//
+// std.net.http.serve(address[, option]*).METHOD(path, codec[, max=SIZE])[.ack()]
+//   METHOD: post, put or patch. codec: bytes, json<Type> or csv<Type>.
+//   With `.ack()` every caller gets 200 once its body is queued, and the items are
+//   Result<Type or Vec<u8>, Error>. Without it each item is a request: it may only be
+//   followed by `map` stages and must end in `.respond(..)`.
+// std.net.http.publish(address, format[, option]*)
+//   An output: the stream is served as the response body of GET requests.
+//
+// Examples:
+//   std.net.http.serve("127.0.0.1:8080").post("/greet", json<Greeting>).map(greet).respond(json)
+//   std.net.http.serve(":8080", max_requests=10).post("/rows", csv<Row>).ack().ok().return
+//   range(0, 10).std.net.http.publish("127.0.0.1:8081", json)
+net_http_serve_input = {
+    "std" ~ "." ~ "net" ~ "." ~ "http" ~ "." ~ "serve" ~ "(" ~ quoted_string ~
+    ("," ~ http_listen_option)* ~ ")" ~
+    "." ~ http_route_method ~ "(" ~ quoted_string ~ "," ~ http_body_codec ~
+    ("," ~ http_route_option)* ~ ")" ~
+    ("." ~ http_ack)?
+}
+
+// std.net.http.get(url, codec[, option]*)
+//   The response of one GET, as Result items. codec: bytes, json<Type> or csv<Type>.
+//
+// Examples:
+//   std.net.http.get("https://example.com/rows.csv", csv<Row>).ok().return
+//   std.net.http.get("http://127.0.0.1:8080/", bytes, max=1mb).return
+net_http_get_input = {
+    "std" ~ "." ~ "net" ~ "." ~ "http" ~ "." ~ "get" ~ "(" ~ quoted_string ~ "," ~
+    http_body_codec ~ ("," ~ http_get_option)* ~ ")"
+}
+http_get_option = { http_version | http_ca | http_timeout | http_max }
+http_post_option = { http_version | http_ca | http_timeout }
+http_ca = {
+    "tls" ~ "=" ~ "std" ~ "." ~ "net" ~ "." ~ "tls" ~ "." ~ "ca_file" ~ "(" ~
+    quoted_string ~ ")"
+}
+
+http_route_method = @{ ("post" | "put" | "patch") ~ !(ASCII_ALPHANUMERIC | "_") }
+http_body_codec = { http_bytes | http_codec_name ~ "<" ~ http_codec_type ~ ">" }
+http_bytes = @{ "bytes" ~ !(ASCII_ALPHANUMERIC | "_") }
+http_codec_name = @{ ("json" | "csv") ~ !(ASCII_ALPHANUMERIC | "_") }
+http_codec_type = { type_identifier }
+http_ack = { "ack" ~ "(" ~ ")" }
+
+http_listen_option = {
+    http_version | http_tls | http_max_requests | http_max_in_flight | http_timeout
+}
+http_route_option = { http_max }
+http_publish_option = { http_path | http_version | http_tls | http_callers }
+
+http_path = { "path" ~ "=" ~ quoted_string }
+http_version = { "version" ~ "=" ~ http_version_number }
+http_version_number = @{ ("1.1" | "1" | "2" | "3") ~ !(ASCII_ALPHANUMERIC | ".") }
+http_tls = {
+    "tls" ~ "=" ~ "std" ~ "." ~ "net" ~ "." ~ "tls" ~ "." ~ "cert_files" ~ "(" ~
+    quoted_string ~ "," ~ quoted_string ~ ")"
+}
+http_max_requests = { "max_requests" ~ "=" ~ number }
+http_max_in_flight = { "max_in_flight" ~ "=" ~ number }
+http_timeout = { "timeout" ~ "=" ~ duration }
+http_max = { "max" ~ "=" ~ byte_size }
+http_callers = { "callers" ~ "=" ~ number }
 
 // select_all(stream1, stream2, ...) - Combine multiple streams
 // Merges multiple input streams into one, allowing them to run concurrently.
 // Each argument can be a complete input+stream pipeline.
 // Returns: Stream<Item = Union of all input item types>
 // Example: select_all(range(0, 100), read_file("data.csv", csv, struct=Data))
+// A gRPC server as a source: every request message of one method is an item.
+// Example: std.net.grpc.serve(":50051/pkg.Service/Method", struct=Reading, max_calls=1)
+grpc_serve_input = {
+    "std.net.grpc.serve(" ~ quoted_string ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~
+    grpc_option* ~ ")"
+}
+
+// A call of a remote gRPC method as a source: every reply is an item. `request` names a
+// function without arguments that makes the request message.
+// Example: std.net.grpc.call("http://host:50051/pkg.Service/Watch", struct=Reading, request=filter)
+grpc_call_input = {
+    "std.net.grpc.call(" ~ quoted_string ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~
+    grpc_request? ~ grpc_option* ~ ")"
+}
+grpc_request = { "," ~ "request" ~ "=" ~ free_text_identifier }
+
+// An option of std.net.grpc. The names allowed, which differ between the sources and
+// the sinks, and their kinds of value are checked when the code is generated.
+grpc_option = { "," ~ identifier ~ "=" ~ (number | quoted_string) }
+
 select_all_input = {
     "select_all(" ~
     input_and_maybe_stream_functions ~ ("," ~ input_and_maybe_stream_functions)* ~
@@ -507,11 +646,18 @@ ok_or_panic_fn = { "ok_or_panic()" }
 //
 // 1. **return**: Return items from the stream as the program result
 // 2. **write_file**: Write items to a file (no return value)
+// 3. **std.net.http.publish**: Serve items to HTTP callers (no return value)
+// 4. **respond**: Answer the requests of a std.net.http.serve route
 
 output_function = {
     return_fn |
     write_file_fn |
-    net_kafka_produce_fn
+    net_kafka_produce_fn |
+    grpc_serve_output |
+    grpc_send_output |
+    net_http_publish_fn |
+    net_http_post_fn |
+    net_http_respond_fn
 }
 
 net_kafka_produce_fn = {
@@ -519,27 +665,69 @@ net_kafka_produce_fn = {
     quoted_string ~ "," ~ kafka_codec ~ ("," ~ kafka_option)* ~ ")"
 }
 
+net_http_publish_fn = {
+    "std" ~ "." ~ "net" ~ "." ~ "http" ~ "." ~ "publish" ~ "(" ~ quoted_string ~ "," ~
+    http_publish_format ~ ("," ~ http_publish_option)* ~ ")"
+}
+http_publish_format = @{ ("bytes" | "csv" | "json") ~ !(ASCII_ALPHANUMERIC | "_") }
+
+// std.net.http.post(url, format[, option]*) sends the whole stream as the body of one POST.
+net_http_post_fn = {
+    "std" ~ "." ~ "net" ~ "." ~ "http" ~ "." ~ "post" ~ "(" ~ quoted_string ~ "," ~
+    http_publish_format ~ ("," ~ http_post_option)* ~ ")"
+}
+
+// respond(json) or respond(bytes) answers each request of a std.net.http.serve route.
+net_http_respond_fn = {
+    "respond" ~ "(" ~ http_respond_format ~ ("," ~ http_status)? ~ ")"
+}
+http_respond_format = @{ ("bytes" | "json") ~ !(ASCII_ALPHANUMERIC | "_") }
+http_status = { "status" ~ "=" ~ number }
+
 // return - Return stream items as output
 // Returns Stream<T> as the result of the async block
 // Allows collecting results with .collect::<Vec<_>>().await
 return_fn = { "return" }
 
-// write_file(path, format[, compression=none|gz]) - Write stream items to file
+// write_file(path, format[, type="..."][, compression=none|gz]) - Write stream items to file
 // No return value; used for side effects only
 // Arguments:
 //   path (string): Output file path
-//   format (csv or other): Output format
-//   compression (optional): "none" or "gz" (auto-detects from .gz extension if omitted)
+//   format (csv, jsonl, jsonapi, parquet or vortex): Output format. jsonl writes one JSON
+//     value per line.
+//   type (optional, jsonapi only): the resource `type` of items without a `type` field
+//     (default: the item's struct name)
+//   compression (optional): "none" or "gz". Auto-detected from a .gz extension if omitted,
+//     except for parquet, where it is the codec of the pages inside the file (Snappy if
+//     omitted) and a .gz path is rejected. vortex compresses internally and rejects gz.
 // Examples:
 //   write_file("output.csv", csv)
 //   write_file("output.csv.gz", csv)  // auto-detects gzip
+//   write_file("output.jsonl", jsonl)
 //   write_file("output.csv", csv, compression=none)
 //   write_file("output.csv", csv, compression=gz)
+//   write_file("articles.json", jsonapi, type="articles")
+//   write_file("output.parquet", parquet)
+//   write_file("output.vortex", vortex)  // needs the `vortex` cargo feature
+// A gRPC server as a sink: items are sent to the callers of a server-streaming method.
+// Example: std.net.grpc.serve(":50051/pkg.Service/Watch", subscribers=2)
+grpc_serve_output = {
+    "std.net.grpc.serve(" ~ quoted_string ~ grpc_option* ~ ")"
+}
+
+// A client-streaming gRPC call as a sink: the items are its request messages.
+// Example: std.net.grpc.send("http://host:50051/pkg.Service/Upload")
+grpc_send_output = {
+    "std.net.grpc.send(" ~ quoted_string ~ grpc_option* ~ ")"
+}
+
 write_file_fn = {
-    "write_file(" ~ quoted_string ~ "," ~ write_file_format ~ write_file_compression? ~ ")"
+    "write_file(" ~ quoted_string ~ "," ~ write_file_format ~ write_file_type? ~ write_file_compression? ~ ")"
 }
 
 write_file_format = { "csv" | free_text_identifier }
+
+write_file_type = { "," ~ "type" ~ "=" ~ quoted_string }
 
 write_file_compression = { "," ~ "compression" ~ "=" ~ compression_type }
 
@@ -568,7 +756,13 @@ compression_type = { "none" | "gz" }
 //
 // These structs must implement `serde::Deserialize` when used with `read_file`.
 
-struct_field = { free_text_identifier ~ ":" ~ field_type }
+// `= N` is the protobuf number of a field or enum value. It is needed only where the struct
+// is sent as a protobuf message, and never changes the Rust type.
+field_number = { "=" ~ number_literal }
+
+number_literal = @{ "-"? ~ ASCII_DIGIT+ }
+
+struct_field = { free_text_identifier ~ ":" ~ field_type ~ field_number? }
 
 struct_field_list = { (struct_field ~ ("," ~ struct_field)* ~ ","?)? }
 
@@ -617,7 +811,7 @@ primitive_type = @{ "u128" | "usize" | "u64" | "u32" | "u16" | "u8" | "i128" | "
 
 enum_value = { "=" ~ quoted_string }
 
-enum_variant = { !("default") ~ free_text_identifier ~ enum_value? }
+enum_variant = { !("default") ~ free_text_identifier ~ enum_value? ~ field_number? }
 
 default_variant_type = { "(" ~ type_expr ~ ")" }
 

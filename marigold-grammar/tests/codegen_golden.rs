@@ -40,6 +40,10 @@ const PROGRAMS: &[(&str, &str)] = &[
         "read_file(\"data.csv.gz\", csv, struct=Data).ok_or_panic().return",
     ),
     (
+        "read_file_jsonapi",
+        "read_file(\"data.json\", jsonapi, struct=Data).ok_or_panic().return",
+    ),
+    (
         "read_file_permutations",
         "read_file(\"data.csv\", csv, struct=Data).permutations(2).return",
     ),
@@ -62,6 +66,10 @@ const PROGRAMS: &[(&str, &str)] = &[
     (
         "write_file_no_compression",
         "range(0, 3).map(to_row).write_file(\"out.csv.gz\", csv, compression=none)",
+    ),
+    (
+        "write_file_jsonapi",
+        "range(0, 3).map(to_row).write_file(\"out.json.gz\", jsonapi, type=\"rows\")",
     ),
     (
         "named_variable_multi_consumer",

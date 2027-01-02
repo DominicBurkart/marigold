@@ -1,0 +1,8 @@
+async {
+    use ::marigold::marigold_impl::*;
+    let non_returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::jsonapi::write_file(::marigold::marigold_impl::futures::stream::iter(0..3).map(to_row), "out.json.gz", true, Some("rows"))});
+let streams_array:  Vec<core::pin::Pin<Box<dyn futures::Stream<Item=()>>>> = vec![
+non_returning_stream_0,
+]
+;let mut all_streams = ::marigold::marigold_impl::futures::stream::select_all(streams_array);all_streams.collect::<Vec<()>>().await;
+}

@@ -255,6 +255,7 @@ pub(crate) fn consume(pair: Pair<'_, Rule>) -> Result<InputFunctionNode, String>
     let (config, _) = options(CONSUME, inner)?;
     let guard = wasm_guard(CONSUME);
     Ok(InputFunctionNode {
+        request: false,
         variability: InputVariability::Variable,
         input_count: InputCount::Unknown,
         code: format!(

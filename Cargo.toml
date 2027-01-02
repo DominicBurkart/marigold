@@ -17,3 +17,8 @@ members = [
   "tests"
 ]
 resolver = "2"
+
+# Dependencies carry no debug info: with Vortex in the tree, CI's test job
+# otherwise fills the runner's disk while linking.
+[profile.dev.package."*"]
+debug = false

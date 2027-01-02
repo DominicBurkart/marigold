@@ -80,7 +80,9 @@
 //! `"stream_combinations"`, `"stream_keep_first_n"`, `"stream_fold"`, `"stream_ok"`,
 //! `"stream_ok_or_panic"`, `"input_kafka_consume"`, `"output_kafka_produce"`,
 //! `"output_write_file"` (two segments per `write_file`: the code
-//! before the stream and after it), `"function_signature"`, `"function_body"`,
+//! before the stream and after it), `"input_http_serve"`, `"output_http_publish"`,
+//! `"output_http_respond"`, `"input_http_get"`, `"output_http_post"` (`std.net.http`),
+//! `"function_signature"`, `"function_body"`,
 //! `"struct_field"` and `"enum_variant"`. More kinds may be added without changing the
 //! version.
 //!
