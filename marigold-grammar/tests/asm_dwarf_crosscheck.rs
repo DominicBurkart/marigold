@@ -1,13 +1,39 @@
 use marigold_grammar::asm::{parse, AsmListing, AsmRow};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const REQUIRE: &str = "T8_REQUIRE_LLVM";
 const TOOLS: [&str; 5] = ["rustc", "llvm-mc", "ld", "llvm-dwarfdump", "objdump"];
 
+struct Tools<'a> {
+    rustc: &'a [&'a str],
+    mc: &'a [&'a str],
+    ld: &'a [&'a str],
+    dwarfdump: &'a [&'a str],
+    objdump: &'a [&'a str],
+}
+
+const SYSTEM: Tools<'static> = Tools {
+    rustc: &["rustc"],
+    mc: &["llvm-mc"],
+    ld: &["ld"],
+    dwarfdump: &["llvm-dwarfdump"],
+    objdump: &["objdump"],
+};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Failure {
+    Tool(String),
+    Disagreement(String),
+}
+
 fn require_from(value: Option<&str>) -> bool {
     matches!(value, Some(v) if !v.is_empty() && v != "0")
+}
+
+fn host_ok() -> bool {
+    cfg!(all(target_arch = "x86_64", target_os = "linux"))
 }
 
 fn missing(present: &dyn Fn(&str) -> bool, host_ok: bool) -> Result<(), String> {
@@ -43,6 +69,10 @@ fn report_skip(reason: &str, out: &mut dyn std::io::Write) {
     let _ = writeln!(out, "{}", skip_message(reason));
 }
 
+fn settle(_what: &str, _outcome: Result<Tally, Failure>, _require: bool) -> Result<Tally, String> {
+    unimplemented!("red stub: who is at fault is not settled yet")
+}
+
 const BUILDS: [&[&str]; 2] = [&["-O"], &["-C", "opt-level=0"]];
 
 fn strip_prefalign(raw: &str) -> String {
@@ -57,12 +87,32 @@ fn tool(name: &str) -> bool {
     Command::new(name).arg("--version").output().is_ok()
 }
 
-fn run(cmd: &mut Command) -> Result<String, String> {
-    let out = cmd.output().map_err(|e| format!("{cmd:?}: {e}"))?;
+fn environment() -> Result<(), String> {
+    missing(&tool, host_ok())
+}
+
+fn command(prefix: &[&str], dir: &Path) -> Command {
+    let mut cmd = Command::new(prefix[0]);
+    cmd.current_dir(dir).args(&prefix[1..]);
+    cmd
+}
+
+fn run(name: &str, cmd: &mut Command) -> Result<String, Failure> {
+    let out = cmd
+        .output()
+        .map_err(|e| Failure::Tool(format!("{name} could not run: {e}")))?;
     if !out.status.success() {
-        return Err(format!("{cmd:?}: {}", String::from_utf8_lossy(&out.stderr)));
+        return Err(Failure::Tool(format!(
+            "{name} failed ({}): {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        )));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+fn io<T>(result: std::io::Result<T>, what: &str) -> Result<T, Failure> {
+    result.map_err(|e| Failure::Tool(format!("{what}: {e}")))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,6 +128,7 @@ struct TableRow {
 type Sequences = Vec<Vec<TableRow>>;
 type Place = (String, u64, u64, bool);
 type Instructions = BTreeMap<String, Vec<(u64, String)>>;
+type FileTable = BTreeMap<usize, String>;
 
 fn table_row(t: &str) -> Option<TableRow> {
     let f: Vec<&str> = t.split_whitespace().collect();
@@ -95,7 +146,7 @@ fn table_row(t: &str) -> Option<TableRow> {
     })
 }
 
-fn line_table(dump: &str) -> (BTreeMap<usize, String>, Sequences) {
+fn line_table(dump: &str) -> Result<(FileTable, Sequences), String> {
     let mut dirs = BTreeMap::new();
     let mut names: BTreeMap<usize, (String, usize)> = BTreeMap::new();
     let mut cur = None;
@@ -141,7 +192,7 @@ fn line_table(dump: &str) -> (BTreeMap<usize, String>, Sequences) {
         })
         .collect();
     seqs.retain(|s| !s.is_empty());
-    (paths, seqs)
+    Ok((paths, seqs))
 }
 
 fn disassembly(dump: &str) -> Instructions {
@@ -198,6 +249,7 @@ fn same_place(want: &Option<Place>, got: &Option<Place>) -> bool {
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Tally {
+    expected: usize,
     compared: usize,
     rows: usize,
     with_loc: usize,
@@ -211,29 +263,38 @@ fn compare(
     listing: &AsmListing<'_>,
     insns: &Instructions,
     seqs: &Sequences,
-    paths: &BTreeMap<usize, String>,
-) -> Result<Tally, String> {
-    let mut by_symbol: BTreeMap<&str, Vec<&AsmRow<'_>>> = BTreeMap::new();
+    paths: &FileTable,
+) -> Result<Tally, Failure> {
+    let mut ours: BTreeMap<&str, Vec<&AsmRow<'_>>> = BTreeMap::new();
     for row in &listing.rows {
         if let Some(s) = row.symbol {
-            by_symbol
-                .entry(listing.symbols[s].name.as_str())
-                .or_default()
-                .push(row);
+            if !is_nop(row.text) {
+                ours.entry(listing.symbols[s].name.as_str())
+                    .or_default()
+                    .push(row);
+            }
         }
     }
-    let mut tally = Tally::default();
-    for (name, mine) in &by_symbol {
-        let Some(theirs) = insns.get(*name) else {
+    let mut theirs: BTreeMap<&str, Vec<&(u64, String)>> = BTreeMap::new();
+    for (name, list) in insns {
+        let real: Vec<_> = list.iter().filter(|(_, t)| !is_nop(t)).collect();
+        if !name.contains("@plt") && !real.is_empty() {
+            theirs.insert(name.as_str(), real);
+        }
+    }
+    let mut tally = Tally {
+        expected: theirs.len(),
+        ..Tally::default()
+    };
+    for (name, mine) in &ours {
+        let Some(theirs) = theirs.get(name) else {
             continue;
         };
-        let mine: Vec<_> = mine.iter().filter(|r| !is_nop(r.text)).collect();
-        let theirs: Vec<_> = theirs.iter().filter(|(_, t)| !is_nop(t)).collect();
         if mine.len() != theirs.len() {
             continue;
         }
         tally.compared += 1;
-        for (row, (addr, _)) in mine.iter().zip(&theirs) {
+        for (row, (addr, _)) in mine.iter().zip(theirs) {
             let want = lookup(seqs, paths, *addr);
             let got = row.loc.map(|l| {
                 let path = listing
@@ -245,10 +306,10 @@ fn compare(
             tally.rows += 1;
             tally.with_loc += usize::from(got.is_some());
             if !same_place(&want, &got) {
-                return Err(format!(
+                return Err(Failure::Disagreement(format!(
                     "{name}: asm line {}: ours {got:?}, LLVM's {want:?}",
                     row.line
-                ));
+                )));
             }
         }
     }
@@ -256,6 +317,48 @@ fn compare(
 }
 
 const LIB: &str = "#![crate_type = \"lib\"]\ninclude!(\"marigold_fns.rs\");\n#[no_mangle]\n#[inline(never)]\npub fn go(v: Vec<u32>) -> usize { v.iter().map(|x| greet(*x)).filter(|n| n % 2 == 0).sum() }\n#[no_mangle]\n#[inline(never)]\npub fn dup(v: &[u32]) -> Vec<String> { v.iter().map(|x| format!(\"{x}\")).collect() }\n";
+
+const HAND: &str = "\
+\t.file\t1 \"/w\" \"a.rs\"
+\t.file\t2 \"/w\" \"b.rs\"
+\t.file\t\"hand.c\"
+\t.text
+\t.globl\tfirst
+first:
+\t.loc\t1 10 4
+\tpushq\t%rbp
+\t.loc\t1 11 5 prologue_end
+\tmovq\t%rsp, %rbp
+\t.loc\t2 3 1 is_stmt 0
+\tnop
+\tpopq\t%rbp
+\tretq
+\t.section\t.text.second,\"ax\",@progbits
+\t.globl\tsecond
+second:
+\tmovq\t%rdi, %rax
+\t.loc\t1 20 2
+\taddq\t$1, %rax
+.Lhere:
+\t.loc\t2 21 7 is_stmt 1
+\tretq
+\t.text
+\t.globl\tthird
+third:
+\txorl\t%eax, %eax
+\t.loc\t1 30 3
+\t.loc\t2 31 9
+\tretq
+\t.section\t.text.fourth,\"ax\",@progbits
+\t.loc\t1 40 1
+\t.section\t.text.fifth,\"ax\",@progbits
+\t.globl\tfifth
+fifth:
+\tretq
+\t.globl\tfourth
+fourth:
+\tretq
+";
 
 struct Work(PathBuf);
 
@@ -265,75 +368,128 @@ impl Drop for Work {
     }
 }
 
-fn cross_check(flags: &[&str]) -> Result<Tally, String> {
-    let work = Work(std::env::temp_dir().join(format!(
-        "marigold-asm-xcheck-{}-{}",
-        std::process::id(),
-        flags.join("").replace(['-', ' ', '='], "")
-    )));
-    let dir = &work.0;
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/asm");
-    std::fs::copy(
-        fixtures.join("standalone_fns.rs"),
-        dir.join("marigold_fns.rs"),
-    )
-    .map_err(|e| e.to_string())?;
-    std::fs::write(dir.join("lib.rs"), LIB).map_err(|e| e.to_string())?;
-    run(Command::new("rustc")
-        .current_dir(dir)
-        .args(flags)
-        .args(["-C", "debuginfo=line-tables-only", "-C", "codegen-units=1"])
-        .args(["--emit", "asm=lib.s", "lib.rs"]))?;
-    let raw = std::fs::read_to_string(dir.join("lib.s")).map_err(|e| e.to_string())?;
-    let text = strip_prefalign(&raw);
-    std::fs::write(dir.join("x.s"), &text).map_err(|e| e.to_string())?;
-    run(Command::new("llvm-mc").current_dir(dir).args([
-        "-filetype=obj",
-        "-triple=x86_64-unknown-linux-gnu",
-        "x.s",
-        "-o",
-        "x.o",
-    ]))?;
-    run(Command::new("ld").current_dir(dir).args([
-        "-shared",
-        "-o",
-        "x.so",
-        "x.o",
-        "--unresolved-symbols=ignore-all",
-        "-z",
-        "notext",
-    ]))?;
-    let (paths, seqs) = line_table(&run(Command::new("llvm-dwarfdump")
-        .current_dir(dir)
-        .args(["--debug-line", "x.so"]))?);
-    let insns = disassembly(&run(Command::new("objdump").current_dir(dir).args([
-        "-d",
-        "--no-show-raw-insn",
-        "x.so",
-    ]))?);
-    compare(&parse(&text), &insns, &seqs, &paths)
+fn work_path(label: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "marigold-asm-xcheck-{}-{label}",
+        std::process::id()
+    ))
 }
 
-fn environment() -> Result<(), String> {
-    missing(
-        &tool,
-        cfg!(all(target_arch = "x86_64", target_os = "linux")),
-    )
+fn workspace(label: &str) -> Result<Work, Failure> {
+    let path = work_path(label);
+    let _ = std::fs::remove_dir_all(&path);
+    io(std::fs::create_dir_all(&path), "the work directory")?;
+    Ok(Work(path))
+}
+
+fn check_assembly(tools: &Tools<'_>, dir: &Path, text: &str) -> Result<Tally, Failure> {
+    io(std::fs::write(dir.join("x.s"), text), "writing x.s")?;
+    run(
+        "llvm-mc",
+        command(tools.mc, dir).args([
+            "-filetype=obj",
+            "-triple=x86_64-unknown-linux-gnu",
+            "x.s",
+            "-o",
+            "x.o",
+        ]),
+    )?;
+    run(
+        "ld",
+        command(tools.ld, dir).args([
+            "-shared",
+            "-o",
+            "x.so",
+            "x.o",
+            "--unresolved-symbols=ignore-all",
+            "-z",
+            "notext",
+        ]),
+    )?;
+    let dump = run(
+        "llvm-dwarfdump",
+        command(tools.dwarfdump, dir).args(["--debug-line", "x.so"]),
+    )?;
+    let (paths, seqs) = line_table(&dump).map_err(Failure::Tool)?;
+    let insns = disassembly(&run(
+        "objdump",
+        command(tools.objdump, dir).args(["-d", "--no-show-raw-insn", "x.so"]),
+    )?);
+    compare(&parse(text), &insns, &seqs, &paths)
+}
+
+fn cross_check(tools: &Tools<'_>, label: &str, flags: &[&str]) -> Result<Tally, Failure> {
+    let work = workspace(label)?;
+    let dir = &work.0;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/asm");
+    io(
+        std::fs::copy(
+            fixtures.join("standalone_fns.rs"),
+            dir.join("marigold_fns.rs"),
+        ),
+        "copying the fixture",
+    )?;
+    io(std::fs::write(dir.join("lib.rs"), LIB), "writing lib.rs")?;
+    run(
+        "rustc",
+        command(tools.rustc, dir)
+            .args(flags)
+            .args(["-C", "debuginfo=line-tables-only", "-C", "codegen-units=1"])
+            .args(["--emit", "asm=lib.s", "lib.rs"]),
+    )?;
+    let raw = io(std::fs::read_to_string(dir.join("lib.s")), "reading lib.s")?;
+    check_assembly(tools, dir, &strip_prefalign(&raw))
+}
+
+fn hand_written(tools: &Tools<'_>, label: &str) -> Result<Tally, Failure> {
+    let work = workspace(label)?;
+    check_assembly(tools, &work.0, HAND)
+}
+
+fn runnable() -> Option<bool> {
+    let require = require_from(std::env::var(REQUIRE).ok().as_deref());
+    match gate(environment(), require) {
+        Some(reason) => {
+            report_skip(&reason, &mut std::io::stderr());
+            None
+        }
+        None => Some(require),
+    }
 }
 
 #[test]
 fn rows_agree_with_the_line_table_llvm_builds_from_the_same_assembly() {
-    let require = require_from(std::env::var(REQUIRE).ok().as_deref());
-    if let Some(reason) = gate(environment(), require) {
-        report_skip(&reason, &mut std::io::stderr());
-        return;
-    }
+    let Some(require) = runnable() else { return };
     for flags in BUILDS {
-        let tally = cross_check(flags).unwrap_or_else(|e| panic!("{flags:?}: {e}"));
+        let label = flags.join("").replace(['-', ' ', '='], "");
+        let what = format!("{flags:?}");
+        let outcome = cross_check(&SYSTEM, &label, flags);
+        let tally = match settle(&what, outcome, require) {
+            Ok(tally) => tally,
+            Err(reason) => return report_skip(&reason, &mut std::io::stderr()),
+        };
         eprintln!("asm_dwarf_crosscheck {flags:?}: {tally:?}");
-        assert!(enough(&tally), "{flags:?}: too little compared: {tally:?}");
+        assert!(enough(&tally), "{what}: too little compared: {tally:?}");
     }
+}
+
+#[test]
+fn a_hand_written_listing_with_sections_and_pending_locations_agrees_with_llvm() {
+    let Some(require) = runnable() else { return };
+    let outcome = hand_written(&SYSTEM, "hand");
+    let tally = match settle("the hand-written listing", outcome, require) {
+        Ok(tally) => tally,
+        Err(reason) => return report_skip(&reason, &mut std::io::stderr()),
+    };
+    assert_eq!(
+        tally,
+        Tally {
+            expected: 5,
+            compared: 5,
+            rows: 11,
+            with_loc: 8
+        }
+    );
 }
 
 const DWARF: &str = "\
@@ -368,7 +524,7 @@ fn place(path: &str, line: u64, col: u64, is_stmt: bool) -> Option<Place> {
 
 #[test]
 fn the_line_table_is_read_as_llvm_prints_it() {
-    let (paths, seqs) = line_table(DWARF);
+    let (paths, seqs) = line_table(DWARF).unwrap();
     let want: BTreeMap<usize, String> = [
         (1, "/w/lib.rs"),
         (2, "/rustc/abc/library/x.rs"),
@@ -403,7 +559,7 @@ fn the_line_table_is_read_as_llvm_prints_it() {
 fn a_line_table_without_the_op_index_column_is_read_the_same() {
     let old = "0x0000000000001020      5      3      1   0             0  is_stmt\n\
                0x0000000000001024      5      3      1   0             0  end_sequence\n";
-    let (_, seqs) = line_table(old);
+    let (_, seqs) = line_table(old).unwrap();
     assert_eq!(seqs.len(), 1);
     assert_eq!(
         seqs[0][0],
@@ -417,13 +573,16 @@ fn a_line_table_without_the_op_index_column_is_read_the_same() {
         }
     );
     assert!(seqs[0][1].end && !seqs[0][1].is_stmt);
-    let (paths, seqs) = line_table("0xnothex 1 2 3\n0x10 x\nnot a row\n");
-    assert!(paths.is_empty() && seqs.is_empty());
+    let (paths, seqs) = line_table("not a row\nLine table prologue:\n").unwrap();
+    assert!(
+        paths.is_empty() && seqs.is_empty(),
+        "lines of no interest are left alone"
+    );
 }
 
 #[test]
 fn an_address_is_placed_by_the_last_row_at_or_before_it() {
-    let (paths, seqs) = line_table(DWARF);
+    let (paths, seqs) = line_table(DWARF).unwrap();
     let at = |addr| lookup(&seqs, &paths, addr);
     assert_eq!(at(0x1020), place("/w/lib.rs", 5, 0, true));
     assert_eq!(at(0x102a), place("/w/lib.rs", 5, 0, true));
@@ -545,22 +704,51 @@ go:
 \tnop
 \t.loc 1 0 3 is_stmt 0
 \tretq
-other:
-\tretq
 ";
 
-fn canned() -> (Instructions, Sequences, BTreeMap<usize, String>) {
-    let (paths, seqs) = line_table(
-        "include_directories[  1] = \"/w\"\nfile_names[  1]:\n name: \"lib.rs\"\n dir_index: 1\n\
-         0x0000000000001020      5      0      1   0             0       0  is_stmt\n\
-         0x0000000000001021      6      3      1   0             0       0  is_stmt prologue_end\n\
-         0x0000000000001030      0      3      1   0             0       0 \n\
-         0x0000000000001040      0      3      1   0             0       0  end_sequence\n",
-    );
-    let insns = disassembly(
-        "0000000000001020 <go>:\n    1020:\tpush   %rbp\n    1021:\tmov    %rsp,%rbp\n    1024:\tnopl   0x0(%rax)\n    1030:\tret\n",
-    );
-    (insns, seqs, paths)
+const CANNED_DWARF: &str = "\
+include_directories[  1] = \"/w\"
+file_names[  1]:
+           name: \"lib.rs\"
+      dir_index: 1
+Address            Line   Column File   ISA Discriminator OpIndex Flags
+------------------ ------ ------ ------ --- ------------- ------- -------------
+0x0000000000001020      5      0      1   0             0       0  is_stmt
+0x0000000000001021      6      3      1   0             0       0  is_stmt prologue_end
+0x0000000000001030      0      3      1   0             0       0 
+0x0000000000001040      0      3      1   0             0       0  end_sequence
+";
+
+const CANNED_OBJDUMP: &str = "\
+x.so:     file format elf64-x86-64
+
+Disassembly of section .plt:
+
+0000000000001010 <_Unwind_Resume@plt-0x10>:
+    1010:\tpush   0x2fea(%rip)
+
+0000000000001012 <_Unwind_Resume@plt>:
+    1012:\tjmp    *0x2fea(%rip)
+
+Disassembly of section .text:
+
+0000000000001020 <go>:
+    1020:\tpush   %rbp
+    1021:\tmov    %rsp,%rbp
+    1024:\tnopl   0x0(%rax)
+    1030:\tret
+";
+
+fn canned() -> (Instructions, Sequences, FileTable) {
+    let (paths, seqs) = line_table(CANNED_DWARF).unwrap();
+    (disassembly(CANNED_OBJDUMP), seqs, paths)
+}
+
+fn disagreement(result: Result<Tally, Failure>) -> String {
+    match result {
+        Err(Failure::Disagreement(message)) => message,
+        other => panic!("expected a disagreement, got {other:?}"),
+    }
 }
 
 #[test]
@@ -571,11 +759,12 @@ fn the_rows_of_a_symbol_are_compared_with_llvms_table() {
     assert_eq!(
         tally,
         Tally {
+            expected: 1,
             compared: 1,
             rows: 3,
             with_loc: 3
         },
-        "`other` is not in the disassembly and the nop is not compared"
+        "the nop is not compared, the linker's plt entries are not symbols of ours"
     );
 }
 
@@ -583,7 +772,7 @@ fn the_rows_of_a_symbol_are_compared_with_llvms_table() {
 fn a_disagreement_is_reported_with_both_places() {
     let (insns, seqs, paths) = canned();
     let wrong = ASM.replace(".loc 1 6 3 prologue_end", ".loc 1 6 4 prologue_end");
-    let err = compare(&parse(&wrong), &insns, &seqs, &paths).unwrap_err();
+    let err = disagreement(compare(&parse(&wrong), &insns, &seqs, &paths));
     assert!(err.contains("go: asm line 6"), "{err}");
     assert!(
         err.contains("ours Some((\"/w/lib.rs\", 6, 4, true))"),
@@ -594,22 +783,88 @@ fn a_disagreement_is_reported_with_both_places() {
         "{err}"
     );
     let stmt = ASM.replace(".loc 1 6 3 prologue_end", ".loc 1 6 3 is_stmt 0");
-    let err = compare(&parse(&stmt), &insns, &seqs, &paths).unwrap_err();
+    let err = disagreement(compare(&parse(&stmt), &insns, &seqs, &paths));
     assert!(err.contains("6, 3, false"), "{err}");
 }
 
 #[test]
-fn symbols_with_another_number_of_instructions_are_not_compared() {
+fn a_symbol_with_another_number_of_instructions_is_a_disagreement() {
     let (insns, seqs, paths) = canned();
-    let longer = ASM.replace("\tretq\nother:", "\tretq\n\tretq\nother:");
-    let tally = compare(&parse(&longer), &insns, &seqs, &paths).unwrap();
-    assert_eq!(tally, Tally::default());
-    let none = "go:\n\tpushq %rbp\n\tmovq %rsp, %rbp\n\tretq\n";
-    let tally = compare(&parse(none), &insns, &seqs, &paths);
-    assert!(
-        tally.is_err(),
-        "rows without a location against rows LLVM placed"
+    let longer = ASM.replace("\tretq\n", "\tretq\n\tretq\n");
+    let err = disagreement(compare(&parse(&longer), &insns, &seqs, &paths));
+    assert_eq!(err, "go: we have 4 instructions, objdump has 3");
+    let shorter = ASM.replace("\tmovq %rsp, %rbp\n", "");
+    let err = disagreement(compare(&parse(&shorter), &insns, &seqs, &paths));
+    assert_eq!(err, "go: we have 2 instructions, objdump has 3");
+}
+
+#[test]
+fn a_symbol_only_one_side_lists_is_a_disagreement() {
+    let (insns, seqs, paths) = canned();
+    let extra = format!("{ASM}other:\n\tretq\n");
+    let err = disagreement(compare(&parse(&extra), &insns, &seqs, &paths));
+    assert_eq!(
+        err,
+        "other: our listing has instructions under it, objdump's has no such symbol"
     );
+    let fewer = parse("go:\n\tnop\n");
+    let err = disagreement(compare(&fewer, &insns, &seqs, &paths));
+    assert_eq!(
+        err,
+        "go: objdump has instructions under it, our listing has none"
+    );
+    let nops_only = format!("{ASM}pad:\n\tnop\n");
+    assert!(
+        compare(&parse(&nops_only), &insns, &seqs, &paths).is_ok(),
+        "a symbol of padding only is not a symbol"
+    );
+}
+
+fn many(symbols: usize) -> (String, Instructions, Sequences, FileTable) {
+    let mut asm = "\t.file 1 \"/w\" \"lib.rs\"\n".to_string();
+    let mut objdump = String::new();
+    let mut table = String::from(
+        "include_directories[  1] = \"/w\"\nfile_names[  1]:\n name: \"lib.rs\"\n dir_index: 1\n",
+    );
+    for i in 0..symbols {
+        let addr = 0x1000 + 0x10 * i;
+        asm += &format!("f{i}:\n\t.loc 1 {} 1\n\tretq\n", 10 + i);
+        objdump += &format!("{addr:016x} <f{i}>:\n    {addr:x}:\tret\n");
+        table += &format!("0x{addr:016x} {} 1 1 0 0 0 is_stmt\n", 10 + i);
+    }
+    let end = 0x1000 + 0x10 * symbols;
+    table += &format!("0x{end:016x} 1 1 1 0 0 0 is_stmt end_sequence\n");
+    let (paths, seqs) = line_table(&table).unwrap();
+    (asm, disassembly(&objdump), seqs, paths)
+}
+
+#[test]
+fn every_symbol_is_compared_not_only_the_first_ones() {
+    let (asm, insns, seqs, paths) = many(6);
+    let tally = compare(&parse(&asm), &insns, &seqs, &paths).unwrap();
+    assert_eq!(
+        tally,
+        Tally {
+            expected: 6,
+            compared: 6,
+            rows: 6,
+            with_loc: 6
+        }
+    );
+    for k in 0..6 {
+        let moved = asm.replace(
+            &format!("f{k}:\n\t.loc 1 {} 1", 10 + k),
+            &format!("f{k}:\n\t.loc 1 {} 2", 10 + k),
+        );
+        let err = disagreement(compare(&parse(&moved), &insns, &seqs, &paths));
+        assert!(err.starts_with(&format!("f{k}: asm line")), "{k}: {err}");
+        let longer = asm.replace(
+            &format!("f{k}:\n\t.loc 1 {} 1\n\tretq\n", 10 + k),
+            &format!("f{k}:\n\t.loc 1 {} 1\n\tretq\n\tretq\n", 10 + k),
+        );
+        let err = disagreement(compare(&parse(&longer), &insns, &seqs, &paths));
+        assert!(err.starts_with(&format!("f{k}: we have 2")), "{k}: {err}");
+    }
 }
 
 #[test]
@@ -620,28 +875,35 @@ fn rows_without_a_location_count_as_such() {
     assert_eq!(
         tally,
         Tally {
+            expected: 1,
             compared: 1,
             rows: 3,
             with_loc: 0
         }
     );
+    let (_, seqs, paths) = canned();
+    let err = disagreement(compare(&listing, &insns, &seqs, &paths));
+    assert!(err.contains("ours None"), "{err}");
 }
 
 #[test]
-fn enough_is_three_symbols_forty_rows_and_half_of_them_placed() {
-    let t = |compared, rows, with_loc| {
+fn enough_is_every_symbol_of_objdump_and_half_of_the_rows_placed() {
+    let t = |expected, compared, rows, with_loc| {
         enough(&Tally {
+            expected,
             compared,
             rows,
             with_loc,
         })
     };
-    assert!(t(3, 40, 20));
-    assert!(!t(2, 40, 20));
-    assert!(!t(3, 39, 20));
-    assert!(!t(3, 40, 19));
-    assert!(t(10, 400, 400));
-    assert!(!t(0, 0, 0));
+    assert!(t(4, 4, 40, 20));
+    assert!(t(1, 1, 1, 1));
+    assert!(t(1, 1, 2, 1));
+    assert!(!t(1, 1, 3, 1), "under half placed");
+    assert!(!t(4, 3, 40, 40), "a symbol of objdump's was not compared");
+    assert!(!t(3, 4, 40, 40), "more compared than expected");
+    assert!(!t(0, 0, 0, 0), "nothing compared");
+    assert!(!t(2, 2, 1, 1), "a symbol without rows");
 }
 
 #[test]
@@ -665,6 +927,35 @@ fn a_missing_tool_or_host_is_named() {
     for t in TOOLS {
         assert!(missing(&|n| n != t, true).is_err(), "{t}");
     }
+}
+
+#[test]
+fn the_host_and_the_tools_are_what_the_gate_and_the_pipeline_say() {
+    assert_eq!(
+        host_ok(),
+        std::env::consts::ARCH == "x86_64" && std::env::consts::OS == "linux"
+    );
+    assert_eq!(
+        environment().is_ok(),
+        host_ok() && TOOLS.iter().all(|t| tool(t))
+    );
+    assert!(!tool("marigold-no-such-tool-for-the-cross-check"));
+    let used = [
+        SYSTEM.rustc,
+        SYSTEM.mc,
+        SYSTEM.ld,
+        SYSTEM.dwarfdump,
+        SYSTEM.objdump,
+    ];
+    let names: Vec<&str> = used.iter().map(|p| p[0]).collect();
+    assert_eq!(names, TOOLS, "the gate checks the tools the pipeline runs");
+    assert!(used.iter().all(|p| p.len() == 1));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_tool_that_exists_is_found() {
+    assert!(tool("sh"));
 }
 
 #[test]
@@ -716,4 +1007,261 @@ fn the_skip_is_written_where_it_is_told_to() {
     report_skip("no objdump", &mut out);
     let text = String::from_utf8(out).unwrap();
     assert_eq!(text, format!("{}\n", skip_message("no objdump")));
+}
+
+#[test]
+fn text_llvm_dwarfdump_did_not_print_before_is_an_error_naming_the_line() {
+    let bad = [
+        "include_directories[  1] = /unquoted",
+        "include_directories[ x] = \"/w\"",
+        "include_directories[  1 \"/w\"",
+        "file_names[  x]:",
+        "name: \"orphan.rs\"",
+        "dir_index: 1",
+        "0xnothex 1 2 3",
+        "0x0000000000001020 x 0 1",
+        "0x10 7",
+    ];
+    for line in bad {
+        let err = line_table(&format!("{line}\n")).unwrap_err();
+        assert!(err.contains(&format!("{line:?}")), "{line}: {err}");
+        assert!(err.starts_with("llvm-dwarfdump printed a line"), "{err}");
+    }
+    let err = line_table("file_names[  1]:\n name: \"a.rs\"\n dir_index: two\n").unwrap_err();
+    assert!(err.contains("dir_index: two"), "{err}");
+    assert!(line_table("").unwrap().1.is_empty());
+}
+
+#[test]
+fn the_outcomes_of_the_cross_check_are_settled_by_who_is_at_fault() {
+    for require in [false, true] {
+        assert_eq!(
+            settle("build", Ok(Tally::default()), require),
+            Ok(Tally::default())
+        );
+    }
+    let skipped = settle("build", Err(Failure::Tool("llvm-mc failed".into())), false);
+    assert_eq!(skipped, Err("build: llvm-mc failed".to_string()));
+}
+
+#[test]
+#[should_panic(
+    expected = "T8_REQUIRE_LLVM is set and a tool failed on build: llvm-mc failed (1): boom"
+)]
+fn a_tool_that_fails_is_an_error_when_the_cross_check_is_required() {
+    let _ = settle(
+        "build",
+        Err(Failure::Tool("llvm-mc failed (1): boom".into())),
+        true,
+    );
+}
+
+#[test]
+#[should_panic(expected = "build: go: we have 3 instructions, objdump has 4")]
+fn a_disagreement_is_an_error_whether_or_not_the_cross_check_is_required() {
+    let _ = settle(
+        "build",
+        Err(Failure::Disagreement(
+            "go: we have 3 instructions, objdump has 4".into(),
+        )),
+        false,
+    );
+}
+
+#[test]
+#[should_panic(expected = "build: go: we have 3 instructions, objdump has 4")]
+fn a_disagreement_is_an_error_when_the_cross_check_is_required() {
+    let _ = settle(
+        "build",
+        Err(Failure::Disagreement(
+            "go: we have 3 instructions, objdump has 4".into(),
+        )),
+        true,
+    );
+}
+
+#[cfg(unix)]
+mod stubs {
+    use super::*;
+
+    fn cat(into: &str, text: &str) -> String {
+        format!("cat {into}<<'STUB_END'\n{text}STUB_END\n")
+    }
+
+    fn broken(name: &str) -> String {
+        format!("echo 'boom from {name}: unknown directive' >&2\nexit 3\n")
+    }
+
+    struct Scripts {
+        rustc: String,
+        mc: String,
+        ld: String,
+        dwarfdump: String,
+        objdump: String,
+    }
+
+    impl Scripts {
+        fn agreeing() -> Scripts {
+            Scripts {
+                rustc: cat("> lib.s ", ASM),
+                mc: ": > x.o\n".to_string(),
+                ld: ": > x.so\n".to_string(),
+                dwarfdump: cat("", CANNED_DWARF),
+                objdump: cat("", CANNED_OBJDUMP),
+            }
+        }
+
+        fn run(&self, label: &str) -> Result<Tally, Failure> {
+            let of = |script: &String| -> Vec<String> {
+                vec![
+                    "sh".to_string(),
+                    "-c".to_string(),
+                    script.clone(),
+                    "--".to_string(),
+                ]
+            };
+            let owned = [
+                of(&self.rustc),
+                of(&self.mc),
+                of(&self.ld),
+                of(&self.dwarfdump),
+                of(&self.objdump),
+            ];
+            let view: Vec<Vec<&str>> = owned
+                .iter()
+                .map(|p| p.iter().map(String::as_str).collect())
+                .collect();
+            let tools = Tools {
+                rustc: &view[0],
+                mc: &view[1],
+                ld: &view[2],
+                dwarfdump: &view[3],
+                objdump: &view[4],
+            };
+            cross_check(&tools, label, &[])
+        }
+    }
+
+    #[test]
+    fn stub_tools_that_agree_give_a_tally() {
+        let tally = Scripts::agreeing().run("stub-agree").unwrap();
+        assert_eq!(
+            tally,
+            Tally {
+                expected: 1,
+                compared: 1,
+                rows: 3,
+                with_loc: 3
+            }
+        );
+        assert!(enough(&tally));
+    }
+
+    #[test]
+    fn stub_tools_that_disagree_give_a_disagreement_naming_the_symbol() {
+        let mut scripts = Scripts::agreeing();
+        scripts.objdump = cat(
+            "",
+            &CANNED_OBJDUMP.replace("1030:\tret", "1030:\tret\n    1031:\tret"),
+        );
+        let err = disagreement(scripts.run("stub-disagree"));
+        assert_eq!(err, "go: we have 3 instructions, objdump has 4");
+        let outcome = scripts.run("stub-disagree-again");
+        let caught = std::panic::catch_unwind(|| settle("build", outcome, false));
+        assert!(caught.is_err(), "not a skip, even when not required");
+    }
+
+    #[test]
+    fn a_tool_that_fails_is_a_tool_problem_naming_the_tool_and_its_stderr() {
+        let stages: [(&str, fn(&mut Scripts, String)); 5] = [
+            ("rustc", |s, b| s.rustc = b),
+            ("llvm-mc", |s, b| s.mc = b),
+            ("ld", |s, b| s.ld = b),
+            ("llvm-dwarfdump", |s, b| s.dwarfdump = b),
+            ("objdump", |s, b| s.objdump = b),
+        ];
+        for (name, set) in stages {
+            let mut scripts = Scripts::agreeing();
+            set(&mut scripts, broken(name));
+            let label = format!("stub-broken-{name}");
+            let Err(Failure::Tool(message)) = scripts.run(&label) else {
+                panic!("{name}: a failing tool is a tool problem");
+            };
+            assert!(
+                message.starts_with(&format!("{name} failed (")),
+                "{message}"
+            );
+            assert!(message.contains("exit status: 3"), "{message}");
+            assert!(
+                message.ends_with(&format!("boom from {name}: unknown directive")),
+                "{message}"
+            );
+            let skipped = settle("build", Err(Failure::Tool(message.clone())), false);
+            assert_eq!(skipped, Err(format!("build: {message}")));
+            let skip = skip_message(&skipped.unwrap_err());
+            assert!(skip.contains("unknown directive"), "{skip}");
+        }
+    }
+
+    #[test]
+    fn a_tool_that_cannot_be_started_is_a_tool_problem() {
+        let work = workspace("stub-no-such-program").unwrap();
+        let err = run(
+            "llvm-mc",
+            &mut command(&["marigold-no-such-program-for-the-cross-check"], &work.0),
+        )
+        .unwrap_err();
+        let Failure::Tool(message) = err else {
+            panic!("a tool problem")
+        };
+        assert!(message.starts_with("llvm-mc could not run: "), "{message}");
+    }
+
+    #[test]
+    fn dwarfdump_text_that_cannot_be_read_is_a_tool_problem_naming_the_line() {
+        let mut scripts = Scripts::agreeing();
+        scripts.dwarfdump = cat("", "include_directories[  1] = /unquoted\n");
+        let Err(Failure::Tool(message)) = scripts.run("stub-odd-dump") else {
+            panic!("odd text is a tool problem");
+        };
+        assert!(
+            message.contains("include_directories[  1] = /unquoted"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn the_work_directory_is_removed_however_the_run_ends() {
+        let label = "stub-cleanup-ok";
+        assert!(Scripts::agreeing().run(label).is_ok());
+        assert!(!work_path(label).exists());
+        let mut failing = Scripts::agreeing();
+        failing.ld = broken("ld");
+        let label = "stub-cleanup-failure";
+        assert!(failing.run(label).is_err());
+        assert!(!work_path(label).exists());
+        let label = "stub-cleanup-disagreement";
+        let mut differing = Scripts::agreeing();
+        differing.objdump = cat("", &CANNED_OBJDUMP.replace("ret", "ret\n    1031:\tret"));
+        assert!(differing.run(label).is_err());
+        assert!(!work_path(label).exists());
+    }
+
+    #[test]
+    fn the_work_directory_exists_while_the_tools_run() {
+        let mut scripts = Scripts::agreeing();
+        scripts.mc =
+            "test -f lib.rs && test -f marigold_fns.rs && test -f x.s && : > x.o\n".to_string();
+        assert!(scripts.run("stub-inputs").is_ok());
+        let mut empty = Scripts::agreeing();
+        empty.mc =
+            "test -f lib.rs && test -f marigold_fns.rs && test -f x.s && exit 7\n".to_string();
+        let Err(Failure::Tool(message)) = empty.run("stub-inputs-seen") else {
+            panic!("the stub fails on purpose");
+        };
+        assert!(
+            message.contains("exit status: 7"),
+            "the inputs were in place: {message}"
+        );
+    }
 }
