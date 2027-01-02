@@ -272,7 +272,7 @@ stream_variable_declaration = {
 // # Available Input Functions
 //
 // 1. **range(start, end)**: Generate integers from start (inclusive) to end (exclusive)
-// 2. **read_file(path, csv, struct=Type)**: Read CSV file with deserialization
+// 2. **read_file(path, csv|jsonl, struct=Type)**: Read a file with deserialization
 // 3. **select_all(stream1, stream2, ...)**: Combine multiple streams into one
 //
 // All input functions are async and produce Futures streams.
@@ -280,6 +280,7 @@ stream_variable_declaration = {
 input_function = {
     range_input |
     read_file_csv_input |
+    read_file_jsonl_input |
     select_all_input
 }
 
@@ -304,7 +305,7 @@ inclusive_marker = { "=" }
 // read_file(path, csv, struct=Type, infer_compression=true/false)
 // Arguments:
 //   path (string): File path, can include .gz extension
-//   format (csv): Currently only CSV is supported
+//   format (csv): CSV; see read_file_jsonl_input below for JSON Lines
 //   struct=Type: Rust type that implements serde::Deserialize
 //   infer_compression (optional): Auto-detect gzip compression
 // Returns: Stream<Item = Result<Type, Error>>
@@ -312,6 +313,17 @@ inclusive_marker = { "=" }
 // Example with compression: read_file("data.csv.gz", csv, struct=MyData, infer_compression=true)
 read_file_csv_input = {
     "read_file(" ~ quoted_string ~ "," ~ "csv" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~
+    ("," ~ "infer_compression" ~ "=" ~ boolean_value)? ~ ")"
+}
+
+// read_file(path, jsonl, struct=Type, infer_compression=true/false)
+// Reads JSON Lines: one JSON value per line. Blank lines are skipped.
+// Arguments are as for csv, and so is compression: a path ending in .gz is
+// decompressed unless infer_compression=false.
+// Returns: Stream<Item = Result<Type, Error>>
+// Example: read_file("data.jsonl", jsonl, struct=MyData)
+read_file_jsonl_input = {
+    "read_file(" ~ quoted_string ~ "," ~ "jsonl" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~
     ("," ~ "infer_compression" ~ "=" ~ boolean_value)? ~ ")"
 }
 

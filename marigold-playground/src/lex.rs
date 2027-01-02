@@ -65,6 +65,7 @@ const KEYWORDS: &[&str] = &[
     "impl",
     "in",
     "infer_compression",
+    "jsonl",
     "let",
     "loop",
     "match",
