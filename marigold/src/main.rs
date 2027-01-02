@@ -1089,6 +1089,15 @@ mod manifest_dependency {
     }
 
     #[test]
+    fn an_http_server_program_enables_the_feature() {
+        let program = r#"std.net.http.serve("127.0.0.1:0").post("/", bytes).ack().return"#;
+        assert_eq!(
+            marigold_dependency(None, "1.2.3", &marigold_features(program)),
+            r#"marigold = { version = "=1.2.3", features = ["tokio", "io", "net-http-server"]}"#
+        );
+    }
+
+    #[test]
     fn without_a_workspace_the_exact_version_is_required() {
         assert_eq!(
             marigold_dependency(None, "1.2.3", &["tokio", "io"]),

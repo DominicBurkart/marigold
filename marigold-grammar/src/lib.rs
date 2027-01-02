@@ -83,6 +83,7 @@ pub mod complexity;
 pub mod diagnostics;
 pub mod emit;
 mod grpc_codegen;
+mod http;
 #[cfg(feature = "otel")]
 pub mod instrument;
 mod kafka;
@@ -332,6 +333,8 @@ pub fn marigold_node_ids(s: &str, program: &str) -> Vec<NodeInfo> {
 /// assert_eq!(marigold_required_features(src), ["net-kafka"]);
 /// let src = "struct R { a: u8 }\nstd.net.grpc.serve(\":1/p.S/M\", struct=R).return";
 /// assert_eq!(marigold_required_features(src), ["net-grpc"]);
+/// let src = "range(0, 5).std.net.http.publish(\"127.0.0.1:8080\", json)";
+/// assert_eq!(marigold_required_features(src), ["net-http-server"]);
 /// ```
 pub fn marigold_required_features(s: &str) -> Vec<&'static str> {
     use pest::Parser;
@@ -351,6 +354,7 @@ pub fn marigold_required_features(s: &str) -> Vec<&'static str> {
     if uses_grpc {
         features.push("net-grpc");
     }
+    features.extend(http::required_features(s));
     features
 }
 

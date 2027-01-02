@@ -21,6 +21,10 @@ const NOT_DIAGNOSTIC_CODES: &[&str] = &[
     "future-level",
     "net-kafka",
     "net-grpc",
+    "net-http",
+    "net-http-server",
+    "net-http2",
+    "net-http3",
     "site-a",
     "site-b",
 ];

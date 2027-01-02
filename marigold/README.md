@@ -287,6 +287,115 @@ request message; without it an empty message is sent. The other options are
 (64). A call's replies are `Result` items, calls are not retried, and `send`
 reports a failure on standard error.
 
+### HTTP server
+
+Everything which touches the network lives under `std.net` and is written with
+its full path. `marigold run` enables what a program uses; with the `m!` macro,
+use the `net-http-server` feature of `marigold` and a Tokio runtime. There are no
+sockets on WebAssembly, where enabling the feature is a compile error.
+
+```marigold
+struct Greeting {
+    name: string_64,
+}
+
+struct Reply {
+    letters: usize,
+}
+
+fn count(g: Greeting) -> Reply { Reply { letters: g.name.len() } }
+
+std.net.http.serve("127.0.0.1:8080")
+    .post("/count", json<Greeting>)
+    .map(count)
+    .respond(json)
+```
+
+```sh
+curl -d '{"name":"marigold"}' http://127.0.0.1:8080/count
+```
+
+`std.net.http.serve(address, ...)` listens, and `.post(path, codec)`, `.put` or
+`.patch` chooses the requests to consume. The codec is `bytes`, `json<Type>` or
+`csv<Type>`. There are two ways to continue:
+
+* **Answer each caller.** Each request is one item, which may go through `map`
+  stages and must end in `.respond(json)` or `.respond(bytes)`, optionally with
+  `status=201`. Other stages are errors, because they would leave a request
+  without an answer.
+* **Acknowledge and process.** After `.ack()` each caller gets `200` once its
+  body is queued, and the items are ordinary `Result`s which any stage and output
+  accept. A `csv` body (with a header row) gives one item per record, and a `json`
+  body one per element of an array, or the single value. `csv` needs `.ack()`.
+
+`.std.net.http.publish(address, format, ...)` is an output which serves the
+stream as the response body of a `GET` request, as `bytes`, `csv` rows or one
+`json` array. It consumes nothing until its callers are connected, sends each of
+them every item, and stops when the stream ends. Later callers get `409`.
+
+| option | where | meaning | default |
+| --- | --- | --- | --- |
+| `tls=std.net.tls.cert_files("c.pem", "k.pem")` | `serve`, `publish` | serve `https` | plain `http` |
+| `version=1.1`, `2` or `3` | `serve`, `publish` | require that HTTP version | 1.1, and 2 where enabled |
+| `max_requests=N` | `serve` | end the stream after N requests | never ends |
+| `max_in_flight=N` | `serve` | requests handled at once | 1024 |
+| `timeout=30s` | `serve` | deadline for each request (`s` or `ms`) | 30 s |
+| `max=64kb` | route | largest body (`kb`, `mb` or bytes) | 64 KiB |
+| `path="/x"` | `publish` | the only path served | `/` |
+| `callers=N` | `publish` | callers to wait for before starting | 1 |
+
+A body which does not decode gets `400` and none of it is used; a body which is
+too large gets `413`, another path `404`, another method `405`, a missed
+deadline `408` or `504`, and requests after the last one `503`.
+
+The address is a `host:port` to bind; `:8080` means every IPv4 interface. There
+is no authentication. `version=2` needs the `net-http2` feature, which `marigold run` enables for a
+program that asks for it. Over TLS it is negotiated by ALPN; without TLS the
+caller must already know (`curl --http2-prior-knowledge`). With the feature on
+and no `version`, a server accepts both.
+
+`version=3` needs `tls=` and the `net-http3` feature, and listens on the UDP
+port only (`curl --http3-only`, with a curl built for HTTP/3). QUIC does not
+report when a response has arrived, so a server which is ending closes a
+connection once it has sent nothing for a second.
+
+A server which cannot start (the port is taken, or the
+certificate does not load) prints why to standard error and ends its stream.
+
+### HTTP client
+
+```marigold
+struct Reading {
+    celsius: i32,
+}
+
+std.net.http.get("http://127.0.0.1:8080/readings", csv<Reading>)
+    .ok()
+    .std.net.http.post("http://127.0.0.1:8081/readings", json)
+```
+
+`std.net.http.get(url, codec, ...)` is a stream input and needs the `net-http`
+feature, as does the output `.std.net.http.post(url, format, ...)`, which sends
+the whole stream as the body of one request while it is produced.
+
+A read gives `Result` items: the whole body for `bytes`, one per record for
+`csv<Type>`, and one per element of a top-level array, or the single value, for
+`json<Type>`. A connection failure, a status other than 2xx, or a body which is
+cut off or does not decode is an `Err` item. A failed `post` prints why to
+standard error.
+
+| option | where | meaning | default |
+| --- | --- | --- | --- |
+| `version=1.1`, `2` or `3` | `get`, `post` | require that HTTP version | negotiated: 1.1, or 2 where enabled |
+| `tls=std.net.tls.ca_file("ca.pem")` | `get`, `post` | also trust this certificate | the platform's |
+| `timeout=30s` | `get`, `post` | limit on connecting and on each wait | 30 s |
+| `max=64kb` | `get` | largest body, record or element | 64 KiB |
+
+Certificates are always verified. A `get` follows redirects, but not from
+`https` to `http`; a `post` follows none. `version=3` needs an `https` URL,
+follows no redirects and does not use a proxy; other requests take proxies from
+the environment. Request headers and authentication are not supported.
+
 
 ### Static Analysis
 

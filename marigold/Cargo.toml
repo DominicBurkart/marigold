@@ -24,6 +24,14 @@ parquet = ["io", "marigold-impl/parquet"]
 vortex = ["io", "marigold-impl/vortex"]
 protobuf = ["io", "marigold-impl/protobuf"]
 net-grpc = ["net", "protobuf", "marigold-impl/net-grpc"]
+# `std.net.http.serve` and `std.net.http.publish`. Needs a Tokio runtime.
+net-http-server = ["net", "marigold-impl/net-http-server"]
+# `std.net.http.get` and `std.net.http.post`. Needs a Tokio runtime.
+net-http = ["net", "marigold-impl/net-http"]
+# HTTP/2 for `std.net.http`.
+net-http2 = ["net", "marigold-impl/net-http2"]
+# HTTP/3 for `std.net.http`.
+net-http3 = ["net", "marigold-impl/net-http3"]
 otel = ["marigold-impl/otel", "marigold-grammar/otel", "marigold-macros/otel"]
 otel-otlp = ["otel", "marigold-impl/otel-otlp"]
 # `marigold-grammar/io`: `marigold emit` must generate the code the `m!` macro generates under

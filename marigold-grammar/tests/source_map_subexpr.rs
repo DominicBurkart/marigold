@@ -64,13 +64,21 @@ fn is_input(k: K) -> bool {
             | K::InputVariable
             | K::InputGrpcServe
             | K::InputGrpcCall
+            | K::InputHttpServe
+            | K::InputHttpGet
     )
 }
 
 fn is_output(k: K) -> bool {
     matches!(
         k,
-        K::OutputWriteFile | K::OutputKafkaProduce | K::OutputGrpcServe | K::OutputGrpcSend
+        K::OutputWriteFile
+            | K::OutputKafkaProduce
+            | K::OutputGrpcServe
+            | K::OutputGrpcSend
+            | K::OutputHttpPublish
+            | K::OutputHttpRespond
+            | K::OutputHttpPost
     )
 }
 
@@ -210,6 +218,19 @@ fn check_input_text(kind: K, slice: &str, text: &str) {
             );
             assert!(text.ends_with('}'), "{slice}: {text}");
         }
+        K::InputHttpServe => {
+            assert!(
+                text.starts_with("::marigold::marigold_impl::net::http::server::"),
+                "{slice}: {text}"
+            );
+            assert!(text.ends_with(").await"), "{slice}: {text}");
+        }
+        K::InputHttpGet => {
+            assert!(
+                text.starts_with("::marigold::marigold_impl::net::http::client::Request::new("),
+                "{slice}: {text}"
+            );
+        }
         K::InputReadFile => {
             let (_, a) = call_parts(slice);
             let path = a[0];
@@ -313,11 +334,14 @@ fn check_chain_gap(
                 ".",
                 "source gap between {prev:?} and {s:?}"
             );
-            assert_eq!(
-                gtext(g, s),
-                expected_fn_text(s.kind, stext(src, s)),
-                "{s:?}"
-            );
+            let text = gtext(g, s);
+            // A stage on a stream of requests keeps each request's reply handle.
+            if s.kind == K::StreamMap && text.starts_with("map(|exchange|") {
+                let (_, a) = call_parts(stext(src, s));
+                assert_eq!(text, format!("map(|exchange| exchange.map({}))", a[0]));
+            } else {
+                assert_eq!(text, expected_fn_text(s.kind, stext(src, s)), "{s:?}");
+            }
         }
         if is_input(s.kind) && s.kind != K::InputSelectAll {
             check_input_text(s.kind, stext(src, s), gtext(g, s));
@@ -458,11 +482,20 @@ fn check_statement_layout(src: &str, g: &GeneratedProgram, i: usize) {
                     assert!(qt.starts_with(", ") && qt.ends_with(") }"), "{qt}");
                     return;
                 }
+                let (pt, qt) = (gtext(g, p), gtext(g, q));
+                if p.kind != K::OutputWriteFile {
+                    assert_eq!(pt, "{ let stream_to_write = ");
+                    assert!(
+                        qt.starts_with("; ::marigold::marigold_impl::net::http::"),
+                        "{qt}"
+                    );
+                    assert!(qt.ends_with('}'), "{qt}");
+                    return;
+                }
                 assert!(
                     call.starts_with("write_file(") && call.ends_with(')'),
                     "{call}"
                 );
-                let (pt, qt) = (gtext(g, p), gtext(g, q));
                 let path = call_parts(call).1[0].to_string();
                 assert!(pt.starts_with('{'), "{pt}");
                 assert!(
@@ -1795,6 +1828,16 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "read_file(",
     ),
     (
+        "net_http_get_input",
+        "std.net.http.get(\"http://h/\", bytes).return",
+        "std.net.http.get(",
+    ),
+    (
+        "net_http_serve_input",
+        "std.net.http.serve(\":1\").post(\"/\", bytes).ack().return",
+        "std.net.http.serve(",
+    ),
+    (
         "select_all_input",
         "select_all(range(0, 3)).return",
         "select_all(",
@@ -1872,6 +1915,21 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "grpc_send_output",
         "range(0, 3).std.net.grpc.send(\"http://h:1/p.S/M\")",
         "std.net.grpc.send(",
+    ),
+    (
+        "net_http_post_fn",
+        "range(0, 3).std.net.http.post(\"http://h/\", json)",
+        "std.net.http.post(",
+    ),
+    (
+        "net_http_publish_fn",
+        "range(0, 3).std.net.http.publish(\":1\", json)",
+        "std.net.http.publish(",
+    ),
+    (
+        "net_http_respond_fn",
+        "std.net.http.serve(\":1\").post(\"/\", bytes).respond(bytes)",
+        "respond(",
     ),
 ];
 
@@ -2557,7 +2615,7 @@ fn dot(w1: &str, w2: &str) -> String {
 }
 
 fn arb_leaf_input() -> impl Strategy<Value = String> {
-    (0u8..7, 0u32..9, ws(), ws()).prop_map(|(k, n, w1, w2)| match k {
+    (0u8..9, 0u32..9, ws(), ws()).prop_map(|(k, n, w1, w2)| match k {
         0 => format!("range({w1}{n},{w2}{})", n + 3),
         1 => format!("range({n},{w1}={w2}{})", n + 3),
         2 => format!("read_file({w1}\"in{n}.csv\"{w2},csv,struct=R{n})"),
@@ -2569,7 +2627,9 @@ fn arb_leaf_input() -> impl Strategy<Value = String> {
             "read_file(\"in{n}.csv.gz\",{w1}csv,struct=R{n}{w2},{w1}infer_compression={})",
             n % 2 == 0
         ),
-        _ => format!("std.net.kafka.consume({w1}\"h:{n}\"{w2},{w1}\"t\",{w1}bytes)"),
+        6 => format!("std.net.kafka.consume({w1}\"h:{n}\"{w2},{w1}\"t\",{w1}bytes)"),
+        7 => format!("std.net.http.serve({w1}\":{n}\"{w2}).post(\"/\",{w1}bytes).ack()"),
+        _ => format!("std.net.http.get({w1}\"http://h/{n}\"{w2},{w1}bytes)"),
     })
 }
 
@@ -2619,7 +2679,7 @@ fn arb_chain() -> impl Strategy<Value = String> {
 }
 
 fn arb_output() -> impl Strategy<Value = String> {
-    (0u8..9, 0u32..5).prop_map(|(k, n)| match k {
+    (0u8..11, 0u32..5).prop_map(|(k, n)| match k {
         0 | 1 => "return".to_string(),
         2 => format!("write_file(\"o{n}.csv\", csv)"),
         3 => format!("write_file(\"o{n}.csv.gz\",csv)"),
@@ -2627,7 +2687,9 @@ fn arb_output() -> impl Strategy<Value = String> {
         5 => format!("write_file(\"o{n}.csv\", csv, compression=none)"),
         6 => format!("std.net.grpc.serve(\":1/p.S/M{n}\", subscribers=2)"),
         7 => format!("std.net.grpc.send(\"http://h:1/p.S/M{n}\" , buffer = 2)"),
-        _ => format!("std.net.kafka.produce(\"h:{n}\", \"t\", bytes)"),
+        8 => format!("std.net.kafka.produce(\"h:{n}\", \"t\", bytes)"),
+        9 => format!("std.net.http.publish(\":{n}\", json)"),
+        _ => format!("std.net.http.post(\"http://h/{n}\", csv)"),
     })
 }
 
@@ -2728,6 +2790,10 @@ fn arb_program2() -> impl Strategy<Value = String> {
                     }
                     s
                 }),
+            1 => (0usize..3, ws()).prop_map(|(maps, w)| {
+                let maps = format!("{w}.map(f)").repeat(maps);
+                format!("std.net.http.serve(\":1\").post(\"/\", bytes){maps}{w}.respond(bytes)")
+            }),
             2 => arb_struct(i).boxed(),
             2 => arb_enum(i).boxed(),
             2 => arb_fn_decl(i).boxed(),

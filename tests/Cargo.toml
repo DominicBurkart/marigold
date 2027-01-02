@@ -24,6 +24,10 @@ net-grpc = [
   "dep:tonic-prost",
   "dep:tonic-prost-build",
 ]
+net-http-server = ["io", "marigold/net-http-server"]
+net-http = ["io", "marigold/net-http"]
+net-http2 = ["io", "marigold/net-http2"]
+net-http3 = ["io", "marigold/net-http3"]
 otel = ["marigold/otel"]
 otel-otlp = ["otel", "marigold/otel-otlp"]
 

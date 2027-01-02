@@ -177,6 +177,8 @@ pub(crate) fn exceeds_analysis_limits(source: &str) -> bool {
     let uses = source.matches("return").count()
         + source.matches("write_file").count()
         + source.matches("produce").count()
+        + source.matches("publish").count()
+        + source.matches("respond").count()
         + source.matches('=').count();
     let digits = source
         .split(|c: char| !c.is_ascii_digit())

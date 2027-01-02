@@ -87,6 +87,11 @@ pub const RULE_KINDS: &[(&str, Option<K>)] = &[
     ("grpc_serve_output", Some(K::OutputGrpcServe)),
     ("grpc_call_input", Some(K::InputGrpcCall)),
     ("grpc_send_output", Some(K::OutputGrpcSend)),
+    ("net_http_serve_input", Some(K::InputHttpServe)),
+    ("net_http_get_input", Some(K::InputHttpGet)),
+    ("net_http_post_fn", Some(K::OutputHttpPost)),
+    ("net_http_publish_fn", Some(K::OutputHttpPublish)),
+    ("net_http_respond_fn", Some(K::OutputHttpRespond)),
 ];
 
 fn rule_kind(rule: Rule) -> Option<K> {
@@ -142,16 +147,11 @@ pub fn expected_nested(src: &str) -> Option<Vec<Exp>> {
         let inner = expr.into_inner().next().unwrap();
         match inner.as_rule() {
             Rule::stream => {
+                // Every output but `return` makes the stream a non-returning one.
                 let mut writes_file = false;
                 for p in inner.clone().into_inner() {
                     if p.as_rule() == Rule::output_function {
-                        writes_file = matches!(
-                            p.into_inner().next().unwrap().as_rule(),
-                            Rule::write_file_fn
-                                | Rule::net_kafka_produce_fn
-                                | Rule::grpc_serve_output
-                                | Rule::grpc_send_output
-                        );
+                        writes_file = p.into_inner().next().unwrap().as_rule() != Rule::return_fn;
                     }
                 }
                 let top = if writes_file {

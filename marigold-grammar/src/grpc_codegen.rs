@@ -186,6 +186,7 @@ impl Construct {
 
 fn source_node(code: String) -> InputFunctionNode {
     InputFunctionNode {
+        request: false,
         variability: InputVariability::Variable,
         input_count: InputCount::Unknown,
         code,

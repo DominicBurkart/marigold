@@ -202,6 +202,14 @@ pub(crate) struct Plan {
     nodes: Vec<PlanNode>,
 }
 
+/// Whether the items of the input written as `input` are `Result`s.
+fn yields_results(input: &str) -> bool {
+    let compact: String = input.chars().filter(|c| !c.is_whitespace()).collect();
+    compact.starts_with("read_file(")
+        || compact.starts_with("std.net.http.get(")
+        || compact.ends_with(".ack()")
+}
+
 impl Plan {
     pub(crate) fn new(src: &str, options: &CodegenOptions) -> Self {
         let file = match options.file() {
@@ -219,9 +227,7 @@ impl Plan {
                     info.range.end
                 );
                 let yields_results = info.kind == NodeKind::Input
-                    && ["read_file(", "std.net.grpc.serve(", "std.net.kafka.consume"]
-                        .iter()
-                        .any(|s| src[info.range.start..info.range.end].starts_with(s));
+                    && yields_results(&src[info.range.start..info.range.end]);
                 PlanNode {
                     expr_index: info.expr_index,
                     kind: info.kind,
