@@ -25,8 +25,8 @@ changes milestone M1 as it is being built.
 - **R5.** `max_in_flight`, `timeout` and `shutdown_grace` can be read by the
   analyzer and the test runner.
 - **R6.** Shutdown is an event that a signal raises, so `sim` can raise it.
-- **R7.** On its open question 1: `filter` on a request stream should be a
-  compile error. A default 404 hides bugs.
+- **R7.** `filter` on a request stream is a compile error. A default 404 hides
+  bugs (owner decision, 2027-01-02, [#556][filter]).
 
 ## Language gaps ([#555](https://github.com/DominicBurkart/marigold/issues/555))
 
@@ -71,3 +71,4 @@ From M3, each milestone also needs a `sim` test, ledger entries at a stated
 level, and from M4 a load baseline.
 
 [decision]: https://github.com/DominicBurkart/marigold/issues/566
+[filter]: https://github.com/DominicBurkart/marigold/issues/556
