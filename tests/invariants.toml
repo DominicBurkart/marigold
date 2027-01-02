@@ -91,3 +91,14 @@ covered_by = [
   "marigold-grammar/src/complexity.rs::binomial_times_k_factorial_equals_falling_factorial",
   "marigold-grammar/src/complexity.rs::falling_factorial_u64_agrees_with_biguint",
 ]
+
+[[invariant]]
+id = "falling-factorial-u64-exact"
+surface = "interface"
+statement = "For all u64 n and k, falling_factorial_u64(n, k) returns the product n times (n-1) down to (n-k+1), or None only when that product exceeds u64::MAX; it neither panics nor diverges."
+status = "proven"
+provable = "lean"
+proof = "tests/proofs/lean/MarigoldProofs/Cardinality.lean"
+covered_by = [
+  "marigold-grammar/src/complexity.rs::falling_factorial_u64_agrees_with_biguint",
+]

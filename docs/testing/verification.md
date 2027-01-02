@@ -1,6 +1,9 @@
 # Formal verification
 
-Status: plan. `marigold-proto` holds the first network cores.
+Status: plan. `marigold-proto` holds the first network cores, with Kani
+harnesses. The first Lean proof, for `falling_factorial_u64`, is in
+[`tests/proofs/lean`](../../tests/proofs/lean/README.md). Nothing about the
+network cores is proven in Lean yet, and no CI job builds the Lean project.
 
 ## Tools
 
