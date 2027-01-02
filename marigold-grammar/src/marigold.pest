@@ -10,12 +10,11 @@
 // - **Type Declarations**: Struct and enum definitions for data transformation
 // - **Function Declarations**: User-defined functions for custom stream processing logic
 
-WHITESPACE = _{ " " | "\t" | "\r" | "\n" }
-
-// A `//` line comment, allowed wherever whitespace is allowed between tokens. Pest
-// never applies it inside atomic rules, so `//` in a quoted string is text, and
-// function bodies keep their own comment rules.
-COMMENT = _{ "//" ~ (!"\n" ~ ANY)* }
+// `//` line comments are part of whitespace, so they are allowed between any two
+// tokens. Pest never applies this inside atomic rules, so `//` in a quoted string
+// is text, and function bodies keep their own comment rules. A separate `COMMENT`
+// rule would accept the same programs but slows every parse.
+WHITESPACE = _{ " " | "\t" | "\r" | "\n" | "//" ~ (!"\n" ~ ANY)* }
 
 // === Program Structure ===
 //
