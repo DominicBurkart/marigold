@@ -61,6 +61,17 @@ enum MarigoldCommand {
         #[arg(long, value_enum, default_value_t = CheckFormat::Human)]
         format: CheckFormat,
 
+        /// Target triple the program will be built for. Also reports each construct that
+        /// needs a capability the target does not provide, such as `read_file` on
+        /// `wasm32-unknown-unknown`.
+        #[arg(long)]
+        target: Option<String>,
+
+        /// List the capabilities the program needs instead of its diagnostics. Errors are
+        /// still printed, and nothing is listed when there are any.
+        #[arg(long)]
+        capabilities: bool,
+
         /// Path of the Marigold file to read
         file: Option<String>,
     },
@@ -128,7 +139,7 @@ fn get_file_name_argument(args: &Args) -> Option<String> {
         Some(Uninstall { file }) => file.clone(),
         Some(Clean { file }) => file.clone(),
         Some(Analyze { file }) => file.clone(),
-        Some(Check { format: _, file }) => file.clone(),
+        Some(Check { file, .. }) => file.clone(),
         Some(Emit { format: _, file }) => file.clone(),
         Some(CleanAll) => None,
         None => None,
@@ -193,12 +204,24 @@ fn render_human(
 }
 
 #[cfg(feature = "cli")]
-fn run_check(format: CheckFormat, file: Option<&str>) -> i32 {
+fn run_check(
+    format: CheckFormat,
+    target: Option<&str>,
+    capabilities: bool,
+    file: Option<&str>,
+) -> i32 {
     let Some(source) = read_source(file) else {
         return 2;
     };
 
-    let diagnostics = marigold_grammar::marigold_check(&source);
+    let diagnostics = match target {
+        Some(target) => marigold_grammar::marigold_check_for_target(&source, target),
+        None => marigold_grammar::marigold_check(&source),
+    };
+
+    if capabilities && !diagnostics.iter().any(|d| d.is_error()) {
+        return print_capabilities(format, &source);
+    }
 
     match format {
         CheckFormat::Json => match serde_json::to_string_pretty(&diagnostics) {
@@ -215,6 +238,42 @@ fn run_check(format: CheckFormat, file: Option<&str>) -> i32 {
     }
 
     i32::from(diagnostics.iter().any(|d| d.is_error()))
+}
+
+#[cfg(feature = "cli")]
+fn print_capabilities(format: CheckFormat, source: &str) -> i32 {
+    use marigold_grammar::line_index::{ColumnUnit, LineIndex};
+
+    let uses = match marigold_grammar::capabilities::infer(source) {
+        Ok(uses) => uses,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return 2;
+        }
+    };
+    match format {
+        CheckFormat::Json => match serde_json::to_string_pretty(&uses) {
+            Ok(json) => println!("{json}"),
+            Err(e) => {
+                eprintln!("error: could not serialize capabilities: {e}");
+                return 2;
+            }
+        },
+        CheckFormat::Human => {
+            let index = LineIndex::new(source);
+            for u in &uses {
+                let at = index.line_col(u.range.start, ColumnUnit::Chars);
+                println!(
+                    "{}  {} at {}:{}",
+                    u.capability.as_str(),
+                    u.construct,
+                    at.line,
+                    at.column
+                );
+            }
+        }
+    }
+    0
 }
 
 /// Longest message printed for a program that `marigold check` would not look at.
@@ -431,8 +490,19 @@ fn main() -> Result<()> {
 
     let args = Args::parse();
 
-    if let Some(Check { format, file }) = &args.command {
-        std::process::exit(run_check(*format, file.as_deref()));
+    if let Some(Check {
+        format,
+        target,
+        capabilities,
+        file,
+    }) = &args.command
+    {
+        std::process::exit(run_check(
+            *format,
+            target.as_deref(),
+            *capabilities,
+            file.as_deref(),
+        ));
     }
     if let Some(Emit { format, file }) = &args.command {
         std::process::exit(run_emit(*format, file.as_deref()));

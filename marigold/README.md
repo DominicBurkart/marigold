@@ -203,6 +203,15 @@ The `tests` workflow builds and tests these targets on every push.
 CI also builds armv7 Linux, aarch64 Linux, x86_64 Windows (GNU) and
 `wasm32-unknown-unknown`.
 
+`wasm32-unknown-unknown` has no file system. A program that uses `read_file`
+or `write_file` does not build for it; other programs do. To find out before
+building, and to list what a program needs:
+
+```sh
+marigold check --target wasm32-unknown-unknown hello_world.marigold
+marigold check --capabilities hello_world.marigold
+```
+
 ### Windows
 
 Windows gives a program's main thread 1 MiB of stack. Parsing the most deeply

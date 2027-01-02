@@ -27,6 +27,8 @@ Error codes:
 - `invalid-program` and `codegen-error`: the program parses but cannot be
   turned into code; the message says why.
 - `invalid-bound-operation`: reserved; nothing emits it today.
+- `missing-capability`: reported only by `marigold check --target`; the program
+  reads or writes files and the target has no file system.
 
 `resolver-diagnostics-truncated` is information: more than 50 redeclaration or
 undefined-name diagnostics were found, and only the first 50 of that kind are

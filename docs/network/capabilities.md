@@ -97,15 +97,18 @@ error[capability]: `http.serve` needs `net.tcp.listen`
   = target `wasm32-unknown-unknown` does not provide it
 ```
 
-### In the generated Rust
+### In the Rust build
 
-The `m!` macro cannot see the target, so the generated code carries the
-check:
+The `m!` macro cannot see the target, and the generated code is the same for
+every target. The guard is in `marigold-impl`: the functions of the wasm file
+shim require the `HostReads` or `HostWrites` trait, which bare wasm targets do
+not implement, so the build fails with the message:
 
-```rust
-#[cfg(all(target_family = "wasm", not(target_os = "wasi")))]
-compile_error!("marigold: `read_file` needs `fs.read`, which this target does not provide");
+```text
+marigold: `read_file` needs `fs.read`, which this target does not provide
 ```
+
+Network intrinsics use the same technique.
 
 Each capability group also maps to a `marigold-impl` cargo feature. `net` is
 the switch for the whole of `std.net`; the others build on it:
@@ -139,7 +142,7 @@ and library calls), not the Rust inside function bodies.
 ## Migration of `read_file` and `write_file` (M1)
 
 1. Tag `read_file` with `fs.read` and `write_file` with `fs.write`.
-2. Emit the `compile_error!` guard for targets without them.
+2. Guard the wasm file shim with the `HostReads` and `HostWrites` bounds.
 3. Keep `blocking_fs.rs` for the WASI and Emscripten targets.
 4. Infer the `io` feature in `marigold run` instead of always enabling it.
 

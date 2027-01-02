@@ -4,20 +4,46 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
+/// Implemented for every path type on targets with a host file system, and for none on
+/// WebAssembly without WASI or Emscripten, so that a program which reads a file does not
+/// build there.
+#[diagnostic::on_unimplemented(
+    message = "marigold: `read_file` needs `fs.read`, which this target does not provide"
+)]
+pub trait HostReads {}
+
+/// [`HostReads`], for writing.
+#[diagnostic::on_unimplemented(
+    message = "marigold: `write_file` needs `fs.write`, which this target does not provide"
+)]
+pub trait HostWrites {}
+
+#[cfg(not(all(
+    target_family = "wasm",
+    not(any(target_os = "wasi", target_os = "emscripten"))
+)))]
+impl<T: ?Sized> HostReads for T {}
+
+#[cfg(not(all(
+    target_family = "wasm",
+    not(any(target_os = "wasi", target_os = "emscripten"))
+)))]
+impl<T: ?Sized> HostWrites for T {}
+
 #[derive(Debug)]
 pub struct File(std::fs::File);
 
 impl File {
-    pub async fn open(path: impl AsRef<Path>) -> Result<File, Error> {
+    pub async fn open(path: impl AsRef<Path> + HostReads) -> Result<File, Error> {
         std::fs::File::open(path).map(File)
     }
 
-    pub async fn create(path: impl AsRef<Path>) -> Result<File, Error> {
+    pub async fn create(path: impl AsRef<Path> + HostWrites) -> Result<File, Error> {
         std::fs::File::create(path).map(File)
     }
 }
 
-pub async fn create_dir_all(path: impl AsRef<Path>) -> Result<(), Error> {
+pub async fn create_dir_all(path: impl AsRef<Path> + HostWrites) -> Result<(), Error> {
     std::fs::create_dir_all(path)
 }
 

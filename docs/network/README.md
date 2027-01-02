@@ -55,6 +55,35 @@ The standard library source is embedded in `marigold-grammar`, so the `m!`
 macro, the CLI, the language server and the playground read the same files
 and none of them fetches anything.
 
+## Shared implementation rules
+
+These apply to every piece of work that adds network or format support,
+including the format work running alongside this roadmap.
+
+1. **Codecs are separate from transports.** A format turns bytes into items
+   and back. A transport moves bytes. There is one codec per format, whether
+   the bytes come from a file or a socket: `marigold_impl::json` serves
+   `.json`, `.jsonl`, JSON:API and HTTP bodies, with one element splitter and
+   one size bound.
+2. **Network code lives under `marigold_impl::net`** (`net::http`,
+   `net::grpc`, `net::tls`, `net::tcp`). Protobuf is a codec and stays
+   outside it. There is one TLS configuration module and one crypto provider.
+3. **Cargo features:** `net` is the base. `net-http`, `net-http-server`,
+   `net-grpc`, `net-tls` and `net-quic` each imply it.
+4. **Source names are namespaced before modules exist.** A built-in is spelled
+   with its full path, such as `std.net.http.serve(":8080")`. When gap 1
+   lands, `use std.net.http` allows the short form. No flat names such as
+   `read_http_server` are added to the language.
+5. **A request carries its reply handle.** A server runtime yields each item
+   with a responder, so `respond` can be added without replacing the runtime.
+   Acknowledging on receipt is one sink behaviour, not the only one.
+6. **Network errors never panic.** Reads and writes yield errors.
+7. **Limits are always set:** body size (default 64 KiB), requests in flight
+   (1024) and a deadline (30 s), each configurable.
+8. **Capabilities:** each network source or sink adds a variant and a rule in
+   `marigold-grammar/src/capabilities.rs`, and its runtime carries the same
+   kind of bound as `HostReads` so that a wasm build fails with a message.
+
 ## Existing issues this work depends on
 
 No issue or pull request framed Marigold as a server language before this

@@ -79,6 +79,8 @@ Errors mean the program is invalid:
 - `invalid-program` and `codegen-error`: the program parses but cannot be
   turned into code; the message says why.
 - `invalid-bound-operation`: reserved; nothing emits it today.
+- `missing-capability`: reported only by `marigold check --target`; the program
+  reads or writes files and the target has no file system.
 
 The only warning is `undefined-stream-variable` for a variable read before it
 is declared, which is almost always a real mistake. An undeclared stream
