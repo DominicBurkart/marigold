@@ -299,6 +299,12 @@ pub enum SegmentKind {
     /// `write_file("out.csv", csv)`. The generated code wraps the whole stream, so the call
     /// has two segments with the same source: the code before the stream and the code after it.
     OutputWriteFile,
+    /// `std.net.http.serve(..)` and its route as the input of a stream.
+    InputHttpServe,
+    /// `std.net.http.publish(..)`. Two segments, like [`SegmentKind::OutputWriteFile`].
+    OutputHttpPublish,
+    /// `respond(..)`. Two segments, like [`SegmentKind::OutputWriteFile`].
+    OutputHttpRespond,
     /// The name, parameters and return type of a function: `double(x: i32) -> i32`.
     FunctionSignature,
     /// The braces and body of a function. Its generated code is byte for byte its source.

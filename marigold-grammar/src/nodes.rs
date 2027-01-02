@@ -386,6 +386,8 @@ pub struct InputFunctionNode {
     /// Parts of `code` that stand for parts of the Marigold source, relative to the start
     /// of `code`. Only `select_all` has any: its arguments. Empty for the other inputs.
     pub(crate) layout: Vec<Piece>,
+    /// Whether the items are requests which await a response.
+    pub(crate) request: bool,
 }
 
 pub struct OutputFunctionNode {

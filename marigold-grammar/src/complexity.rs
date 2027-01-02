@@ -1578,6 +1578,18 @@ fn describe_stream_fn(kind: &StreamFunctionKind) -> String {
     }
 }
 
+fn describe_output(out: &crate::nodes::OutputFunctionNode) -> &'static str {
+    if out.returning {
+        "return"
+    } else if out.stream_postfix.contains("::http::server::respond_") {
+        "respond(...)"
+    } else if out.stream_postfix.contains("::http::server::publish_") {
+        "std.net.http.publish(...)"
+    } else {
+        "write_file(...)"
+    }
+}
+
 fn describe_stream_fns(funs: &[crate::nodes::StreamFunctionNode]) -> String {
     funs.iter()
         .map(|f| describe_stream_fn(&f.kind))
@@ -1717,11 +1729,7 @@ pub(crate) fn analyze_nodes_with(
             TypedExpression::UnnamedReturningStream(s)
             | TypedExpression::UnnamedNonReturningStream(s) => {
                 let funs_desc = describe_stream_fns(&s.inp_and_funs.funs);
-                let out_desc = if s.out.returning {
-                    "return"
-                } else {
-                    "write_file(...)"
-                };
+                let out_desc = describe_output(&s.out);
                 let desc = if funs_desc.is_empty() {
                     format!("input.{out_desc}")
                 } else {
@@ -1738,11 +1746,7 @@ pub(crate) fn analyze_nodes_with(
             TypedExpression::NamedReturningStream(s)
             | TypedExpression::NamedNonReturningStream(s) => {
                 let funs_desc = describe_stream_fns(&s.funs);
-                let out_desc = if s.out.returning {
-                    "return"
-                } else {
-                    "write_file(...)"
-                };
+                let out_desc = describe_output(&s.out);
                 let desc = if funs_desc.is_empty() {
                     format!("{}.{out_desc}", s.stream_variable)
                 } else {
@@ -2035,6 +2039,7 @@ mod tests {
             input_count: InputCount::Known(BigUint::from(100u64)),
             code: String::new(),
             layout: vec![],
+            request: false,
         };
         let card = input_cardinality(&inp);
         assert_eq!(card, Symbolic::Constant(BigUint::from(100u64)));
