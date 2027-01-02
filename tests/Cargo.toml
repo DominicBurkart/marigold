@@ -13,6 +13,7 @@ async-std = ["marigold/async-std"]
 io = ["marigold/io", "marigold/tokio"]
 net-http-server = ["io", "marigold/net-http-server"]
 net-http2 = ["io", "marigold/net-http2"]
+net-http3 = ["io", "marigold/net-http3"]
 otel = ["marigold/otel"]
 otel-otlp = ["otel", "marigold/otel-otlp"]
 

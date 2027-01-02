@@ -20,6 +20,8 @@ net = ["io", "marigold-impl/net"]
 net-http-server = ["net", "marigold-impl/net-http-server"]
 # HTTP/2 for `std.net.http`.
 net-http2 = ["net", "marigold-impl/net-http2"]
+# HTTP/3 for `std.net.http`.
+net-http3 = ["net", "marigold-impl/net-http3"]
 otel = ["marigold-impl/otel", "marigold-grammar/otel", "marigold-macros/otel"]
 otel-otlp = ["otel", "marigold-impl/otel-otlp"]
 # `marigold-grammar/io`: `marigold emit` must generate the code the `m!` macro generates under

@@ -21,6 +21,8 @@ net = ["io", "dep:rustls", "dep:rustls-platform-verifier"]
 net-http-server = ["net", "dep:bytes", "dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:tokio-rustls"]
 # HTTP/2 for `std.net.http`: `version=2`, and negotiation when no version is asked for.
 net-http2 = ["net", "hyper?/http2", "hyper-util?/http2"]
+# HTTP/3 for `std.net.http`, over QUIC: `version=3`.
+net-http3 = ["net", "dep:bytes", "dep:h3", "dep:h3-quinn", "dep:quinn"]
 bench-instrumentation = []
 otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:pin-project-lite"]
 otel-otlp = ["otel", "dep:opentelemetry-otlp"]
@@ -64,6 +66,9 @@ rustls = { version = "0.23.25", default-features = false, features = ["aws_lc_rs
 rustls-platform-verifier = { version = "0.7", optional = true }
 bytes = { version = "1", optional = true }
 http-body-util = { version = "0.1", optional = true }
+h3 = { version = "0.0.9", optional = true }
+h3-quinn = { version = "0.0.12", optional = true }
+quinn = { version = "0.11.9", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"], optional = true }
 hyper = { version = "1", default-features = false, features = ["http1", "server"], optional = true }
 hyper-util = { version = "0.1.12", default-features = false, features = ["http1", "server", "server-auto", "server-graceful", "tokio"], optional = true }
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws-lc-rs", "tls12"], optional = true }
@@ -72,6 +77,10 @@ tokio = { version = "1", default-features = false, optional = true, features = [
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 proptest = "1"
 # Clients for the server tests.
+h3 = "0.0.9"
+h3-quinn = "0.0.12"
+quinn = { version = "0.11.9", default-features = false, features = ["runtime-tokio"] }
+bytes = "1"
 hyper = { version = "1", features = ["client", "http1", "http2"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"

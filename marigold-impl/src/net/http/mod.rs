@@ -24,6 +24,9 @@ pub enum Version {
     /// HTTP/2 only: negotiated by ALPN over TLS, and by prior knowledge without it.
     #[cfg(feature = "net-http2")]
     Http2,
+    /// HTTP/3 only, over QUIC on UDP. Needs TLS.
+    #[cfg(feature = "net-http3")]
+    Http3,
 }
 
 /// Why an HTTP input or output failed.
