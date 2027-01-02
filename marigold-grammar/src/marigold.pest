@@ -280,7 +280,8 @@ stream_variable_declaration = {
 input_function = {
     range_input |
     read_file_csv_input |
-    select_all_input
+    select_all_input |
+    grpc_serve_input
 }
 
 // range(start, end) - Generate integers from start to end-1 (exclusive)
@@ -320,6 +321,17 @@ read_file_csv_input = {
 // Each argument can be a complete input+stream pipeline.
 // Returns: Stream<Item = Union of all input item types>
 // Example: select_all(range(0, 100), read_file("data.csv", csv, struct=Data))
+// A gRPC server as a source: every request message of one method is an item.
+// Example: std.net.grpc.serve(":50051/pkg.Service/Method", struct=Reading, max_calls=1)
+grpc_serve_input = {
+    "std.net.grpc.serve(" ~ quoted_string ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~
+    grpc_option* ~ ")"
+}
+
+// An option of std.net.grpc.serve. The names allowed, which differ between the source and
+// the sink, and their kinds of value are checked when the code is generated.
+grpc_option = { "," ~ identifier ~ "=" ~ (number | quoted_string) }
+
 select_all_input = {
     "select_all(" ~
     input_and_maybe_stream_functions ~ ("," ~ input_and_maybe_stream_functions)* ~
@@ -432,7 +444,8 @@ ok_or_panic_fn = { "ok_or_panic()" }
 
 output_function = {
     return_fn |
-    write_file_fn
+    write_file_fn |
+    grpc_serve_output
 }
 
 // return - Return stream items as output
@@ -451,6 +464,12 @@ return_fn = { "return" }
 //   write_file("output.csv.gz", csv)  // auto-detects gzip
 //   write_file("output.csv", csv, compression=none)
 //   write_file("output.csv", csv, compression=gz)
+// A gRPC server as a sink: items are sent to the callers of a server-streaming method.
+// Example: std.net.grpc.serve(":50051/pkg.Service/Watch", subscribers=2)
+grpc_serve_output = {
+    "std.net.grpc.serve(" ~ quoted_string ~ grpc_option* ~ ")"
+}
+
 write_file_fn = {
     "write_file(" ~ quoted_string ~ "," ~ write_file_format ~ write_file_compression? ~ ")"
 }
@@ -484,7 +503,13 @@ compression_type = { "none" | "gz" }
 //
 // These structs must implement `serde::Deserialize` when used with `read_file`.
 
-struct_field = { free_text_identifier ~ ":" ~ field_type }
+// `= N` is the protobuf number of a field or enum value. It is needed only where the struct
+// is sent as a protobuf message, and never changes the Rust type.
+field_number = { "=" ~ number_literal }
+
+number_literal = @{ "-"? ~ ASCII_DIGIT+ }
+
+struct_field = { free_text_identifier ~ ":" ~ field_type ~ field_number? }
 
 struct_field_list = { (struct_field ~ ("," ~ struct_field)* ~ ","?)? }
 
@@ -533,7 +558,7 @@ primitive_type = @{ "u128" | "usize" | "u64" | "u32" | "u16" | "u8" | "i128" | "
 
 enum_value = { "=" ~ quoted_string }
 
-enum_variant = { !("default") ~ free_text_identifier ~ enum_value? }
+enum_variant = { !("default") ~ free_text_identifier ~ enum_value? ~ field_number? }
 
 default_variant_type = { "(" ~ type_expr ~ ")" }
 

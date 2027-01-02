@@ -185,6 +185,7 @@ impl PestAstBuilder {
 
     /// Build struct declaration
     fn build_struct_decl(pair: Pair<Rule>) -> Result<TypedExpression, String> {
+        crate::protobuf_codegen::check_declaration(pair.clone())?;
         let mut inner = pair.into_inner();
 
         let struct_name = next_pair(&mut inner, "Missing struct name")?
@@ -436,6 +437,7 @@ impl PestAstBuilder {
 
     /// Build enum declaration
     fn build_enum_decl(pair: Pair<Rule>) -> Result<TypedExpression, String> {
+        crate::protobuf_codegen::check_declaration(pair.clone())?;
         let mut inner = pair.into_inner();
 
         let enum_name = next_pair(&mut inner, "Missing enum name")?
@@ -628,6 +630,7 @@ impl PestAstBuilder {
             Rule::range_input => Self::build_range_input(inner),
             Rule::read_file_csv_input => Self::build_read_file_csv_input(inner),
             Rule::select_all_input => Self::build_select_all_input(inner),
+            Rule::grpc_serve_input => crate::grpc_codegen::serve_input(inner),
             _ => Err(format!("Unknown input function: {:?}", inner.as_rule())),
         }
     }
@@ -1041,6 +1044,7 @@ impl PestAstBuilder {
                     Self::generate_write_file_no_compression(path)
                 }
             }
+            Rule::grpc_serve_output => crate::grpc_codegen::serve_output(inner),
             _ => Err(format!("Unknown output function: {:?}", inner.as_rule())),
         }
     }

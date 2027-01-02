@@ -113,6 +113,81 @@ they arrive, so the order across streams is unspecified.
 matches the installed CLI version. To build against a local checkout instead,
 set `MARIGOLD_WORKSPACE_PATH` to the checkout's `marigold` crate directory.
 
+### gRPC
+
+`std.net.grpc.serve` makes a program a gRPC server. At the start of a stream it
+serves one method, and every request message becomes an item; at the end of a
+stream it serves a server-streaming method that sends the items to its callers.
+
+```marigold
+struct Reading {
+    sensor: u32 = 1,
+    value: i64 = 2
+}
+
+std.net.grpc.serve(":50051/demo.Collector/Push", struct=Reading, max_calls=100)
+    .ok_or_panic()
+    .std.net.grpc.serve("0.0.0.0:50052/demo.Collector/Watch")
+```
+
+`= N` is the protobuf number of a field. Callers use a `.proto` file with the
+same numbers:
+
+```proto
+syntax = "proto3";
+package demo;
+
+message Reading {
+  uint32 sensor = 1;
+  int64 value = 2;
+}
+
+message Empty {}
+
+service Collector {
+  rpc Push(Reading) returns (Empty);
+  rpc Watch(Empty) returns (stream Reading);
+}
+```
+
+Every field of a struct sent over gRPC needs a number, including the fields of
+nested structs. A missing number is a compile error, and the order in which
+fields are declared never changes what is sent. Numbers are 1 to 536870911,
+without 19000 to 19999, and each is used once per struct. Enum values in a
+message are numbered the same way, as in `enum Level { Low = 0, High = 1 }` or
+`Low = "low" = 0` for an enum which is also read from CSV; one of them has to be
+0, and the enum cannot have a `default` variant. Structs which are not sent over
+gRPC need no numbers. A Rust type declared outside the program is sent by
+implementing `marigold::marigold_impl::protobuf::Message`.
+
+The target is `host:port/package.Service/Method`; `:port` alone listens on
+loopback. Durations are in milliseconds.
+
+| Option | Source | Sink | Default |
+| --- | --- | --- | --- |
+| `struct` (required on a source) | yes | | |
+| `max_calls`: end the stream after this many calls | yes | | no limit |
+| `subscribers`: callers to wait for before starting | | yes | 1 |
+| `idle_timeout_ms`: stop after this long with no caller | yes | yes | never |
+| `send_timeout_ms`: disconnect a caller that does not read | | yes | 30000 |
+| `timeout_ms`: deadline of each call | yes | yes | 30000 |
+| `max_message_bytes` | yes | yes | 65536 |
+| `max_in_flight`: concurrent calls | yes | yes | 1024 |
+| `buffer`: queued messages | yes | yes | 64 |
+| `tls_cert`, `tls_key`: PEM files, to serve TLS | yes | yes | plaintext |
+
+A source without `max_calls` or `idle_timeout_ms` serves until the program is
+stopped. A source's items are `Request<Struct>` values from
+`marigold::marigold_impl::net::grpc`: they dereference to the struct and are
+written by `write_file` and `.return` as the struct, and a function passed to
+`map` or `filter` takes `Request<Struct>`. Network failures do not panic: a
+source that cannot start yields an `Err` item, and a sink reports on standard
+error. Callers are not authenticated.
+
+`marigold run` enables the `net-grpc` feature for programs that need it; with
+the `m!` macro, enable it on the `marigold` dependency. It needs a Tokio runtime
+and is not available on WebAssembly targets.
+
 ### Static Analysis
 
 Marigold can statically analyze your program's complexity:

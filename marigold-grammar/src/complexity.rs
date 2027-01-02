@@ -1578,6 +1578,15 @@ fn describe_stream_fn(kind: &StreamFunctionKind) -> String {
     }
 }
 
+/// How a description names the sink of a stream that does not return.
+fn sink_name(out: &crate::nodes::OutputFunctionNode) -> &'static str {
+    if out.stream_prefix.contains(crate::grpc_codegen::RUNTIME) {
+        "std.net.grpc.serve(...)"
+    } else {
+        "write_file(...)"
+    }
+}
+
 fn describe_stream_fns(funs: &[crate::nodes::StreamFunctionNode]) -> String {
     funs.iter()
         .map(|f| describe_stream_fn(&f.kind))
@@ -1720,7 +1729,7 @@ pub(crate) fn analyze_nodes_with(
                 let out_desc = if s.out.returning {
                     "return"
                 } else {
-                    "write_file(...)"
+                    sink_name(&s.out)
                 };
                 let desc = if funs_desc.is_empty() {
                     format!("input.{out_desc}")
@@ -1741,7 +1750,7 @@ pub(crate) fn analyze_nodes_with(
                 let out_desc = if s.out.returning {
                     "return"
                 } else {
-                    "write_file(...)"
+                    sink_name(&s.out)
                 };
                 let desc = if funs_desc.is_empty() {
                     format!("{}.{out_desc}", s.stream_variable)

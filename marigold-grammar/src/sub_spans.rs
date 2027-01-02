@@ -57,6 +57,8 @@ fn kind_of(rule: Rule) -> Option<SegmentKind> {
         Rule::ok_fn => SegmentKind::StreamOk,
         Rule::ok_or_panic_fn => SegmentKind::StreamOkOrPanic,
         Rule::write_file_fn => SegmentKind::OutputWriteFile,
+        Rule::grpc_serve_input => SegmentKind::InputGrpcServe,
+        Rule::grpc_serve_output => SegmentKind::OutputGrpcServe,
         _ => return None,
     })
 }

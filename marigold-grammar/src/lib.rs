@@ -82,12 +82,14 @@ pub mod bound_resolution;
 pub mod complexity;
 pub mod diagnostics;
 pub mod emit;
+mod grpc_codegen;
 #[cfg(feature = "otel")]
 pub mod instrument;
 pub mod line_index;
 pub mod node_ids;
 pub mod nodes;
 pub mod parser;
+mod protobuf_codegen;
 mod recovery;
 pub mod remap;
 mod resolver;
@@ -117,6 +119,32 @@ pub mod source_map;
 /// ```
 pub fn marigold_parse(s: &str) -> Result<String, parser::MarigoldParseError> {
     parser::parse_marigold(s)
+}
+
+/// The `marigold` cargo features, beyond `tokio` and `io`, that the code generated for `s`
+/// needs. Empty if `s` does not parse.
+///
+/// ```
+/// let program = "struct R { a: u8 = 1 }\nstd.net.grpc.serve(\":1/p.S/M\", struct=R).return";
+/// assert_eq!(marigold_grammar::marigold_required_features(program), ["net-grpc"]);
+/// assert!(marigold_grammar::marigold_required_features("range(0, 1).return").is_empty());
+/// ```
+pub fn marigold_required_features(s: &str) -> Vec<&'static str> {
+    use pest::Parser;
+    let uses_grpc =
+        parser::MarigoldPestParser::parse(parser::Rule::program, s).is_ok_and(|pairs| {
+            pairs.flatten().any(|pair| {
+                matches!(
+                    pair.as_rule(),
+                    parser::Rule::grpc_serve_input | parser::Rule::grpc_serve_output
+                )
+            })
+        });
+    if uses_grpc {
+        vec!["net-grpc"]
+    } else {
+        Vec::new()
+    }
 }
 
 /// Generate Rust code together with a map from it back to the Marigold source.
