@@ -69,6 +69,8 @@ pub const RULE_KINDS: &[(&str, Option<K>)] = &[
     ),
     ("combinations_fn", Some(K::StreamCombinations)),
     ("keep_first_n_fn", Some(K::StreamKeepFirstN)),
+    ("skip_fn", Some(K::StreamSkip)),
+    ("take_fn", Some(K::StreamTake)),
     ("filter_fn", Some(K::StreamFilter)),
     ("filter_map_fn", Some(K::StreamFilterMap)),
     ("take_while_fn", Some(K::StreamTakeWhile)),

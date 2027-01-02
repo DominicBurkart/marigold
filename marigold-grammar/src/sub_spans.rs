@@ -50,6 +50,8 @@ fn kind_of(rule: Rule) -> Option<SegmentKind> {
         Rule::permutations_with_replacement_fn => SegmentKind::StreamPermutationsWithReplacement,
         Rule::combinations_fn => SegmentKind::StreamCombinations,
         Rule::keep_first_n_fn => SegmentKind::StreamKeepFirstN,
+        Rule::skip_fn => SegmentKind::StreamSkip,
+        Rule::take_fn => SegmentKind::StreamTake,
         Rule::filter_fn => SegmentKind::StreamFilter,
         Rule::filter_map_fn => SegmentKind::StreamFilterMap,
         Rule::take_while_fn => SegmentKind::StreamTakeWhile,

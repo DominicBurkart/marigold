@@ -77,6 +77,32 @@ fn stderr(out: &Output) -> String {
     String::from_utf8_lossy(&out.stderr).into_owned()
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn run_handles_skip_and_take() {
+    let sandbox = Sandbox::new("skip");
+    let cases = [
+        ("skip_three", "range(0, 6).skip(3)", "3\n4\n5\n"),
+        ("skip_zero", "range(0, 3).skip(0)", "0\n1\n2\n"),
+        ("skip_past_end", "range(0, 3).skip(10)", ""),
+        (
+            "skip_negative_range",
+            "range(-5, 0).skip(2)",
+            "-3\n-2\n-1\n",
+        ),
+        ("skip_take_window", "range(0, 10).skip(3).take(2)", "3\n4\n"),
+    ];
+    for (name, stream, expected) in cases {
+        let program = sandbox.write(
+            &format!("{name}.marigold"),
+            &format!("{stream}.write_file(\"/dev/stdout\", csv)"),
+        );
+        let out = marigold_run(&sandbox, &program);
+        assert!(out.status.success(), "{name}: {}", stderr(&out));
+        assert_eq!(stdout(&out), expected, "{name}");
+    }
+}
+
 #[test]
 fn run_handles_returning_writing_and_mixed_programs() {
     let sandbox = Sandbox::new("shapes");

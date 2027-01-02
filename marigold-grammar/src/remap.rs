@@ -1891,6 +1891,8 @@ fn suffix_is_verbatim(kind: SegmentKind) -> bool {
         | SegmentKind::StreamPermutationsWithReplacement
         | SegmentKind::StreamCombinations
         | SegmentKind::StreamKeepFirstN
+        | SegmentKind::StreamSkip
+        | SegmentKind::StreamTake
         | SegmentKind::StreamFold
         | SegmentKind::StreamOk
         | SegmentKind::StreamOkOrPanic
@@ -1939,6 +1941,8 @@ fn is_user_authored(kind: SegmentKind) -> bool {
         | SegmentKind::StreamPermutationsWithReplacement
         | SegmentKind::StreamCombinations
         | SegmentKind::StreamKeepFirstN
+        | SegmentKind::StreamSkip
+        | SegmentKind::StreamTake
         | SegmentKind::StreamFold
         | SegmentKind::StreamOk
         | SegmentKind::StreamOkOrPanic
@@ -2151,7 +2155,7 @@ mod tests {
     use crate::source_map::SourceMap;
     use std::path::Path;
 
-    fn all_kinds() -> [(SegmentKind, bool, bool); 27] {
+    fn all_kinds() -> [(SegmentKind, bool, bool); 29] {
         [
             (SegmentKind::Struct, true, false),
             (SegmentKind::Enum, true, false),
@@ -2172,6 +2176,8 @@ mod tests {
             (SegmentKind::StreamPermutationsWithReplacement, false, false),
             (SegmentKind::StreamCombinations, false, false),
             (SegmentKind::StreamKeepFirstN, false, false),
+            (SegmentKind::StreamSkip, false, false),
+            (SegmentKind::StreamTake, false, false),
             (SegmentKind::StreamFold, false, false),
             (SegmentKind::StreamOk, false, false),
             (SegmentKind::StreamOkOrPanic, false, false),

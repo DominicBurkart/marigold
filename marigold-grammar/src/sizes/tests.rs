@@ -50,6 +50,8 @@ fn all_kinds() -> Vec<StreamFunctionKind> {
         StreamFunctionKind::PermutationsWithReplacement(2),
         StreamFunctionKind::Combinations(2),
         StreamFunctionKind::KeepFirstN(5),
+        StreamFunctionKind::Skip(2),
+        StreamFunctionKind::Take(5),
         StreamFunctionKind::Fold,
     ]
 }
@@ -68,6 +70,8 @@ fn every_stream_function_kind_has_a_transfer_rule() {
             | StreamFunctionKind::PermutationsWithReplacement(_)
             | StreamFunctionKind::Combinations(_)
             | StreamFunctionKind::KeepFirstN(_)
+            | StreamFunctionKind::Skip(_)
+            | StreamFunctionKind::Take(_)
             | StreamFunctionKind::Fold => {}
         }
         for source in [exact(4), symbolic_n(), unbound(), undeclared()] {
@@ -277,7 +281,9 @@ fn an_unbounded_input_stays_unbounded_except_through_a_stated_rule() {
         let after = unbound().after(&kind);
         let stated_rule = matches!(
             kind,
-            StreamFunctionKind::KeepFirstN(_) | StreamFunctionKind::Fold
+            StreamFunctionKind::KeepFirstN(_)
+                | StreamFunctionKind::Take(_)
+                | StreamFunctionKind::Fold
         );
         assert_eq!(after.hi().is_some(), stated_rule, "{kind:?}");
     }
@@ -429,6 +435,8 @@ fn kind_strategy() -> impl Strategy<Value = StreamFunctionKind> {
         (1u64..4).prop_map(StreamFunctionKind::PermutationsWithReplacement),
         (0u64..4).prop_map(StreamFunctionKind::Combinations),
         (1u64..7).prop_map(StreamFunctionKind::KeepFirstN),
+        (0u64..7).prop_map(StreamFunctionKind::Skip),
+        (0u64..7).prop_map(StreamFunctionKind::Take),
         Just(StreamFunctionKind::Fold),
     ]
 }
@@ -488,7 +496,10 @@ fn reference_count(count: &BigUint, kind: &StreamFunctionKind, choice: u64) -> B
         StreamFunctionKind::Permutations(k) => reference_falling_factorial(count, *k),
         StreamFunctionKind::PermutationsWithReplacement(k) => reference_power(count, *k),
         StreamFunctionKind::Combinations(k) => reference_binomial(count, *k),
-        StreamFunctionKind::KeepFirstN(k) => count.clone().min(BigUint::from(*k)),
+        StreamFunctionKind::KeepFirstN(k) | StreamFunctionKind::Take(k) => {
+            count.clone().min(BigUint::from(*k))
+        }
+        StreamFunctionKind::Skip(k) => count - count.clone().min(BigUint::from(*k)),
         StreamFunctionKind::Fold => BigUint::one(),
     }
 }
@@ -524,7 +535,11 @@ proptest! {
     ) {
         let filters = stages.iter().any(|k| matches!(
             k,
-            StreamFunctionKind::Filter | StreamFunctionKind::FilterMap | StreamFunctionKind::TakeWhile | StreamFunctionKind::Ok
+            StreamFunctionKind::Filter
+                | StreamFunctionKind::FilterMap
+                | StreamFunctionKind::TakeWhile
+                | StreamFunctionKind::Ok
+                | StreamFunctionKind::Skip(1..)
         ));
         let mut resolution = symbolic_n();
         for kind in &stages {
@@ -592,8 +607,13 @@ proptest! {
         }
         let from_symbolic = symbolic.evaluate(&bind(n));
         let from_ground = ground.evaluate(&SizeBindings::new());
-        prop_assert_eq!(from_symbolic.lo, from_ground.lo);
-        prop_assert_eq!(from_symbolic.hi, from_ground.hi);
+        if stages.iter().any(|(kind, _)| matches!(kind, StreamFunctionKind::Skip(1..))) {
+            prop_assert!(from_symbolic.lo <= from_ground.lo);
+            prop_assert!(from_symbolic.hi >= from_ground.hi);
+        } else {
+            prop_assert_eq!(from_symbolic.lo, from_ground.lo);
+            prop_assert_eq!(from_symbolic.hi, from_ground.hi);
+        }
     }
 }
 
@@ -998,4 +1018,21 @@ fn resolutions_with_counts_too_large_to_compute_pass_the_checked_constructor() {
             })
             .unwrap();
     });
+}
+
+#[test]
+fn skip_subtracts_from_known_counts_and_bounds_symbolic_ones() {
+    let skipped = exact(10).after(&StreamFunctionKind::Skip(4));
+    assert_eq!(skipped, exact(6));
+    assert_eq!(exact(3).after(&StreamFunctionKind::Skip(10)), exact(0));
+
+    let over_symbolic = symbolic_n().after(&StreamFunctionKind::Skip(4));
+    assert_eq!(over_symbolic.kind(), ResolutionKind::Bounded);
+    assert_eq!(over_symbolic.lo(), &constant(0));
+    assert_eq!(over_symbolic.hi(), Some(&param("n")));
+    assert_eq!(over_symbolic.reasons(), [ReasonCode::UncountedSkip]);
+    assert_eq!(
+        symbolic_n().after(&StreamFunctionKind::Skip(0)),
+        symbolic_n()
+    );
 }

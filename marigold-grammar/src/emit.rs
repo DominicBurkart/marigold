@@ -78,7 +78,8 @@
 //! `"input_variable"`, `"select_all_branch"`, `"stream_map"`, `"stream_filter"`,
 //! `"stream_filter_map"`, `"stream_take_while"`,
 //! `"stream_permutations"`, `"stream_permutations_with_replacement"`,
-//! `"stream_combinations"`, `"stream_keep_first_n"`, `"stream_fold"`, `"stream_ok"`,
+//! `"stream_combinations"`, `"stream_keep_first_n"`, `"stream_skip"`, `"stream_take"`,
+//! `"stream_fold"`, `"stream_ok"`,
 //! `"stream_ok_or_panic"`, `"output_write_file"` (two segments per `write_file`: the code
 //! before the stream and after it), `"function_signature"`, `"function_body"`,
 //! `"struct_field"` and `"enum_variant"`. More kinds may be added without changing the

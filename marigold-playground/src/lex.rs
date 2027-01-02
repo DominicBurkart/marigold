@@ -40,6 +40,8 @@ const FUNCTIONS: &[&str] = &[
     "read_file",
     "select_all",
     "take_while",
+    "skip",
+    "take",
     "write_file",
 ];
 
