@@ -6,6 +6,7 @@
 
 use std::fmt;
 
+pub mod client;
 mod codec;
 mod incoming;
 mod request;
@@ -26,6 +27,19 @@ pub enum Error {
     Tls(crate::net::tls::TlsError),
     /// The server stopped with an error.
     Serve(String),
+    /// A server could not be connected to.
+    Connect(String),
+    /// A call ended with a status other than `OK`.
+    Status {
+        /// The gRPC status code.
+        code: Code,
+        /// What the peer, or this end, said about it.
+        message: String,
+    },
+    /// The server answered a sink before every item was sent.
+    Incomplete,
+    /// A reply did not decode as the expected struct.
+    Decode(String),
     /// An item could not be sent as a message.
     Encode(String),
     /// No caller connected within this time, so items could not be delivered.
@@ -39,6 +53,10 @@ impl fmt::Display for Error {
             Error::Bind(m) => write!(f, "could not listen: {m}"),
             Error::Tls(e) => write!(f, "TLS error: {e}"),
             Error::Serve(m) => write!(f, "gRPC server failed: {m}"),
+            Error::Connect(m) => write!(f, "could not connect: {m}"),
+            Error::Status { code, message } => write!(f, "gRPC call failed: {code:?}: {message}"),
+            Error::Incomplete => write!(f, "the server answered before every item was sent"),
+            Error::Decode(m) => write!(f, "could not decode a reply: {m}"),
             Error::Encode(m) => write!(f, "could not send an item: {m}"),
             Error::NoCaller(wait) => write!(f, "no caller connected within {wait:?}"),
         }
@@ -46,6 +64,18 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// An error with its causes, which tonic's `Display` leaves out.
+fn describe(error: &dyn std::error::Error) -> String {
+    let mut text = error.to_string();
+    let mut source = error.source();
+    while let Some(cause) = source {
+        text.push_str(": ");
+        text.push_str(&cause.to_string());
+        source = cause.source();
+    }
+    text
+}
 
 /// Split `address/package.Service/Method` into the address and the request path. A bare
 /// `:port` address listens on the loopback interface only.
