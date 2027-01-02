@@ -71,6 +71,9 @@ use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::{timeout, timeout_at, Instant};
 use tokio_rustls::TlsAcceptor;
 
+#[cfg(feature = "net-http3")]
+mod quic;
+
 use super::{codec, Error, ItemStream, Version};
 use crate::net::tls;
 
@@ -219,8 +222,13 @@ trait Handler: Send + Sync + 'static {
 /// A bound server which is not accepting yet.
 pub struct Server {
     config: Config,
-    listener: TcpListener,
-    tls: Option<TlsAcceptor>,
+    listener: Listener,
+}
+
+enum Listener {
+    Tcp(TcpListener, Option<TlsAcceptor>),
+    #[cfg(feature = "net-http3")]
+    Quic(quinn::Endpoint),
 }
 
 impl Server {
@@ -241,6 +249,16 @@ impl Server {
         {
             return Err(Error::Config("a limit is out of range".to_string()));
         }
+        #[cfg(feature = "net-http3")]
+        if config.version == Version::Http3 {
+            let Some((certificate, key)) = &config.tls else {
+                return Err(Error::Config(
+                    "HTTP/3 needs a certificate and a key".to_string(),
+                ));
+            };
+            let listener = Listener::Quic(quic::bind(&config.address, certificate, key).await?);
+            return Ok(Server { config, listener });
+        }
         let tls = match &config.tls {
             Some((certificate, key)) => {
                 let alpn: &[&[u8]] = match config.version {
@@ -251,6 +269,9 @@ impl Server {
                     Version::Http1 => &[b"http/1.1"],
                     #[cfg(feature = "net-http2")]
                     Version::Http2 => &[b"h2"],
+                    // Served over QUIC, above.
+                    #[cfg(feature = "net-http3")]
+                    Version::Http3 => &[],
                 };
                 let tls = tls::server_config(certificate, key, alpn)
                     .map_err(|e| Error::Config(e.to_string()))?;
@@ -263,21 +284,36 @@ impl Server {
             .map_err(|e| Error::Transport(format!("could not bind {}: {e}", config.address)))?;
         Ok(Server {
             config,
-            listener,
-            tls,
+            listener: Listener::Tcp(listener, tls),
         })
     }
 
     /// The bound address, which tells the port chosen for port 0.
     pub fn local_addr(&self) -> Result<SocketAddr, Error> {
-        self.listener
-            .local_addr()
-            .map_err(|e| Error::Transport(e.to_string()))
+        match &self.listener {
+            Listener::Tcp(listener, _) => listener.local_addr(),
+            #[cfg(feature = "net-http3")]
+            Listener::Quic(endpoint) => endpoint.local_addr(),
+        }
+        .map_err(|e| Error::Transport(e.to_string()))
     }
 
     /// Accept connections until `stop` is set, then let the responses in progress finish.
     fn run<H: Handler>(self, handler: Arc<H>, stop: watch::Receiver<bool>) -> JoinHandle<()> {
-        tokio::spawn(accept_tcp(self, handler, stop))
+        let Server { config, listener } = self;
+        match listener {
+            Listener::Tcp(listener, tls) => {
+                tokio::spawn(accept_tcp(config, listener, tls, handler, stop))
+            }
+            #[cfg(feature = "net-http3")]
+            Listener::Quic(endpoint) => tokio::spawn(quic::accept(
+                endpoint,
+                handler,
+                stop,
+                config.max_in_flight,
+                config.timeout + HANDSHAKE_TIMEOUT,
+            )),
+        }
     }
 
     /// Queue what `decode` makes of each accepted request body. A `decode` failure is the
@@ -420,14 +456,20 @@ async fn stopping(stop: &mut watch::Receiver<bool>) {
     let _ = stop.wait_for(|stop| *stop).await;
 }
 
-async fn accept_tcp<H: Handler>(server: Server, handler: Arc<H>, mut stop: watch::Receiver<bool>) {
-    let slots = Arc::new(Semaphore::new(server.config.max_in_flight));
+async fn accept_tcp<H: Handler>(
+    config: Config,
+    listener: TcpListener,
+    tls: Option<TlsAcceptor>,
+    handler: Arc<H>,
+    mut stop: watch::Receiver<bool>,
+) {
+    let slots = Arc::new(Semaphore::new(config.max_in_flight));
     let mut connections = JoinSet::new();
     let signal = stop.clone();
     loop {
         let accept = async {
             let slot = slots.clone().acquire_owned().await;
-            (slot, server.listener.accept().await)
+            (slot, listener.accept().await)
         };
         tokio::select! {
             _ = stopping(&mut stop) => break,
@@ -435,8 +477,8 @@ async fn accept_tcp<H: Handler>(server: Server, handler: Arc<H>, mut stop: watch
                 Ok((socket, _)) => {
                     let connection = connect(
                         socket,
-                        server.tls.clone(),
-                        server.config.version,
+                        tls.clone(),
+                        config.version,
                         handler.clone(),
                         signal.clone(),
                     );
@@ -454,9 +496,9 @@ async fn accept_tcp<H: Handler>(server: Server, handler: Arc<H>, mut stop: watch
             Some(_) = connections.join_next() => {}
         }
     }
-    drop(server.listener);
+    drop(listener);
     // Dropping the set aborts whatever has not finished in time.
-    let _ = timeout(server.config.timeout + HANDSHAKE_TIMEOUT, async {
+    let _ = timeout(config.timeout + HANDSHAKE_TIMEOUT, async {
         while connections.join_next().await.is_some() {}
     })
     .await;
@@ -532,6 +574,9 @@ async fn serve_connection<I, H>(
         Version::Http1 => builder.http1_only(),
         #[cfg(feature = "net-http2")]
         Version::Http2 => builder.http2_only(),
+        // Never over TCP.
+        #[cfg(feature = "net-http3")]
+        Version::Http3 => return,
     };
     builder.http1().timer(TokioTimer::new());
     #[cfg(feature = "net-http2")]

@@ -71,6 +71,7 @@ fn options<'a>(name: &str, pairs: impl Iterator<Item = Pair<'a, Rule>>) -> Resul
                 let version = match value {
                     "1" | "1.1" => "Http1",
                     "2" => "Http2",
+                    "3" => "Http3",
                     other => return Err(format!("{name}: unsupported version {other}")),
                 };
                 format!(".version(::marigold::marigold_impl::net::http::Version::{version})")
@@ -96,6 +97,11 @@ fn options<'a>(name: &str, pairs: impl Iterator<Item = Pair<'a, Rule>>) -> Resul
             other => return Err(format!("{name}: unknown option {other:?}")),
         };
         config.push_str(&call);
+    }
+    if config.contains("Version::Http3)") && !seen.contains(&Rule::http_tls) {
+        return Err(format!(
+            "{name}: version=3 needs tls=std.net.tls.cert_files(..)"
+        ));
     }
     Ok(config)
 }
@@ -284,20 +290,27 @@ pub(crate) fn required_features(source: &str) -> Vec<&'static str> {
     let Ok(pairs) = MarigoldPestParser::parse(Rule::program, source) else {
         return Vec::new();
     };
-    let (mut server, mut http2) = (false, false);
+    let (mut server, mut http2, mut http3) = (false, false, false);
     for pair in pairs.flatten() {
         match pair.as_rule() {
             Rule::net_http_serve_input | Rule::net_http_publish_fn | Rule::net_http_respond_fn => {
                 server = true
             }
-            Rule::http_version_number => http2 |= pair.as_str() == "2",
+            Rule::http_version_number => {
+                http2 |= pair.as_str() == "2";
+                http3 |= pair.as_str() == "3";
+            }
             _ => {}
         }
     }
-    [(server, "net-http-server"), (http2, "net-http2")]
-        .into_iter()
-        .filter_map(|(used, feature)| used.then_some(feature))
-        .collect()
+    [
+        (server, "net-http-server"),
+        (http2, "net-http2"),
+        (http3, "net-http3"),
+    ]
+    .into_iter()
+    .filter_map(|(used, feature)| used.then_some(feature))
+    .collect()
 }
 
 #[cfg(test)]
@@ -403,6 +416,19 @@ std . net . http . serve ( "a:1" ) . post ( "/" , csv < Row > ) . ack ( )
         assert_eq!(
             super::required_features(program),
             ["net-http-server", "net-http2"]
+        );
+    }
+
+    #[test]
+    fn version_three_needs_tls_and_its_feature() {
+        let program = r#"range(0, 1).std.net.http.publish("a:1", json, version=3)"#;
+        assert!(parse_marigold(program).is_err());
+        let program = r#"range(0, 1).std.net.http.publish("a:1", json, version=3,
+            tls=std.net.tls.cert_files("c", "k"))"#;
+        assert!(generated(program).contains("Version::Http3"));
+        assert_eq!(
+            super::required_features(program),
+            ["net-http-server", "net-http3"]
         );
     }
 }

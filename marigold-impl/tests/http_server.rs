@@ -541,3 +541,173 @@ mod http2 {
         std::fs::remove_dir_all(directory).unwrap();
     }
 }
+
+#[cfg(feature = "net-http3")]
+mod http3 {
+    use super::*;
+    use bytes::Buf;
+    use marigold_impl::net::http::Version;
+    use quinn::crypto::rustls::QuicClientConfig;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+
+    type Sender = h3::client::SendRequest<h3_quinn::OpenStreams, Bytes>;
+
+    /// A server with a certificate only this test's client trusts.
+    struct Certified {
+        directory: PathBuf,
+        der: tokio_rustls::rustls::pki_types::CertificateDer<'static>,
+    }
+
+    impl Certified {
+        fn new(name: &str) -> Self {
+            let certified =
+                rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+            let directory =
+                std::env::temp_dir().join(format!("marigold-h3-{name}-{}", std::process::id()));
+            std::fs::create_dir_all(&directory).unwrap();
+            std::fs::write(directory.join("cert.pem"), certified.cert.pem()).unwrap();
+            std::fs::write(
+                directory.join("key.pem"),
+                certified.signing_key.serialize_pem(),
+            )
+            .unwrap();
+            let der = certified.cert.der().clone();
+            Certified { directory, der }
+        }
+
+        fn config(&self) -> Config {
+            config().version(Version::Http3).tls(
+                self.directory.join("cert.pem"),
+                self.directory.join("key.pem"),
+            )
+        }
+
+        async fn connect(&self, address: SocketAddr) -> (quinn::Endpoint, Sender) {
+            use tokio_rustls::rustls;
+            let mut roots = rustls::RootCertStore::empty();
+            roots.add(self.der.clone()).unwrap();
+            let mut tls =
+                rustls::ClientConfig::builder_with_provider(marigold_impl::net::tls::provider())
+                    .with_safe_default_protocol_versions()
+                    .unwrap()
+                    .with_root_certificates(roots)
+                    .with_no_client_auth();
+            tls.alpn_protocols = vec![b"h3".to_vec()];
+            let mut endpoint = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
+            endpoint.set_default_client_config(quinn::ClientConfig::new(Arc::new(
+                QuicClientConfig::try_from(tls).unwrap(),
+            )));
+            let connection = endpoint
+                .connect(address, "localhost")
+                .unwrap()
+                .await
+                .unwrap();
+            let (mut driver, sender) = h3::client::new(h3_quinn::Connection::new(connection))
+                .await
+                .unwrap();
+            tokio::spawn(async move {
+                let _ = std::future::poll_fn(|cx| driver.poll_close(cx)).await;
+            });
+            (endpoint, sender)
+        }
+    }
+
+    impl Drop for Certified {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.directory);
+        }
+    }
+
+    /// The status and body of one request; `Err` if the response was cut off.
+    async fn send(
+        mut sender: Sender,
+        method: &str,
+        body: impl Into<Bytes>,
+    ) -> (u16, Result<Vec<u8>, String>) {
+        let request = hyper::Request::builder()
+            .method(method)
+            .uri("https://localhost/")
+            .body(())
+            .unwrap();
+        let mut stream = sender.send_request(request).await.unwrap();
+        // The server may answer, and stop reading, before the body is out.
+        let _ = stream.send_data(body.into()).await;
+        let _ = stream.finish().await;
+        let status = stream.recv_response().await.unwrap().status().as_u16();
+        let mut received = Vec::new();
+        loop {
+            match stream.recv_data().await {
+                Ok(Some(mut data)) => {
+                    received.extend_from_slice(&data.copy_to_bytes(data.remaining()))
+                }
+                Ok(None) => return (status, Ok(received)),
+                Err(error) => return (status, Err(error.to_string())),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn replies_reach_their_requests() {
+        let certified = Certified::new("replies");
+        let (server, address) = bind(certified.config().max_requests(20)).await;
+        let exchanges = server.exchange_json::<u32>();
+        let pipeline = tokio::spawn(server::respond_json(exchanges, 201).count());
+        let (_endpoint, sender) = certified.connect(address).await;
+        let callers = (0..20_u32).map(|i| {
+            let sender = sender.clone();
+            async move {
+                let (status, body) = send(sender, "POST", i.to_string()).await;
+                assert_eq!((status, body), (201, Ok(i.to_string().into_bytes())));
+            }
+        });
+        futures::future::join_all(callers).await;
+        finished(pipeline).await;
+    }
+
+    #[tokio::test]
+    async fn statuses_and_limits() {
+        let certified = Certified::new("statuses");
+        let (server, address) = bind(certified.config().max_body_bytes(8).max_requests(1)).await;
+        let items = collect(server.ingest_json::<u32>());
+        let (_endpoint, sender) = certified.connect(address).await;
+        assert_eq!(send(sender.clone(), "GET", "").await.0, 405);
+        assert_eq!(send(sender.clone(), "POST", "no").await.0, 400);
+        assert_eq!(send(sender.clone(), "POST", "123456789").await.0, 413);
+        assert_eq!(send(sender, "POST", "7").await.0, 200);
+        assert_eq!(finished(items).await, vec![7]);
+    }
+
+    #[tokio::test]
+    async fn a_published_stream_arrives_whole_although_the_server_then_stops() {
+        let certified = Certified::new("publish");
+        let (server, address) = bind(certified.config()).await;
+        let items = futures::stream::iter(std::iter::repeat_n([7_u8; 1024], 4096));
+        let output = tokio::spawn(server.publish_raw(items));
+        let (_endpoint, sender) = certified.connect(address).await;
+        let (status, body) = send(sender, "GET", "").await;
+        assert_eq!((status, body.unwrap().len()), (200, 4 << 20));
+        finished(output).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_abandoned_stream_does_not_look_complete() {
+        let certified = Certified::new("abandoned");
+        let (server, address) = bind(certified.config()).await;
+        let items = futures::stream::iter(["one"]).chain(futures::stream::pending());
+        let output = tokio::spawn(server.publish_raw(items));
+        let (_endpoint, sender) = certified.connect(address).await;
+        let caller = tokio::spawn(send(sender, "GET", ""));
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        output.abort();
+        assert!(finished(caller).await.1.is_err());
+    }
+
+    #[tokio::test]
+    async fn it_needs_a_certificate() {
+        assert!(matches!(
+            Server::bind(config().version(Version::Http3)).await,
+            Err(Error::Config(_))
+        ));
+    }
+}

@@ -162,7 +162,7 @@ them every item, and stops when the stream ends. Later callers get `409`.
 | option | where | meaning | default |
 | --- | --- | --- | --- |
 | `tls=std.net.tls.cert_files("c.pem", "k.pem")` | `serve`, `publish` | serve `https` | plain `http` |
-| `version=1.1` or `2` | `serve`, `publish` | require that HTTP version | 1.1, and 2 where enabled |
+| `version=1.1`, `2` or `3` | `serve`, `publish` | require that HTTP version | 1.1, and 2 where enabled |
 | `max_requests=N` | `serve` | end the stream after N requests | never ends |
 | `max_in_flight=N` | `serve` | requests handled at once | 1024 |
 | `timeout=30s` | `serve` | deadline for each request (`s` or `ms`) | 30 s |
@@ -179,6 +179,11 @@ is no authentication. `version=2` needs the `net-http2` feature, which `marigold
 program that asks for it. Over TLS it is negotiated by ALPN; without TLS the
 caller must already know (`curl --http2-prior-knowledge`). With the feature on
 and no `version`, a server accepts both.
+
+`version=3` needs `tls=` and the `net-http3` feature, and listens on the UDP
+port only (`curl --http3-only`, with a curl built for HTTP/3). QUIC does not
+report when a response has arrived, so a server which is ending closes a
+connection once it has sent nothing for a second.
 
 A server which cannot start (the port is taken, or the
 certificate does not load) prints why to standard error and ends its stream.

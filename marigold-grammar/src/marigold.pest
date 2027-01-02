@@ -356,7 +356,7 @@ http_publish_option = { http_path | http_version | http_tls | http_callers }
 
 http_path = { "path" ~ "=" ~ quoted_string }
 http_version = { "version" ~ "=" ~ http_version_number }
-http_version_number = @{ ("1.1" | "1" | "2") ~ !(ASCII_ALPHANUMERIC | ".") }
+http_version_number = @{ ("1.1" | "1" | "2" | "3") ~ !(ASCII_ALPHANUMERIC | ".") }
 http_tls = {
     "tls" ~ "=" ~ "std" ~ "." ~ "net" ~ "." ~ "tls" ~ "." ~ "cert_files" ~ "(" ~
     quoted_string ~ "," ~ quoted_string ~ ")"
