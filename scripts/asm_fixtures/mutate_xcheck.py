@@ -22,7 +22,7 @@ if "CARGO_TARGET_DIR" not in ENV:
     sys.exit("set CARGO_TARGET_DIR to a scratch directory outside the checkout")
 
 CMD = "cargo test --no-fail-fast -p marigold-grammar --test asm_dwarf_crosscheck"
-E2E = "rows_agree_with_the_line_table_llvm_builds_from_the_same_assembly"
+E2E = ["rows_agree_with_the_line_table_llvm_builds_from_the_same_assembly", "a_hand_written_listing_with_sections"]
 
 M = []
 
@@ -44,7 +44,7 @@ h("H07 a sequence is not closed by end_sequence", "            if end {\n       
 h("H08 an empty sequence is kept", "    seqs.retain(|s| !s.is_empty());\n", "")
 h("H09 the directory is never joined", "format!(\"{dir}/{n}\")", "n")
 h("H10 an absolute name is joined to its directory", "if dir.is_empty() || n.starts_with('/') {", "if dir.is_empty() {")
-h("H11 the directory index is not read", "names.get_mut(&cur.unwrap()).unwrap().1 = rest.parse().unwrap();", "let _ = rest;")
+h("H11 the directory index is not read", "entry.1 = rest.trim().parse().map_err(|_| odd())?;", "let _ = (entry, rest);")
 h("H12 the end of a sequence is inside it", "if addr < first || addr >= last {", "if addr < first || addr > last {")
 h("H13 the first row at or after the address", "seq.iter().rfind(|r| r.addr <= addr)", "seq.iter().find(|r| r.addr >= addr)")
 h("H15 only the first sequence is searched", "            continue;\n        }\n        let row = seq", "            return None;\n        }\n        let row = seq")
@@ -58,15 +58,37 @@ h("H22 prefixes are not skipped", '"data16" | "cs" | "ds" | "es" | "ss" | "fs" |
 h("H23 line 0 on our side matches anything", "line_zero(got) && (line_zero(want) || want.is_none())", "line_zero(got)")
 h("H24 line 0 on LLVM's side matches anything", "want == got || line_zero(got) && (line_zero(want) || want.is_none())", "want == got || line_zero(got) && (line_zero(want) || want.is_none()) || line_zero(want)")
 h("H25 every place matches", "want == got || line_zero(got)", "true || line_zero(got)")
-h("H26 symbols of another length are compared", "        if mine.len() != theirs.len() {\n            continue;\n        }", "")
+h("H26 symbols of another length are compared", "        if mine.len() != theirs.len() {", "        if false {")
 h("H27 the count of compared symbols is not kept", "        tally.compared += 1;\n", "")
 h("H28 rows with a location are not counted", "            tally.with_loc += usize::from(got.is_some());\n", "")
 h("H29 a disagreement is not an error", "            if !same_place(&want, &got) {", "            if false {")
-h("H30 enough takes two symbols", "t.compared >= 3", "t.compared >= 2")
-h("H31 enough takes fewer rows", "t.rows >= 40", "t.rows >= 4")
+h("H30 enough takes no symbol", "t.compared >= 1 &&", "")
+h("H31 enough does not ask for every symbol of objdump's", "t.compared == t.expected &&", "")
+h("H31b enough takes fewer rows than symbols", "t.rows >= t.compared &&", "")
 h("H32 enough takes a quarter placed", "t.with_loc * 2 >= t.rows", "t.with_loc * 4 >= t.rows")
 h("H33 0 requires the cross-check", 'Some(v) if !v.is_empty() && v != "0"', "Some(v) if !v.is_empty()")
 h("H34 the empty string requires the cross-check", 'Some(v) if !v.is_empty() && v != "0"', 'Some(v) if v != "0"')
+h("H45 a symbol only we list is tolerated", "if let Some(name) = ours.keys().find(|n| !theirs.contains_key(*n)) {", "if let Some(name) = ours.keys().find(|_| false) {")
+h("H46 a symbol only objdump lists is tolerated", "if let Some(name) = theirs.keys().find(|n| !ours.contains_key(*n)) {", "if let Some(name) = theirs.keys().find(|_| false) {")
+h("H47 the linker's plt entries are symbols", '!name.contains("@plt") &&', "")
+h("H48 a symbol of padding only is a symbol", "&& !real.is_empty()", "")
+h("H49 only the first three symbols are compared", "for (name, mine) in &ours {", "for (name, mine) in ours.iter().take(3) {")
+h("H50 the expected count is not read from objdump", "expected: theirs.len(),", "expected: 0,")
+h("H51 every tool is found", '    Command::new(name).arg("--version").output().is_ok()', "    let _ = name;\n    true")
+h("H52 the host is always fine", '    cfg!(all(target_arch = "x86_64", target_os = "linux"))', "    true")
+h("H53 the work directory stays", "        let _ = std::fs::remove_dir_all(&self.0);", "")
+h("H54 a disagreement is a skip when not required", '        Err(Failure::Disagreement(message)) => panic!("{what}: {message}"),', "        Err(Failure::Disagreement(message)) => Err(message),")
+h("H55 a tool problem panics when not required", '        Err(Failure::Tool(message)) => Err(format!("{what}: {message}")),', '        Err(Failure::Tool(message)) => panic!("{message}"),')
+h("H56 a tool problem skips when required", "        Err(Failure::Tool(message)) if require => {", "        Err(Failure::Tool(message)) if require && false => {")
+h("H57 the skip does not say which tool failed and why", '        Err(Failure::Tool(message)) => Err(format!("{what}: {message}")),', '        Err(Failure::Tool(_)) => Err(what.to_string()),')
+h("H58 the stderr of a tool is dropped", "String::from_utf8_lossy(&out.stderr).trim()", '""')
+h("H59 a failing exit status is accepted", "    if !out.status.success() {", "    if false {")
+h("H60 a row of the line table that cannot be read is ignored", "let row = table_row(t).ok_or_else(odd)?;", "let Some(row) = table_row(t) else { continue };")
+h("H61 an include directory that cannot be read is empty", "let q = rest.split('\"').nth(1).ok_or_else(odd)?.to_string();", "let q = rest.split('\"').nth(1).unwrap_or(\"\").to_string();")
+h("H62 the odd line is not named", 'cannot read: {t:?}")', 'cannot read")')
+h("H63 unreadable dwarfdump text is a disagreement", "line_table(&dump).map_err(Failure::Tool)?", "line_table(&dump).map_err(Failure::Disagreement)?")
+h("H64 a stale work directory is kept", "    let _ = std::fs::remove_dir_all(&path);", "")
+h("H65 the work directory is not created", '    io(std::fs::create_dir_all(&path), "the work directory")?;', "")
 h("H35 the host is judged after the tools", '    if !host_ok {\n        return Err("the host is not x86_64 Linux".to_string());\n    }\n    for t in TOOLS {', '    for t in TOOLS {')
 h("H36 a missing tool is not named", '"{t} is not installed (needs {} on x86_64 Linux)"', '"is not installed (needs {} on x86_64 Linux)"')
 h("H37 the last tool is not needed", "    for t in TOOLS {", "    for t in &TOOLS[..4] {")
@@ -91,10 +113,23 @@ e("E02 the line is off by one", ASM, "        line: number(c.token()?)?,\n      
 e("E03 the file id of a loc is not kept", ASM, "            file: parsed.file,\n            line: parsed.line,", "            file: 1,\n            line: parsed.line,")
 
 
+CAND = "    fn candidate(&mut self, line: usize, s: &'a str) {\n"
+e("P09 the loc of a new section starts from the previous section's", ASM, "        self.previous = Some(std::mem::replace(&mut self.current, id));", "        let old = self.sections[self.current].loc;\n        self.previous = Some(std::mem::replace(&mut self.current, id));\n        if self.sections[self.current].loc.is_none() { self.sections[self.current].loc = old; }")
+e("P10 a pending loc survives a section switch", ASM, "        if id != self.current {\n            self.pending = None;\n        }", "")
+e("P11 a label resets the loc of its section", ASM, "        self.sections[self.current].symbol = Some(self.symbols.len() - 1);", "        self.sections[self.current].symbol = Some(self.symbols.len() - 1);\n        self.sections[self.current].loc = None;")
+e("P12 a label drops the pending loc", ASM, "    fn label(&mut self, line: usize, name: String) {\n        if !self.is_local(&name) {", "    fn label(&mut self, line: usize, name: String) {\n        if !self.is_local(&name) {\n            self.pending = None;")
+e("P13 every section is the same section", ASM, "    fn switch_to(&mut self, key: &str) {\n        let id = self.intern(key);", "    fn switch_to(&mut self, key: &str) {\n        let id = self.intern(\".text\");")
+e("P14 a symbol belongs to every section", ASM, "        self.sections[self.current].symbol = Some(self.symbols.len() - 1);", "        for s in self.sections.iter_mut() { s.symbol = Some(self.symbols.len() - 1); }")
+e("P15 the module-name .file wipes the file table", ASM, "        if c.rest().starts_with('\"') {\n            return;\n        }", "        if c.rest().starts_with('\"') {\n            self.files.clear(); self.file_index.clear();\n            return;\n        }")
+e("P16 .L labels become symbols", ASM, "if !self.is_local(&name) {", "if true {")
+for mn in ["movb", "jne", "testb", "andb", "sete", "shrq", "jb", "xorb", "movabsq", "imulq", "divq", "cmoveq", "movzbl", "subq", "jbe", "ja", "movups", "decq", "seto", "jmp", "cmpq", "xorl", "je", "testq", "shlq", "incq", "addq", "leaq", "movl", "pushq", "popq", "retq", "callq", "movq"]:
+    e("M_" + mn + " the parser does not know " + mn, ASM, CAND, CAND + "        if s.split_whitespace().next() == Some(\"" + mn + "\") { return; }\n")
+
+
 def tests(group):
     if group == "H":
-        return CMD + " -- --skip " + E2E, dict(ENV)
-    return CMD + " " + E2E, dict(ENV, T8_REQUIRE_LLVM="1")
+        return CMD + " -- " + " ".join("--skip " + t for t in E2E), dict(ENV)
+    return CMD + " -- " + " ".join(E2E), dict(ENV, T8_REQUIRE_LLVM="1")
 
 
 def run(group):

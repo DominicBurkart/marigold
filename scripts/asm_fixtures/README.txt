@@ -82,13 +82,21 @@ Checks (all by hand; none runs in CI yet)
   python3 -I make_adversarial.py                  rewrites adversarial.json
   CARGO_TARGET_DIR=/scratch python3 -I mutate.py  mutation testing of asm.rs against the tests
   T8_REQUIRE_LLVM=1 cargo test -p marigold-grammar --test asm_dwarf_crosscheck
-      the cross-check of asm::parse against LLVM: rustc writes assembly, llvm-mc assembles it, ld
-      links it, llvm-dwarfdump and objdump give the line table and the instructions, and every
-      instruction of every function that both sides list must have the same (file, line, column,
-      is_stmt). Without T8_REQUIRE_LLVM it prints "SKIP asm_dwarf_crosscheck: ..." and passes when
-      a tool is missing or the host is not x86_64 Linux; with it, that is a failure. The fixture is
-      marigold-grammar/tests/fixtures/asm/standalone_fns.rs. Nothing in the repository's CI sets the
-      variable yet (a job needs a workflow edit).
+      the cross-check of asm::parse against LLVM: rustc (or a hand-written listing with several
+      sections) gives assembly, llvm-mc assembles it, ld links it, llvm-dwarfdump and objdump give
+      the line table and the instructions. Every symbol of objdump's (the linker's plt entries
+      aside) must be a symbol of ours and the other way round, with the same number of
+      instructions, and every instruction must have the same (file, line, column, is_stmt); any
+      difference fails the test, with or without T8_REQUIRE_LLVM. Only (file, line, column,
+      is_stmt) is compared: prologue_end, epilogue_begin and the per-section and pending-location
+      rules are pinned by the hermetic tests of asm_parse.rs and, for sections, by the
+      hand-written listing. Without T8_REQUIRE_LLVM a missing tool, a host that is not x86_64
+      Linux, or a tool that is present but fails (an llvm-mc older than the assembly rustc wrote,
+      llvm-dwarfdump text this test cannot read) prints "SKIP asm_dwarf_crosscheck: ..." with the
+      tool's stderr and passes; with it, each of those is a failure. The fixture is
+      marigold-grammar/tests/fixtures/asm/standalone_fns.rs (one function, greet; the test adds
+      two more). Nothing in the repository's CI sets the variable yet (a job needs a workflow
+      edit).
   CARGO_TARGET_DIR=/scratch python3 -I mutate_xcheck.py  mutation testing of that test file (its helpers,
       against its hermetic tests) and of asm.rs (against the end-to-end test alone)
   CARGO_TARGET_DIR=/scratch python3 -I mutate_map.py  the same for asm_map.rs (two equivalent mutants)

@@ -69,8 +69,15 @@ fn report_skip(reason: &str, out: &mut dyn std::io::Write) {
     let _ = writeln!(out, "{}", skip_message(reason));
 }
 
-fn settle(_what: &str, _outcome: Result<Tally, Failure>, _require: bool) -> Result<Tally, String> {
-    unimplemented!("red stub: who is at fault is not settled yet")
+fn settle(what: &str, outcome: Result<Tally, Failure>, require: bool) -> Result<Tally, String> {
+    match outcome {
+        Ok(tally) => Ok(tally),
+        Err(Failure::Disagreement(message)) => panic!("{what}: {message}"),
+        Err(Failure::Tool(message)) if require => {
+            panic!("{REQUIRE} is set and a tool failed on {what}: {message}")
+        }
+        Err(Failure::Tool(message)) => Err(format!("{what}: {message}")),
+    }
 }
 
 const BUILDS: [&[&str]; 2] = [&["-O"], &["-C", "opt-level=0"]];
@@ -153,27 +160,24 @@ fn line_table(dump: &str) -> Result<(FileTable, Sequences), String> {
     let mut seqs: Sequences = vec![Vec::new()];
     for l in dump.lines() {
         let t = l.trim();
+        let odd = || format!("llvm-dwarfdump printed a line this test cannot read: {t:?}");
         if let Some(rest) = t.strip_prefix("include_directories[") {
-            let (i, rest) = rest.split_once(']').unwrap();
-            let q = rest.split('"').nth(1).unwrap().to_string();
-            dirs.insert(i.trim().parse::<usize>().unwrap(), q);
+            let (i, rest) = rest.split_once(']').ok_or_else(odd)?;
+            let q = rest.split('"').nth(1).ok_or_else(odd)?.to_string();
+            dirs.insert(i.trim().parse::<usize>().map_err(|_| odd())?, q);
         } else if let Some(rest) = t.strip_prefix("file_names[") {
-            let index = rest
-                .split_once(']')
-                .unwrap()
-                .0
-                .trim()
-                .parse::<usize>()
-                .unwrap();
-            cur = Some(index);
+            let (i, _) = rest.split_once(']').ok_or_else(odd)?;
+            cur = Some(i.trim().parse::<usize>().map_err(|_| odd())?);
         } else if let Some(rest) = t.strip_prefix("name: \"") {
-            names.insert(cur.unwrap(), (rest.trim_end_matches('"').to_string(), 0));
+            let at = cur.ok_or_else(odd)?;
+            names.insert(at, (rest.trim_end_matches('"').to_string(), 0));
         } else if let Some(rest) = t.strip_prefix("dir_index: ") {
-            names.get_mut(&cur.unwrap()).unwrap().1 = rest.parse().unwrap();
+            let entry = cur.and_then(|c| names.get_mut(&c)).ok_or_else(odd)?;
+            entry.1 = rest.trim().parse().map_err(|_| odd())?;
         } else if t.starts_with("0x") {
-            let Some(row) = table_row(t) else { continue };
+            let row = table_row(t).ok_or_else(odd)?;
             let end = row.end;
-            seqs.last_mut().unwrap().push(row);
+            seqs.last_mut().ok_or_else(odd)?.push(row);
             if end {
                 seqs.push(Vec::new());
             }
@@ -256,7 +260,7 @@ struct Tally {
 }
 
 fn enough(t: &Tally) -> bool {
-    t.compared >= 3 && t.rows >= 40 && t.with_loc * 2 >= t.rows
+    t.compared >= 1 && t.compared == t.expected && t.rows >= t.compared && t.with_loc * 2 >= t.rows
 }
 
 fn compare(
@@ -282,16 +286,28 @@ fn compare(
             theirs.insert(name.as_str(), real);
         }
     }
+    if let Some(name) = ours.keys().find(|n| !theirs.contains_key(*n)) {
+        return Err(Failure::Disagreement(format!(
+            "{name}: our listing has instructions under it, objdump's has no such symbol"
+        )));
+    }
+    if let Some(name) = theirs.keys().find(|n| !ours.contains_key(*n)) {
+        return Err(Failure::Disagreement(format!(
+            "{name}: objdump has instructions under it, our listing has none"
+        )));
+    }
     let mut tally = Tally {
         expected: theirs.len(),
         ..Tally::default()
     };
     for (name, mine) in &ours {
-        let Some(theirs) = theirs.get(name) else {
-            continue;
-        };
+        let theirs = &theirs[name];
         if mine.len() != theirs.len() {
-            continue;
+            return Err(Failure::Disagreement(format!(
+                "{name}: we have {} instructions, objdump has {}",
+                mine.len(),
+                theirs.len()
+            )));
         }
         tally.compared += 1;
         for (row, (addr, _)) in mine.iter().zip(theirs) {
@@ -1080,6 +1096,16 @@ fn a_disagreement_is_an_error_when_the_cross_check_is_required() {
     );
 }
 
+#[test]
+fn a_stale_work_directory_is_emptied_first() {
+    let stale = work_path("stale-dir");
+    std::fs::create_dir_all(&stale).unwrap();
+    std::fs::write(stale.join("left-over.txt"), "x").unwrap();
+    let work = workspace("stale-dir").unwrap();
+    assert!(work.0.is_dir());
+    assert!(!work.0.join("left-over.txt").exists());
+}
+
 #[cfg(unix)]
 mod stubs {
     use super::*;
@@ -1091,6 +1117,8 @@ mod stubs {
     fn broken(name: &str) -> String {
         format!("echo 'boom from {name}: unknown directive' >&2\nexit 3\n")
     }
+
+    type Break = fn(&mut Scripts, String);
 
     struct Scripts {
         rustc: String,
@@ -1173,7 +1201,7 @@ mod stubs {
 
     #[test]
     fn a_tool_that_fails_is_a_tool_problem_naming_the_tool_and_its_stderr() {
-        let stages: [(&str, fn(&mut Scripts, String)); 5] = [
+        let stages: [(&str, Break); 5] = [
             ("rustc", |s, b| s.rustc = b),
             ("llvm-mc", |s, b| s.mc = b),
             ("ld", |s, b| s.ld = b),
