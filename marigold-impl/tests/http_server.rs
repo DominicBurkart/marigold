@@ -13,6 +13,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::task::JoinHandle;
 
+mod certificate;
+
 #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Row {
     a: u32,
@@ -377,21 +379,23 @@ async fn a_slow_body_is_cut_off() {
 #[tokio::test]
 async fn tls() {
     use tokio_rustls::rustls;
-    use tokio_rustls::rustls::pki_types::ServerName;
+    use tokio_rustls::rustls::pki_types::pem::PemObject;
+    use tokio_rustls::rustls::pki_types::{CertificateDer, ServerName};
 
-    let certified = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
     let directory = std::env::temp_dir().join(format!("marigold-tls-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
     let certificate = directory.join("cert.pem");
     let key = directory.join("key.pem");
-    std::fs::write(&certificate, certified.cert.pem()).unwrap();
-    std::fs::write(&key, certified.signing_key.serialize_pem()).unwrap();
+    std::fs::write(&certificate, certificate::CERTIFICATE).unwrap();
+    std::fs::write(&key, certificate::KEY).unwrap();
 
     let (server, address) = bind(config().tls(&certificate, &key).max_requests(1)).await;
     let items = collect(server.ingest_raw());
 
     let mut roots = rustls::RootCertStore::empty();
-    roots.add(certified.cert.der().clone()).unwrap();
+    roots
+        .add(CertificateDer::from_pem_slice(certificate::CERTIFICATE.as_bytes()).unwrap())
+        .unwrap();
     let client = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
         rustls::crypto::aws_lc_rs::default_provider(),
     ))
