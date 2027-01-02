@@ -1,7 +1,7 @@
 //! The serde protobuf codec against `prost`, the reference Rust implementation.
 #![cfg(feature = "protobuf")]
 
-use marigold_impl::protobuf::{from_slice, to_vec};
+use marigold_impl::protobuf::{from_slice, to_vec, Field, Message as ProtobufMessage};
 use prost::Message;
 use serde::{Deserialize, Serialize};
 
@@ -33,6 +33,29 @@ struct Row {
     inner: Inner,
     maybe: Option<u32>,
     wide: u128,
+}
+
+impl ProtobufMessage for Inner {
+    const FIELDS: &'static [Field] = &[Field::new(1)];
+}
+
+impl ProtobufMessage for Row {
+    const FIELDS: &'static [Field] = &[
+        Field::new(1),
+        Field::new(2),
+        Field::new(3),
+        Field::new(4),
+        Field::new(5),
+        Field::new(6),
+        Field::new(7),
+        Field::new(8),
+        Field::new(9),
+        Field::new(10),
+        Field::enumeration(11, &[0, 1, 2]),
+        Field::message(12, Inner::FIELDS),
+        Field::new(13),
+        Field::new(14),
+    ];
 }
 
 #[derive(Clone, PartialEq, Message)]
@@ -159,6 +182,9 @@ fn unknown_fields_are_skipped_and_out_of_range_values_rejected() {
         flag: bool,
         small: u8,
     }
+    impl ProtobufMessage for Narrow {
+        const FIELDS: &'static [Field] = &[Field::new(1), Field::new(2)];
+    }
     let bytes = prost_row().encode_to_vec();
     let error = from_slice::<Narrow>(&bytes).unwrap_err();
     assert!(error.to_string().contains("small"), "{error}");
@@ -188,7 +214,108 @@ fn shapes_protobuf_messages_cannot_hold_are_errors() {
     struct Seq {
         items: Vec<u32>,
     }
+    impl ProtobufMessage for Seq {
+        const FIELDS: &'static [Field] = &[Field::new(1)];
+    }
     assert!(to_vec(&Seq { items: vec![1] }).is_err());
-    assert!(to_vec(&5u32).is_err());
-    assert!(to_vec(&[Inner { id: 1 }]).is_err());
+}
+
+/// The numbers decide the wire format: the order of declaration does not.
+#[test]
+fn declaration_order_does_not_matter() {
+    #[derive(Serialize, Deserialize, Debug, PartialEq)]
+    struct Pair {
+        a: u32,
+        b: String,
+        color: Color,
+    }
+    impl ProtobufMessage for Pair {
+        const FIELDS: &'static [Field] = &[
+            Field::new(2),
+            Field::new(536870911),
+            Field::enumeration(1, &[7, 0, -1]),
+        ];
+    }
+    #[derive(Serialize, Deserialize, Debug, PartialEq)]
+    struct Reversed {
+        color: Color,
+        b: String,
+        a: u32,
+    }
+    impl ProtobufMessage for Reversed {
+        const FIELDS: &'static [Field] = &[
+            Field::enumeration(1, &[7, 0, -1]),
+            Field::new(536870911),
+            Field::new(2),
+        ];
+    }
+    #[derive(Clone, PartialEq, Message)]
+    struct Reference {
+        #[prost(int32, tag = "1")]
+        color: i32,
+        #[prost(uint32, tag = "2")]
+        a: u32,
+        #[prost(string, tag = "536870911")]
+        b: String,
+    }
+
+    for (color, number) in [(Color::Red, 7), (Color::Green, 0), (Color::Blue, -1)] {
+        let pair = Pair {
+            a: 5,
+            b: "x".into(),
+            color,
+        };
+        let reversed = Reversed {
+            color,
+            b: "x".into(),
+            a: 5,
+        };
+        let reference = Reference {
+            color: number,
+            a: 5,
+            b: "x".into(),
+        };
+        let bytes = reference.encode_to_vec();
+        assert_eq!(to_vec(&pair).unwrap(), bytes);
+        assert_eq!(to_vec(&reversed).unwrap(), bytes);
+        assert_eq!(from_slice::<Pair>(&bytes).unwrap(), pair);
+        assert_eq!(from_slice::<Reversed>(&bytes).unwrap(), reversed);
+    }
+
+    let unknown = Reference {
+        color: 2,
+        a: 0,
+        b: String::new(),
+    };
+    let error = from_slice::<Pair>(&unknown.encode_to_vec()).unwrap_err();
+    assert!(error.to_string().contains("numbered 2"), "{error}");
+}
+
+#[test]
+fn numbers_that_do_not_fit_the_struct_are_errors() {
+    #[derive(Serialize, Deserialize, Debug)]
+    struct Two {
+        a: u32,
+        b: u32,
+    }
+    macro_rules! with_fields {
+        ($fields:expr) => {{
+            #[derive(Serialize, Deserialize, Debug)]
+            struct Wrapped(Two);
+            impl ProtobufMessage for Wrapped {
+                const FIELDS: &'static [Field] = $fields;
+            }
+            let value = Wrapped(Two { a: 1, b: 2 });
+            (
+                to_vec(&value).unwrap_err().to_string(),
+                from_slice::<Wrapped>(&[]).unwrap_err().to_string(),
+            )
+        }};
+    }
+    let (encode, decode) = with_fields!(&[Field::new(1)]);
+    assert!(encode.contains("`b` has no field number"), "{encode}");
+    assert!(decode.contains("`b` has no field number"), "{decode}");
+    let (encode, decode) = with_fields!(&[Field::new(1), Field::new(1)]);
+    assert!(encode.contains("used twice"), "{encode}");
+    assert!(decode.contains("used twice"), "{decode}");
 }
