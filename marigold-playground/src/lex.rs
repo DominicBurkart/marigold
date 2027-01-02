@@ -23,12 +23,14 @@ pub struct Token {
 
 const FUNCTIONS: &[&str] = &[
     "ack",
+    "ca_file",
     "cardinality",
     "cert_files",
     "combinations",
     "filter",
     "filter_map",
     "fold",
+    "get",
     "keep_first_n",
     "len",
     "map",

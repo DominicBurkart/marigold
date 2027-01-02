@@ -57,14 +57,19 @@ fn is_stmt_kind(k: K) -> bool {
 fn is_input(k: K) -> bool {
     matches!(
         k,
-        K::InputRange | K::InputReadFile | K::InputHttpServe | K::InputSelectAll | K::InputVariable
+        K::InputRange
+            | K::InputReadFile
+            | K::InputHttpServe
+            | K::InputHttpGet
+            | K::InputSelectAll
+            | K::InputVariable
     )
 }
 
 fn is_output(k: K) -> bool {
     matches!(
         k,
-        K::OutputWriteFile | K::OutputHttpPublish | K::OutputHttpRespond
+        K::OutputWriteFile | K::OutputHttpPublish | K::OutputHttpRespond | K::OutputHttpPost
     )
 }
 
@@ -202,6 +207,12 @@ fn check_input_text(kind: K, slice: &str, text: &str) {
                 "{slice}: {text}"
             );
             assert!(text.ends_with(").await"), "{slice}: {text}");
+        }
+        K::InputHttpGet => {
+            assert!(
+                text.starts_with("::marigold::marigold_impl::net::http::client::Request::new("),
+                "{slice}: {text}"
+            );
         }
         K::InputReadFile => {
             let (_, a) = call_parts(slice);
@@ -409,7 +420,7 @@ fn check_statement_layout(src: &str, g: &GeneratedProgram, i: usize) {
                 if p.kind != K::OutputWriteFile {
                     assert_eq!(pt, "{ let stream_to_write = ");
                     assert!(
-                        qt.starts_with("; ::marigold::marigold_impl::net::http::server::"),
+                        qt.starts_with("; ::marigold::marigold_impl::net::http::"),
                         "{qt}"
                     );
                     assert!(qt.ends_with('}'), "{qt}");
@@ -1731,6 +1742,11 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "read_file(",
     ),
     (
+        "net_http_get_input",
+        "std.net.http.get(\"http://h/\", bytes).return",
+        "std.net.http.get(",
+    ),
+    (
         "net_http_serve_input",
         "std.net.http.serve(\":1\").post(\"/\", bytes).ack().return",
         "std.net.http.serve(",
@@ -1784,6 +1800,11 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "write_file(",
     ),
     ("return_fn", "range(0, 3).return", "return"),
+    (
+        "net_http_post_fn",
+        "range(0, 3).std.net.http.post(\"http://h/\", json)",
+        "std.net.http.post(",
+    ),
     (
         "net_http_publish_fn",
         "range(0, 3).std.net.http.publish(\":1\", json)",
@@ -2473,7 +2494,7 @@ fn dot(w1: &str, w2: &str) -> String {
 }
 
 fn arb_leaf_input() -> impl Strategy<Value = String> {
-    (0u8..5, 0u32..9, ws(), ws()).prop_map(|(k, n, w1, w2)| match k {
+    (0u8..6, 0u32..9, ws(), ws()).prop_map(|(k, n, w1, w2)| match k {
         0 => format!("range({w1}{n},{w2}{})", n + 3),
         1 => format!("range({n},{w1}={w2}{})", n + 3),
         2 => format!("read_file({w1}\"in{n}.csv\"{w2},csv,struct=R{n})"),
@@ -2481,7 +2502,8 @@ fn arb_leaf_input() -> impl Strategy<Value = String> {
             "read_file(\"in{n}.csv.gz\",{w1}csv,struct=R{n}{w2},{w1}infer_compression={})",
             n % 2 == 0
         ),
-        _ => format!("std.net.http.serve({w1}\":{n}\"{w2}).post(\"/\",{w1}bytes).ack()"),
+        4 => format!("std.net.http.serve({w1}\":{n}\"{w2}).post(\"/\",{w1}bytes).ack()"),
+        _ => format!("std.net.http.get({w1}\"http://h/{n}\"{w2},{w1}bytes)"),
     })
 }
 
@@ -2531,13 +2553,14 @@ fn arb_chain() -> impl Strategy<Value = String> {
 }
 
 fn arb_output() -> impl Strategy<Value = String> {
-    (0u8..7, 0u32..5).prop_map(|(k, n)| match k {
+    (0u8..8, 0u32..5).prop_map(|(k, n)| match k {
         0 | 1 => "return".to_string(),
         2 => format!("write_file(\"o{n}.csv\", csv)"),
         3 => format!("write_file(\"o{n}.csv.gz\",csv)"),
         4 => format!("write_file( \"\u{65e5}{n}.csv\" , csv , compression=gz )"),
         5 => format!("write_file(\"o{n}.csv\", csv, compression=none)"),
-        _ => format!("std.net.http.publish(\":{n}\", json)"),
+        6 => format!("std.net.http.publish(\":{n}\", json)"),
+        _ => format!("std.net.http.post(\"http://h/{n}\", csv)"),
     })
 }
 

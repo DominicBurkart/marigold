@@ -46,6 +46,7 @@ fn kind_of(rule: Rule) -> Option<SegmentKind> {
         Rule::range_input => SegmentKind::InputRange,
         Rule::read_file_csv_input => SegmentKind::InputReadFile,
         Rule::net_http_serve_input => SegmentKind::InputHttpServe,
+        Rule::net_http_get_input => SegmentKind::InputHttpGet,
         Rule::select_all_input => SegmentKind::InputSelectAll,
         Rule::permutations_fn => SegmentKind::StreamPermutations,
         Rule::permutations_with_replacement_fn => SegmentKind::StreamPermutationsWithReplacement,
@@ -59,6 +60,7 @@ fn kind_of(rule: Rule) -> Option<SegmentKind> {
         Rule::ok_or_panic_fn => SegmentKind::StreamOkOrPanic,
         Rule::write_file_fn => SegmentKind::OutputWriteFile,
         Rule::net_http_publish_fn => SegmentKind::OutputHttpPublish,
+        Rule::net_http_post_fn => SegmentKind::OutputHttpPost,
         Rule::net_http_respond_fn => SegmentKind::OutputHttpRespond,
         _ => return None,
     })

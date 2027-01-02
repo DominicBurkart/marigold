@@ -188,6 +188,40 @@ connection once it has sent nothing for a second.
 A server which cannot start (the port is taken, or the
 certificate does not load) prints why to standard error and ends its stream.
 
+### HTTP client
+
+```marigold
+struct Reading {
+    celsius: i32,
+}
+
+std.net.http.get("http://127.0.0.1:8080/readings", csv<Reading>)
+    .ok()
+    .std.net.http.post("http://127.0.0.1:8081/readings", json)
+```
+
+`std.net.http.get(url, codec, ...)` is a stream input and needs the `net-http`
+feature, as does the output `.std.net.http.post(url, format, ...)`, which sends
+the whole stream as the body of one request while it is produced.
+
+A read gives `Result` items: the whole body for `bytes`, one per record for
+`csv<Type>`, and one per element of a top-level array, or the single value, for
+`json<Type>`. A connection failure, a status other than 2xx, or a body which is
+cut off or does not decode is an `Err` item. A failed `post` prints why to
+standard error.
+
+| option | where | meaning | default |
+| --- | --- | --- | --- |
+| `version=1.1`, `2` or `3` | `get`, `post` | require that HTTP version | negotiated: 1.1, or 2 where enabled |
+| `tls=std.net.tls.ca_file("ca.pem")` | `get`, `post` | also trust this certificate | the platform's |
+| `timeout=30s` | `get`, `post` | limit on connecting and on each wait | 30 s |
+| `max=64kb` | `get` | largest body, record or element | 64 KiB |
+
+Certificates are always verified. A `get` follows redirects, but not from
+`https` to `http`; a `post` follows none. `version=3` needs an `https` URL,
+follows no redirects and does not use a proxy; other requests take proxies from
+the environment. Request headers and authentication are not supported.
+
 ### Static Analysis
 
 Marigold can statically analyze your program's complexity:

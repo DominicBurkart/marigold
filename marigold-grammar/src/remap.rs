@@ -1881,6 +1881,7 @@ fn suffix_is_verbatim(kind: SegmentKind) -> bool {
         | SegmentKind::InputRange
         | SegmentKind::InputReadFile
         | SegmentKind::InputHttpServe
+        | SegmentKind::InputHttpGet
         | SegmentKind::InputSelectAll
         | SegmentKind::InputVariable
         | SegmentKind::SelectAllBranch
@@ -1896,6 +1897,7 @@ fn suffix_is_verbatim(kind: SegmentKind) -> bool {
         | SegmentKind::StreamOkOrPanic
         | SegmentKind::OutputWriteFile
         | SegmentKind::OutputHttpPublish
+        | SegmentKind::OutputHttpPost
         | SegmentKind::OutputHttpRespond
         | SegmentKind::FunctionSignature
         | SegmentKind::FunctionBody
@@ -1931,6 +1933,7 @@ fn is_user_authored(kind: SegmentKind) -> bool {
         | SegmentKind::InputRange
         | SegmentKind::InputReadFile
         | SegmentKind::InputHttpServe
+        | SegmentKind::InputHttpGet
         | SegmentKind::InputSelectAll
         | SegmentKind::InputVariable
         | SegmentKind::SelectAllBranch
@@ -1946,6 +1949,7 @@ fn is_user_authored(kind: SegmentKind) -> bool {
         | SegmentKind::StreamOkOrPanic
         | SegmentKind::OutputWriteFile
         | SegmentKind::OutputHttpPublish
+        | SegmentKind::OutputHttpPost
         | SegmentKind::OutputHttpRespond => false,
     }
 }
@@ -2155,7 +2159,7 @@ mod tests {
     use crate::source_map::SourceMap;
     use std::path::Path;
 
-    fn all_kinds() -> [(SegmentKind, bool, bool); 30] {
+    fn all_kinds() -> [(SegmentKind, bool, bool); 32] {
         [
             (SegmentKind::Struct, true, false),
             (SegmentKind::Enum, true, false),
@@ -2181,6 +2185,8 @@ mod tests {
             (SegmentKind::StreamOkOrPanic, false, false),
             (SegmentKind::OutputWriteFile, false, false),
             (SegmentKind::InputHttpServe, false, false),
+            (SegmentKind::InputHttpGet, false, false),
+            (SegmentKind::OutputHttpPost, false, false),
             (SegmentKind::OutputHttpPublish, false, false),
             (SegmentKind::OutputHttpRespond, false, false),
             (SegmentKind::FunctionSignature, true, false),

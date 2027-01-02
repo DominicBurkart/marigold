@@ -78,6 +78,8 @@ pub const RULE_KINDS: &[(&str, Option<K>)] = &[
     ("return_fn", None),
     ("write_file_fn", Some(K::OutputWriteFile)),
     ("net_http_serve_input", Some(K::InputHttpServe)),
+    ("net_http_get_input", Some(K::InputHttpGet)),
+    ("net_http_post_fn", Some(K::OutputHttpPost)),
     ("net_http_publish_fn", Some(K::OutputHttpPublish)),
     ("net_http_respond_fn", Some(K::OutputHttpRespond)),
 ];
