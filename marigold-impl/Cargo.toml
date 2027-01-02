@@ -15,6 +15,9 @@ io = ["dep:tokio", "tokio/io-util", "dep:csv-async", "dep:async-compression", "d
 # Marigold's `std.net`: everything which touches the network. The protocol features below it
 # imply it, so that networking can be turned on or off as one capability. Native targets only.
 net = ["io", "dep:rustls", "dep:rustls-platform-verifier"]
+# Apache Kafka, `std.net.kafka`, through librdkafka, which is built from source and uses the
+# system's OpenSSL.
+net-kafka = ["net", "dep:rdkafka"]
 bench-instrumentation = []
 otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:pin-project-lite"]
 otel-otlp = ["otel", "dep:opentelemetry-otlp"]
@@ -53,6 +56,7 @@ opentelemetry_sdk = { version = "=0.33.0", default-features = false, features = 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 rustls = { version = "0.23.25", default-features = false, features = ["aws_lc_rs", "logging", "prefer-post-quantum", "std", "tls12"], optional = true }
 rustls-platform-verifier = { version = "0.6", optional = true }
+rdkafka = { version = "0.40", default-features = false, features = ["tokio", "libz", "ssl", "zstd"], optional = true }
 tokio = { version = "1", default-features = false, optional = true, features = ["full"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
