@@ -89,7 +89,9 @@ impl SpanIndex {
                 Rule::keep_first_n_fn => {
                     index.add_function_ref(&pair, 1, ReferenceSource::KeepFirstNFn, expr_index)
                 }
-                Rule::read_file_csv_input | Rule::read_file_jsonl_input => {
+                Rule::read_file_csv_input
+                | Rule::read_file_jsonl_input
+                | Rule::read_file_jsonapi_input => {
                     let target = pair
                         .into_inner()
                         .find(|p| p.as_rule() == Rule::free_text_identifier);

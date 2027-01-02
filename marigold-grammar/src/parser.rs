@@ -983,6 +983,30 @@ mod tests {
     }
 
     #[test]
+    fn test_parser_read_file_jsonapi() {
+        let generate = |src| PestParser::new().parse(src).unwrap();
+        let plain = generate(r#"read_file("d.json", jsonapi, struct=Data).return"#);
+        assert!(plain.contains(r#"jsonapi::read_file::<Data>("d.json", false)"#));
+        let gzip = generate(r#"read_file("d.json.gz", jsonapi, struct=Data).return"#);
+        assert!(gzip.contains(r#"jsonapi::read_file::<Data>("d.json.gz", true)"#));
+        let forced = generate(
+            r#"read_file("d.json.gz", jsonapi, struct=Data, infer_compression=false).return"#,
+        );
+        assert!(forced.contains(r#"jsonapi::read_file::<Data>("d.json.gz", false)"#));
+    }
+
+    #[test]
+    fn test_parser_write_file_jsonapi() {
+        let generate = |src| PestParser::new().parse(src);
+        let plain = generate(r#"range(0, 1).write_file("o.json", jsonapi)"#).unwrap();
+        assert!(plain.contains(r#", "o.json", false, None)"#));
+        let all = generate(r#"range(0, 1).write_file("o", jsonapi, type="rows", compression=gz)"#)
+            .unwrap();
+        assert!(all.contains(r#", "o", true, Some("rows"))"#));
+        assert!(generate(r#"range(0, 1).write_file("o.csv", csv, type="rows")"#).is_err());
+    }
+
+    #[test]
     fn test_parser_select_all_single() {
         let input = "select_all(range(0, 10)).return";
         let pest_parser = PestParser::new();

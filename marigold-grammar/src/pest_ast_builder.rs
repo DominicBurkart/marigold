@@ -629,6 +629,7 @@ impl PestAstBuilder {
             Rule::read_file_csv_input => Self::build_read_file_csv_input(inner),
             Rule::net_kafka_consume_input => crate::kafka::consume(inner),
             Rule::read_file_jsonl_input => Self::build_read_file_jsonl_input(inner),
+            Rule::read_file_jsonapi_input => Self::build_read_file_jsonapi_input(inner),
             Rule::select_all_input => Self::build_select_all_input(inner),
             _ => Err(format!("Unknown input function: {:?}", inner.as_rule())),
         }
@@ -762,6 +763,24 @@ impl PestAstBuilder {
                 "::marigold::marigold_impl::jsonl::read::<{deserialization_struct}>({path}, {use_gzip})
                .await
                .expect(\"Marigold could not open file\")"
+            ),
+            layout: Vec::new(),
+        })
+    }
+
+    fn build_read_file_jsonapi_input(pair: Pair<Rule>) -> Result<InputFunctionNode, String> {
+        let mut inner = pair.into_inner();
+        let path = next_pair(&mut inner, "Missing path in read_file")?.as_str();
+        let deserialization_struct =
+            next_pair(&mut inner, "Missing struct type in read_file")?.as_str();
+        let infer_compression = inner.next().map(|p| p.as_str() == "true");
+        let use_gzip = Self::infer_gzip(path, infer_compression);
+
+        Ok(InputFunctionNode {
+            variability: InputVariability::Variable,
+            input_count: InputCount::Unknown,
+            code: format!(
+                "::marigold::marigold_impl::jsonapi::read_file::<{deserialization_struct}>({path}, {use_gzip}).await"
             ),
             layout: Vec::new(),
         })
@@ -1016,7 +1035,7 @@ impl PestAstBuilder {
             }),
             Rule::net_kafka_produce_fn => crate::kafka::produce(inner),
             Rule::write_file_fn => {
-                // Parse write_file(path, format[, compression=none|gz])
+                // Parse write_file(path, format[, type="..."][, compression=none|gz])
                 let mut inner_pairs = inner.into_inner();
 
                 // Extract path (quoted_string) - keep quotes for LALRPOP compatibility
@@ -1027,21 +1046,29 @@ impl PestAstBuilder {
                 let format_pair = next_pair(&mut inner_pairs, "Missing format in write_file")?;
                 let format = format_pair.as_str();
 
-                if !matches!(format, "csv" | "jsonl") {
+                if !matches!(format, "csv" | "jsonl" | "jsonapi") {
                     return Err(format!("Unsupported write_file format: {}", format));
                 }
 
-                // Extract optional compression (write_file_compression)
-                let compression = if let Some(compression_pair) = inner_pairs.next() {
-                    // compression_pair is write_file_compression, get its inner compression_type
-                    let compression_type = compression_pair
+                // Extract the optional type and compression
+                let mut resource_type = None;
+                let mut compression = None;
+                for option in inner_pairs {
+                    let rule = option.as_rule();
+                    let value = option
                         .into_inner()
                         .next()
-                        .ok_or_else(|| "Missing compression type".to_string())?;
-                    Some(compression_type.as_str())
-                } else {
-                    None
-                };
+                        .ok_or_else(|| "Missing write_file option value".to_string())?
+                        .as_str();
+                    if rule == Rule::write_file_type {
+                        resource_type = Some(value);
+                    } else {
+                        compression = Some(value);
+                    }
+                }
+                if format != "jsonapi" && resource_type.is_some() {
+                    return Err(format!("write_file format {format} does not take `type`"));
+                }
 
                 // Determine whether to use gzip based on compression parameter or .gz extension
                 let use_gzip = match compression {
@@ -1056,6 +1083,12 @@ impl PestAstBuilder {
                 // Generate stream_prefix and stream_postfix based on compression
                 if format == "jsonl" {
                     Ok(Self::generate_write_file_jsonl(path, use_gzip))
+                } else if format == "jsonapi" {
+                    Ok(Self::generate_write_file_jsonapi(
+                        path,
+                        use_gzip,
+                        resource_type,
+                    ))
                 } else if use_gzip {
                     Self::generate_write_file_with_gzip(path)
                 } else {
@@ -1081,6 +1114,23 @@ impl PestAstBuilder {
           writer.write_all(stream_to_write)
         }"
             .to_string(),
+            returning: false,
+        }
+    }
+
+    /// `path` and `resource_type` are quoted strings.
+    fn generate_write_file_jsonapi(
+        path: &str,
+        gzip: bool,
+        resource_type: Option<&str>,
+    ) -> OutputFunctionNode {
+        let resource_type = match resource_type {
+            Some(t) => format!("Some({t})"),
+            None => "None".to_string(),
+        };
+        OutputFunctionNode {
+            stream_prefix: "::marigold::marigold_impl::jsonapi::write_file(".to_string(),
+            stream_postfix: format!(", {path}, {gzip}, {resource_type})"),
             returning: false,
         }
     }

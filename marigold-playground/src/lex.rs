@@ -82,6 +82,7 @@ const KEYWORDS: &[&str] = &[
     "impl",
     "in",
     "infer_compression",
+    "jsonapi",
     "jsonl",
     "kafka",
     "key",

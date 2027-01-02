@@ -54,10 +54,12 @@ pub use tokio_util::compat::TokioAsyncWriteCompatExt;
 #[cfg(feature = "io")]
 pub mod writer;
 
-#[cfg(feature = "net")]
-pub mod net;
 #[cfg(feature = "json")]
 pub mod json;
+#[cfg(feature = "json")]
+pub mod jsonapi;
+#[cfg(feature = "net")]
+pub mod net;
 
 #[cfg(feature = "io")]
 pub mod jsonl;
