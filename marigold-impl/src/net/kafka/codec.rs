@@ -15,6 +15,8 @@ use serde::Serialize;
 
 use crate::json::{encode_line, Element, Elements, Framing};
 use crate::jsonapi::{DocumentReader, DocumentWriter};
+#[cfg(feature = "protobuf")]
+use crate::protobuf::Message;
 
 /// Turns the payload of one message into items. A payload may hold any number of items.
 pub trait Decode: Send + Sync + 'static {
@@ -116,7 +118,8 @@ format_types!(
 
 #[cfg(feature = "protobuf")]
 format_types!(
-    /// Protocol Buffers, as laid out by [`crate::protobuf`]. A message holds one item.
+    /// Protocol Buffers, as laid out by [`crate::protobuf`]. A message holds one item,
+    /// which has to be a [`crate::protobuf::Message`]: its field numbers are explicit.
     Protobuf,
 );
 
@@ -302,7 +305,7 @@ impl<T: Serialize + Sync> Encode<T> for JsonApi {
 }
 
 #[cfg(feature = "protobuf")]
-impl<T: DeserializeOwned + Send + 'static> Decode for Protobuf<T> {
+impl<T: Message + DeserializeOwned + Send + 'static> Decode for Protobuf<T> {
     type Item = T;
 
     fn decode(
@@ -316,7 +319,7 @@ impl<T: DeserializeOwned + Send + 'static> Decode for Protobuf<T> {
 }
 
 #[cfg(feature = "protobuf")]
-impl<T: Serialize + Sync> Encode<T> for Protobuf {
+impl<T: Message + Serialize + Sync> Encode<T> for Protobuf {
     const BATCHES: bool = false;
 
     fn encode<'a>(
@@ -396,6 +399,14 @@ mod tests {
     struct Row {
         id: u32,
         name: String,
+    }
+
+    #[cfg(feature = "protobuf")]
+    impl Message for Row {
+        const FIELDS: &'static [crate::protobuf::Field] = &[
+            crate::protobuf::Field::new(1),
+            crate::protobuf::Field::new(2),
+        ];
     }
 
     fn rows() -> Vec<Row> {

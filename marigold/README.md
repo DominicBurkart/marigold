@@ -241,8 +241,8 @@ fields are declared never changes what is sent. Numbers are 1 to 536870911,
 without 19000 to 19999, and each is used once per struct. Enum values in a
 message are numbered the same way, as in `enum Level { Low = 0, High = 1 }` or
 `Low = "low" = 0` for an enum which is also read from CSV; one of them has to be
-0, and the enum cannot have a `default` variant. Structs which are not sent over
-gRPC need no numbers. A Rust type declared outside the program is sent by
+0, and the enum cannot have a `default` variant. The same holds for Kafka's
+`protobuf` format. Structs which are not sent as protobuf need no numbers. A Rust type declared outside the program is sent by
 implementing `marigold::marigold_impl::protobuf::Message`.
 
 The target is `host:port/package.Service/Method`; `:port` alone listens on
@@ -554,6 +554,8 @@ std.net.kafka.consume("localhost:9092", "orders", json<Order>, until=end)
     .std.net.kafka.produce("localhost:9092", "orders-parquet", parquet, batch=1000)
 ```
 
+- `protobuf` needs a number on every field, as gRPC does: `struct Order { id:
+  i32 = 1, total: i32 = 2 }`.
 - `batch=N` puts up to N consecutive items with the same key in a message, for
   every format but `bytes` and `protobuf`. A message waits until it is full or
   the stream ends, with no time limit.

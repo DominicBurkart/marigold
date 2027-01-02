@@ -303,7 +303,7 @@ async fn protobuf_structs_go_round() {
     }
     reset_topics(&["marigold-m-protobuf"]);
     m!(
-        struct Order { id: i32, item: string_8 }
+        struct Order { id: i32 = 1, item: string_8 = 2 }
         fn order(id: i32) -> Order {
             Order { id: id, item: ::marigold::marigold_impl::arrayvec::ArrayString::from("a,\"b").unwrap() }
         }
@@ -313,7 +313,7 @@ async fn protobuf_structs_go_round() {
     .await;
 
     let records: Vec<String> = m!(
-        struct Order { id: i32, item: string_8 }
+        struct Order { id: i32 = 1, item: string_8 = 2 }
         fn seen(r: ::marigold::marigold_impl::net::kafka::Record<Order>) -> String {
             format!("{} {} {}", r.offset, r.value.id, r.value.item)
         }
