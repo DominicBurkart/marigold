@@ -82,6 +82,7 @@ pub mod bound_resolution;
 pub mod complexity;
 pub mod diagnostics;
 pub mod emit;
+mod http;
 #[cfg(feature = "otel")]
 pub mod instrument;
 pub mod line_index;
@@ -317,6 +318,20 @@ pub use node_ids::{NodeId, NodeInfo, NodeKind};
 /// ```
 pub fn marigold_node_ids(s: &str, program: &str) -> Vec<NodeInfo> {
     node_ids::node_infos(s, program)
+}
+
+/// The features of the `marigold` crate, beyond `tokio` and `io`, that the code generated
+/// for a program needs. A program which does not parse needs none.
+///
+/// ```
+/// use marigold_grammar::marigold_required_features;
+///
+/// assert!(marigold_required_features("range(0, 5).return").is_empty());
+/// let src = "range(0, 5).std.net.http.publish(\"127.0.0.1:8080\", json)";
+/// assert_eq!(marigold_required_features(src), ["net-http-server"]);
+/// ```
+pub fn marigold_required_features(s: &str) -> Vec<&'static str> {
+    http::required_features(s)
 }
 
 /// Complexity of every variable declaration and output stream, with its name and source range.

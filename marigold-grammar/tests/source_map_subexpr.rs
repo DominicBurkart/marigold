@@ -57,7 +57,14 @@ fn is_stmt_kind(k: K) -> bool {
 fn is_input(k: K) -> bool {
     matches!(
         k,
-        K::InputRange | K::InputReadFile | K::InputSelectAll | K::InputVariable
+        K::InputRange | K::InputReadFile | K::InputHttpServe | K::InputSelectAll | K::InputVariable
+    )
+}
+
+fn is_output(k: K) -> bool {
+    matches!(
+        k,
+        K::OutputWriteFile | K::OutputHttpPublish | K::OutputHttpRespond
     )
 }
 
@@ -189,6 +196,13 @@ fn check_input_text(kind: K, slice: &str, text: &str) {
             };
             assert_eq!(text, expected);
         }
+        K::InputHttpServe => {
+            assert!(
+                text.starts_with("::marigold::marigold_impl::net::http::server::"),
+                "{slice}: {text}"
+            );
+            assert!(text.ends_with(").await"), "{slice}: {text}");
+        }
         K::InputReadFile => {
             let (_, a) = call_parts(slice);
             let path = a[0];
@@ -268,11 +282,14 @@ fn check_chain_gap(
                 ".",
                 "source gap between {prev:?} and {s:?}"
             );
-            assert_eq!(
-                gtext(g, s),
-                expected_fn_text(s.kind, stext(src, s)),
-                "{s:?}"
-            );
+            let text = gtext(g, s);
+            // A stage on a stream of requests keeps each request's reply handle.
+            if s.kind == K::StreamMap && text.starts_with("map(|exchange|") {
+                let (_, a) = call_parts(stext(src, s));
+                assert_eq!(text, format!("map(|exchange| exchange.map({}))", a[0]));
+            } else {
+                assert_eq!(text, expected_fn_text(s.kind, stext(src, s)), "{s:?}");
+            }
         }
         if is_input(s.kind) && s.kind != K::InputSelectAll {
             check_input_text(s.kind, stext(src, s), gtext(g, s));
@@ -328,7 +345,7 @@ fn check_statement_layout(src: &str, g: &GeneratedProgram, i: usize) {
             };
             let (mut chain, mut prefix, mut postfix) = (Vec::new(), None, None);
             for &k in &kids {
-                if segs[k].kind == K::OutputWriteFile {
+                if is_output(segs[k].kind) {
                     if chain.is_empty() {
                         assert!(prefix.replace(k).is_none(), "two setup regions");
                     } else {
@@ -388,11 +405,20 @@ fn check_statement_layout(src: &str, g: &GeneratedProgram, i: usize) {
                 let (p, q) = (&segs[p], &segs[q]);
                 assert_eq!(p.source, q.source, "both regions come from the same call");
                 let call = stext(src, p);
+                let (pt, qt) = (gtext(g, p), gtext(g, q));
+                if p.kind != K::OutputWriteFile {
+                    assert_eq!(pt, "{ let stream_to_write = ");
+                    assert!(
+                        qt.starts_with("; ::marigold::marigold_impl::net::http::server::"),
+                        "{qt}"
+                    );
+                    assert!(qt.ends_with('}'), "{qt}");
+                    return;
+                }
                 assert!(
                     call.starts_with("write_file(") && call.ends_with(')'),
                     "{call}"
                 );
-                let (pt, qt) = (gtext(g, p), gtext(g, q));
                 let path = call_parts(call).1[0].to_string();
                 assert!(pt.starts_with('{'), "{pt}");
                 assert!(
@@ -585,7 +611,7 @@ fn assert_nested(src: &str, g: &GeneratedProgram) {
                     is_input(c.kind) || is_stream_fn(c.kind)
                 }
                 K::NonReturningStream => {
-                    is_input(c.kind) || is_stream_fn(c.kind) || c.kind == K::OutputWriteFile
+                    is_input(c.kind) || is_stream_fn(c.kind) || is_output(c.kind)
                 }
                 K::InputSelectAll => c.kind == K::SelectAllBranch,
                 K::Function => matches!(c.kind, K::FunctionSignature | K::FunctionBody),
@@ -1705,6 +1731,11 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "read_file(",
     ),
     (
+        "net_http_serve_input",
+        "std.net.http.serve(\":1\").post(\"/\", bytes).ack().return",
+        "std.net.http.serve(",
+    ),
+    (
         "select_all_input",
         "select_all(range(0, 3)).return",
         "select_all(",
@@ -1753,6 +1784,16 @@ const COVERAGE: &[(&str, &str, &str)] = &[
         "write_file(",
     ),
     ("return_fn", "range(0, 3).return", "return"),
+    (
+        "net_http_publish_fn",
+        "range(0, 3).std.net.http.publish(\":1\", json)",
+        "std.net.http.publish(",
+    ),
+    (
+        "net_http_respond_fn",
+        "std.net.http.serve(\":1\").post(\"/\", bytes).respond(bytes)",
+        "respond(",
+    ),
 ];
 
 /// Names of the alternatives of the grammar rule `rule_name`, read from `marigold.pest`.
@@ -1820,7 +1861,7 @@ fn every_grammar_alternative_produces_its_segment_kind() {
                     .iter()
                     .filter(|s| s.kind == kind && stext(program, s).starts_with(starts))
                     .count();
-                let expected = if kind == K::OutputWriteFile { 2 } else { 1 };
+                let expected = if is_output(kind) { 2 } else { 1 };
                 assert_eq!(found, expected, "{rule}: {program:?}");
             }
             None => {
@@ -2432,14 +2473,15 @@ fn dot(w1: &str, w2: &str) -> String {
 }
 
 fn arb_leaf_input() -> impl Strategy<Value = String> {
-    (0u8..4, 0u32..9, ws(), ws()).prop_map(|(k, n, w1, w2)| match k {
+    (0u8..5, 0u32..9, ws(), ws()).prop_map(|(k, n, w1, w2)| match k {
         0 => format!("range({w1}{n},{w2}{})", n + 3),
         1 => format!("range({n},{w1}={w2}{})", n + 3),
         2 => format!("read_file({w1}\"in{n}.csv\"{w2},csv,struct=R{n})"),
-        _ => format!(
+        3 => format!(
             "read_file(\"in{n}.csv.gz\",{w1}csv,struct=R{n}{w2},{w1}infer_compression={})",
             n % 2 == 0
         ),
+        _ => format!("std.net.http.serve({w1}\":{n}\"{w2}).post(\"/\",{w1}bytes).ack()"),
     })
 }
 
@@ -2489,12 +2531,13 @@ fn arb_chain() -> impl Strategy<Value = String> {
 }
 
 fn arb_output() -> impl Strategy<Value = String> {
-    (0u8..6, 0u32..5).prop_map(|(k, n)| match k {
+    (0u8..7, 0u32..5).prop_map(|(k, n)| match k {
         0 | 1 => "return".to_string(),
         2 => format!("write_file(\"o{n}.csv\", csv)"),
         3 => format!("write_file(\"o{n}.csv.gz\",csv)"),
         4 => format!("write_file( \"\u{65e5}{n}.csv\" , csv , compression=gz )"),
-        _ => format!("write_file(\"o{n}.csv\", csv, compression=none)"),
+        5 => format!("write_file(\"o{n}.csv\", csv, compression=none)"),
+        _ => format!("std.net.http.publish(\":{n}\", json)"),
     })
 }
 
@@ -2595,6 +2638,10 @@ fn arb_program2() -> impl Strategy<Value = String> {
                     }
                     s
                 }),
+            1 => (0usize..3, ws()).prop_map(|(maps, w)| {
+                let maps = format!("{w}.map(f)").repeat(maps);
+                format!("std.net.http.serve(\":1\").post(\"/\", bytes){maps}{w}.respond(bytes)")
+            }),
             2 => arb_struct(i).boxed(),
             2 => arb_enum(i).boxed(),
             2 => arb_fn_decl(i).boxed(),

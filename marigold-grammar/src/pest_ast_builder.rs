@@ -78,7 +78,12 @@ impl PestAstBuilder {
                 // Collect stream functions
                 while let Some(next) = inner.peek() {
                     if next.as_rule() == Rule::stream_function {
-                        funs.push(Self::build_stream_function(inner.next().unwrap())?);
+                        let stage = inner.next().unwrap();
+                        funs.push(if inp.request {
+                            crate::http::request_stage(stage)?
+                        } else {
+                            Self::build_stream_function(stage)?
+                        });
                     } else if next.as_rule() == Rule::output_function {
                         break;
                     } else {
@@ -87,8 +92,9 @@ impl PestAstBuilder {
                 }
 
                 // Get output function (should be last)
-                let out =
-                    Self::build_output_function(next_pair(&mut inner, "Missing output function")?)?;
+                let out = next_pair(&mut inner, "Missing output function")?;
+                crate::http::check_output(inp.request, &out)?;
+                let out = Self::build_output_function(out)?;
 
                 Ok(TypedExpression::from(UnnamedStreamNode {
                     inp_and_funs: InputAndMaybeStreamFunctions { inp, funs },
@@ -112,8 +118,9 @@ impl PestAstBuilder {
                 }
 
                 // Get output function (should be last)
-                let out =
-                    Self::build_output_function(next_pair(&mut inner, "Missing output function")?)?;
+                let out = next_pair(&mut inner, "Missing output function")?;
+                crate::http::check_output(false, &out)?;
+                let out = Self::build_output_function(out)?;
 
                 Ok(TypedExpression::from(NamedStreamNode {
                     stream_variable,
@@ -141,6 +148,7 @@ impl PestAstBuilder {
             Rule::input_function => {
                 // var = input_function.stream_function*
                 let inp = Self::build_input_function(second)?;
+                crate::http::reject_requests(&inp, "a stream variable")?;
                 let mut funs = Vec::new();
 
                 // Collect stream functions
@@ -627,6 +635,7 @@ impl PestAstBuilder {
         match inner.as_rule() {
             Rule::range_input => Self::build_range_input(inner),
             Rule::read_file_csv_input => Self::build_read_file_csv_input(inner),
+            Rule::net_http_serve_input => crate::http::server_input(inner),
             Rule::select_all_input => Self::build_select_all_input(inner),
             _ => Err(format!("Unknown input function: {:?}", inner.as_rule())),
         }
@@ -675,6 +684,7 @@ impl PestAstBuilder {
                 input_count: InputCount::Known(count),
                 code: range_expr,
                 layout: Vec::new(),
+                request: false,
             })
         } else {
             let enum_name = first.as_str();
@@ -683,6 +693,7 @@ impl PestAstBuilder {
                 input_count: InputCount::Enum(enum_name.to_string()),
                 code: format!("::marigold::marigold_impl::futures::stream::iter({enum_name}::__marigold_variants())"),
                 layout: Vec::new(),
+                request: false,
             })
         }
     }
@@ -745,6 +756,7 @@ impl PestAstBuilder {
             input_count: InputCount::Unknown,
             code,
             layout: Vec::new(),
+            request: false,
         })
     }
 
@@ -789,6 +801,7 @@ impl PestAstBuilder {
             input_count,
             code: emit.s,
             layout: emit.pieces,
+            request: false,
         })
     }
 
@@ -801,6 +814,7 @@ impl PestAstBuilder {
         let inp = Self::build_input_function(inner.next().ok_or_else(|| {
             "Missing input function in input_and_maybe_stream_functions".to_string()
         })?)?;
+        crate::http::reject_requests(&inp, "select_all")?;
 
         let mut funs = Vec::new();
         for item in inner {
@@ -995,6 +1009,8 @@ impl PestAstBuilder {
                 stream_postfix: "".to_string(),
                 returning: true,
             }),
+            Rule::net_http_publish_fn => crate::http::publish(inner),
+            Rule::net_http_respond_fn => crate::http::respond(inner),
             Rule::write_file_fn => {
                 // Parse write_file(path, format[, compression=none|gz])
                 let mut inner_pairs = inner.into_inner();

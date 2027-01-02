@@ -113,6 +113,71 @@ they arrive, so the order across streams is unspecified.
 matches the installed CLI version. To build against a local checkout instead,
 set `MARIGOLD_WORKSPACE_PATH` to the checkout's `marigold` crate directory.
 
+### HTTP server
+
+Everything which touches the network lives under `std.net` and is written with
+its full path. `marigold run` enables what a program uses; with the `m!` macro,
+use the `net-http-server` feature of `marigold` and a Tokio runtime. There are no
+sockets on WebAssembly, where enabling the feature is a compile error.
+
+```marigold
+struct Greeting {
+    name: string_64,
+}
+
+struct Reply {
+    letters: usize,
+}
+
+fn count(g: Greeting) -> Reply { Reply { letters: g.name.len() } }
+
+std.net.http.serve("127.0.0.1:8080")
+    .post("/count", json<Greeting>)
+    .map(count)
+    .respond(json)
+```
+
+```sh
+curl -d '{"name":"marigold"}' http://127.0.0.1:8080/count
+```
+
+`std.net.http.serve(address, ...)` listens, and `.post(path, codec)`, `.put` or
+`.patch` chooses the requests to consume. The codec is `bytes`, `json<Type>` or
+`csv<Type>`. There are two ways to continue:
+
+* **Answer each caller.** Each request is one item, which may go through `map`
+  stages and must end in `.respond(json)` or `.respond(bytes)`, optionally with
+  `status=201`. Other stages are errors, because they would leave a request
+  without an answer.
+* **Acknowledge and process.** After `.ack()` each caller gets `200` once its
+  body is queued, and the items are ordinary `Result`s which any stage and output
+  accept. A `csv` body (with a header row) gives one item per record, and a `json`
+  body one per element of an array, or the single value. `csv` needs `.ack()`.
+
+`.std.net.http.publish(address, format, ...)` is an output which serves the
+stream as the response body of a `GET` request, as `bytes`, `csv` rows or one
+`json` array. It consumes nothing until its callers are connected, sends each of
+them every item, and stops when the stream ends. Later callers get `409`.
+
+| option | where | meaning | default |
+| --- | --- | --- | --- |
+| `tls=std.net.tls.cert_files("c.pem", "k.pem")` | `serve`, `publish` | serve `https` | plain `http` |
+| `version=1.1` | `serve`, `publish` | the HTTP version | 1.1 |
+| `max_requests=N` | `serve` | end the stream after N requests | never ends |
+| `max_in_flight=N` | `serve` | requests handled at once | 1024 |
+| `timeout=30s` | `serve` | deadline for each request (`s` or `ms`) | 30 s |
+| `max=64kb` | route | largest body (`kb`, `mb` or bytes) | 64 KiB |
+| `path="/x"` | `publish` | the only path served | `/` |
+| `callers=N` | `publish` | callers to wait for before starting | 1 |
+
+A body which does not decode gets `400` and none of it is used; a body which is
+too large gets `413`, another path `404`, another method `405`, a missed
+deadline `408` or `504`, and requests after the last one `503`.
+
+The address is a `host:port` to bind; `:8080` means every IPv4 interface. There
+is no authentication. A server which cannot start (the port is taken, or the
+certificate does not load) prints why to standard error and ends its stream.
+
 ### Static Analysis
 
 Marigold can statically analyze your program's complexity:

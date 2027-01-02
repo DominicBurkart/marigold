@@ -274,12 +274,14 @@ stream_variable_declaration = {
 // 1. **range(start, end)**: Generate integers from start (inclusive) to end (exclusive)
 // 2. **read_file(path, csv, struct=Type)**: Read CSV file with deserialization
 // 3. **select_all(stream1, stream2, ...)**: Combine multiple streams into one
+// 4. **std.net.http.serve(address).post(path, codec)**: Receive HTTP requests
 //
 // All input functions are async and produce Futures streams.
 
 input_function = {
     range_input |
     read_file_csv_input |
+    net_http_serve_input |
     select_all_input
 }
 
@@ -314,6 +316,58 @@ read_file_csv_input = {
     "read_file(" ~ quoted_string ~ "," ~ "csv" ~ "," ~ "struct" ~ "=" ~ free_text_identifier ~
     ("," ~ "infer_compression" ~ "=" ~ boolean_value)? ~ ")"
 }
+
+// === std.net.http server ===
+//
+// Built-ins of `std.net` are written with their full path.
+//
+// std.net.http.serve(address[, option]*).METHOD(path, codec[, max=SIZE])[.ack()]
+//   METHOD: post, put or patch. codec: bytes, json<Type> or csv<Type>.
+//   With `.ack()` every caller gets 200 once its body is queued, and the items are
+//   Result<Type or Vec<u8>, Error>. Without it each item is a request: it may only be
+//   followed by `map` stages and must end in `.respond(..)`.
+// std.net.http.publish(address, format[, option]*)
+//   An output: the stream is served as the response body of GET requests.
+//
+// Examples:
+//   std.net.http.serve("127.0.0.1:8080").post("/greet", json<Greeting>).map(greet).respond(json)
+//   std.net.http.serve(":8080", max_requests=10).post("/rows", csv<Row>).ack().ok().return
+//   range(0, 10).std.net.http.publish("127.0.0.1:8081", json)
+net_http_serve_input = {
+    "std" ~ "." ~ "net" ~ "." ~ "http" ~ "." ~ "serve" ~ "(" ~ quoted_string ~
+    ("," ~ http_listen_option)* ~ ")" ~
+    "." ~ http_route_method ~ "(" ~ quoted_string ~ "," ~ http_body_codec ~
+    ("," ~ http_route_option)* ~ ")" ~
+    ("." ~ http_ack)?
+}
+
+http_route_method = @{ ("post" | "put" | "patch") ~ !(ASCII_ALPHANUMERIC | "_") }
+http_body_codec = { http_bytes | http_codec_name ~ "<" ~ http_codec_type ~ ">" }
+http_bytes = @{ "bytes" ~ !(ASCII_ALPHANUMERIC | "_") }
+http_codec_name = @{ ("json" | "csv") ~ !(ASCII_ALPHANUMERIC | "_") }
+http_codec_type = { type_identifier }
+http_ack = { "ack" ~ "(" ~ ")" }
+
+http_listen_option = {
+    http_version | http_tls | http_max_requests | http_max_in_flight | http_timeout
+}
+http_route_option = { http_max }
+http_publish_option = { http_path | http_version | http_tls | http_callers }
+
+http_path = { "path" ~ "=" ~ quoted_string }
+http_version = { "version" ~ "=" ~ http_version_number }
+http_version_number = @{ ("1.1" | "1") ~ !(ASCII_ALPHANUMERIC | ".") }
+http_tls = {
+    "tls" ~ "=" ~ "std" ~ "." ~ "net" ~ "." ~ "tls" ~ "." ~ "cert_files" ~ "(" ~
+    quoted_string ~ "," ~ quoted_string ~ ")"
+}
+http_max_requests = { "max_requests" ~ "=" ~ number }
+http_max_in_flight = { "max_in_flight" ~ "=" ~ number }
+http_timeout = { "timeout" ~ "=" ~ duration }
+http_max = { "max" ~ "=" ~ byte_size }
+http_callers = { "callers" ~ "=" ~ number }
+duration = @{ ASCII_DIGIT+ ~ ("ms" | "s") ~ !(ASCII_ALPHANUMERIC | "_") }
+byte_size = @{ ASCII_DIGIT+ ~ ("kb" | "mb")? ~ !(ASCII_ALPHANUMERIC | "_") }
 
 // select_all(stream1, stream2, ...) - Combine multiple streams
 // Merges multiple input streams into one, allowing them to run concurrently.
@@ -429,11 +483,28 @@ ok_or_panic_fn = { "ok_or_panic()" }
 //
 // 1. **return**: Return items from the stream as the program result
 // 2. **write_file**: Write items to a file (no return value)
+// 3. **std.net.http.publish**: Serve items to HTTP callers (no return value)
+// 4. **respond**: Answer the requests of a std.net.http.serve route
 
 output_function = {
     return_fn |
-    write_file_fn
+    write_file_fn |
+    net_http_publish_fn |
+    net_http_respond_fn
 }
+
+net_http_publish_fn = {
+    "std" ~ "." ~ "net" ~ "." ~ "http" ~ "." ~ "publish" ~ "(" ~ quoted_string ~ "," ~
+    http_publish_format ~ ("," ~ http_publish_option)* ~ ")"
+}
+http_publish_format = @{ ("bytes" | "csv" | "json") ~ !(ASCII_ALPHANUMERIC | "_") }
+
+// respond(json) or respond(bytes) answers each request of a std.net.http.serve route.
+net_http_respond_fn = {
+    "respond" ~ "(" ~ http_respond_format ~ ("," ~ http_status)? ~ ")"
+}
+http_respond_format = @{ ("bytes" | "json") ~ !(ASCII_ALPHANUMERIC | "_") }
+http_status = { "status" ~ "=" ~ number }
 
 // return - Return stream items as output
 // Returns Stream<T> as the result of the async block

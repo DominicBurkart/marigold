@@ -97,6 +97,11 @@ impl SpanIndex {
                         index.push_reference(&target, ReferenceSource::ReadFileStruct, expr_index);
                     }
                 }
+                Rule::http_codec_type => {
+                    if let Some(target) = pair.into_inner().next() {
+                        index.push_reference(&target, ReferenceSource::ReadFileStruct, expr_index);
+                    }
+                }
                 Rule::range_input => {
                     let mut inner = pair.into_inner();
                     if let (Some(name), None) = (inner.next(), inner.next()) {
