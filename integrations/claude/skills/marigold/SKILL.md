@@ -52,11 +52,14 @@ structs normally live in the Rust code around the program.
   reported. Fix those and check again.
 
 Ignore these information diagnostics only when the name is a Rust item
-in scope inside `m!()`; otherwise fix it. `marigold check` exits 0 for
-warnings and information and 1 on any error, and, if the MCP server is
-registered, `marigold_check` returns `ok: true` with `error_count`,
-`warning_count` and `info_count`, so read the diagnostics, not just the ok or
-error counts.
+in scope inside `m!()`; otherwise fix it. A `marigold check` that exits 0
+does NOT mean the program compiles: an undefined function is
+`information[undefined-fn]` and exit 0, and `marigold build` then fails with
+E0425. Use `marigold build` (below) to learn whether a program compiles.
+`marigold check` exits 0 for warnings and information and 1 on any error,
+and, if the MCP server is registered, `marigold_check` returns `ok: true` with
+`error_count`, `warning_count` and `info_count`, so read the diagnostics, not
+just the ok or error counts.
 
 ## Complexity
 
@@ -77,7 +80,37 @@ clicking code on one side marks the code it came from or produced on the other,
 and `#seg=N`, `#src=A-B` and `#gen=A-B` in the address link to a segment or a
 byte range, so the page can be shared. If the program does not compile, stdout
 stays empty and the errors go to stderr as `marigold check` prints them. Offsets
-refer to the file as it is on disk, not to the text `m!()` sees. The output of
-the `cargo install marigold -F cli` build matches `marigold run`; a build with
-`-F cli,tokio` generates different code. UNVERIFIED: no test runs
-`marigold run` or compiles the emitted code, so neither claim is proven.
+refer to the file as it is on disk, not to the text `m!()` sees.
+`marigold build` and `marigold run` compile exactly this output. A build with
+`-F cli,tokio` prints different (parallel) code.
+
+## Compile errors
+
+`marigold build -u --format json <file>` compiles the program without running
+it and maps every rustc diagnostic back to the Marigold source; `-u` skips
+optimizations, which is much faster (the first build also compiles the
+dependencies, so allow minutes). Run it after `marigold check` is clean.
+Exit status 0 means the program compiles, 1 that it does not, 2 that the file
+could not be read or cargo failed for another reason. `marigold run <file>`
+builds the same way and then runs the program; its stdout is only what the
+program prints.
+
+With `--format json`, stdout is one JSON document, or nothing (a syntax error
+is reported on stderr as `marigold check` prints it, and nothing is built).
+Each entry of `diagnostics` has an `id` (`d1`), the rustc `code`, a `title`,
+`location.range` (byte offsets and 1-based line and column in the Marigold
+file; `location.precision` says how exact it is) and `disclosure.next`: the
+commands that show more of that diagnostic. Follow `disclosure.next` instead
+of guessing flags: each `command` runs as printed (for a program read from
+stdin it names `FILE`; save the program to a file first). The same flags work
+on `marigold build` and `marigold run`: `--only d1,d3`, `--detail
+summary|snippet|context|raw`, `--limit N`, `--show-noise`, `--color`.
+
+A runtime panic in a program started by `marigold run` is not mapped: it
+prints a position in the generated file `src/gen.rs`, and the exit status is
+101. A program's own exit status 1 or 2 is indistinguishable from the tool's.
+
+Comments (`// ...` and nested `/* ... */`) are accepted by every command,
+outside function bodies. Lints that the generated glue would raise are
+allowed, and so are your own `unused_imports` and `unused_mut` inside a `fn`
+body; other lints (`unused_variables`, for one) are reported.

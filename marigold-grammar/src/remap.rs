@@ -1435,7 +1435,34 @@ impl Remapper<'_> {
         if !self.is_consistent(s, a, b) {
             return Err(UnmappedReason::StaleGeneratedFile);
         }
+        if self.runs_to_end_of_file(a, b) {
+            return self.classify(a, a + self.opening_delimiter_len(a));
+        }
         self.classify(a, b)
+    }
+
+    /// Whether `[a, b)` is a span that rustc's lexer made for an unterminated string or block
+    /// comment: it starts at the opening delimiter and runs to the end of the generated file.
+    fn runs_to_end_of_file(&self, a: usize, b: usize) -> bool {
+        let rust = &self.program.rust;
+        a < b
+            && b == rust.len()
+            && rust.ends_with('\n')
+            && [
+                "\"", "/*", "r\"", "r#", "b\"", "br\"", "br#", "c\"", "cr\"", "cr#",
+            ]
+            .iter()
+            .any(|opener| rust[a..].starts_with(opener))
+    }
+
+    /// The length of what opens the unterminated token at `a`: `/*` or one character.
+    fn opening_delimiter_len(&self, a: usize) -> usize {
+        let rest = &self.program.rust[a..];
+        if rest.starts_with("/*") {
+            2
+        } else {
+            rest.chars().next().map_or(0, char::len_utf8)
+        }
     }
 
     /// Build a [`MappedSpan`] from a placement; callers add `raw`, `via_macro` and `suggestion`.
@@ -1546,13 +1573,29 @@ impl Remapper<'_> {
         }
     }
 
+    /// The number of scalar values in the generated file's line `line`, without its `\n`.
+    fn line_width(&self, line: usize) -> usize {
+        let (content, _) = self.generated_line(line);
+        let content = content.strip_suffix('\r').unwrap_or(content);
+        content.chars().count()
+            + if line == 0 {
+                self.prefix_tail.chars().count()
+            } else {
+                0
+            }
+    }
+
     /// Step 3: do rustc's line, column and text agree with the generated code at `[a, b)`?
     fn is_consistent(&self, s: &RustcSpan, a: usize, b: usize) -> bool {
-        let (first, last) = (self.rust_line(a), self.rust_line(b));
-        let (column_a, column_b) = (
-            self.generated_column(first, a),
-            self.generated_column(last, b),
-        );
+        let eof = self.runs_to_end_of_file(a, b);
+        let first = self.rust_line(a);
+        let last = self.rust_line(if eof { b - 1 } else { b });
+        let column_a = self.generated_column(first, a);
+        let column_b = if eof {
+            self.line_width(last) + 2
+        } else {
+            self.generated_column(last, b)
+        };
         let reported = [s.line_start, s.line_end, s.column_start, s.column_end];
         if reported.iter().any(|&n| n != 0)
             && reported
@@ -1578,14 +1621,7 @@ impl Remapper<'_> {
         if first == last {
             return head.highlight_end == column_b;
         }
-        let (content, _) = self.generated_line(first);
-        let content = content.strip_suffix('\r').unwrap_or(content);
-        let width = content.chars().count()
-            + if first == 0 {
-                self.prefix_tail.chars().count()
-            } else {
-                0
-            };
+        let width = self.line_width(first);
         let tail = &s.text[s.text.len() - 1];
         head.highlight_end == width + 1
             && self.line_text_matches(last, &tail.text)

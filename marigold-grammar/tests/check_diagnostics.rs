@@ -1005,3 +1005,217 @@ fn redeclaration_errors_are_capped_with_one_summary() {
     );
     assert_eq!(diags.len(), 51);
 }
+
+#[test]
+fn syntax_errors_say_what_was_expected_in_words_not_in_rule_names() {
+    let cases: &[(&str, &str)] = &[
+        (
+            "range(0, 3).map(double).retur",
+            "expected a stream function such as `.map(f)` or an output function (`.return` or `.write_file(...)`)",
+        ),
+        ("range(0, 3).filter(f).", "expected a stream function such as"),
+        ("7", "expected a stream, a stream variable, a struct, an enum or a fn"),
+        ("struct { a: i32 }", "expected a name"),
+        ("x = ", "expected a name or an input such as `range(0, 10)`"),
+        ("range(0 3).return", "expected a name"),
+    ];
+    for (src, wanted) in cases {
+        let diags = marigold_check(src);
+        let error = diags
+            .iter()
+            .find(|d| d.code == "syntax-error")
+            .unwrap_or_else(|| panic!("{src:?}: {diags:?}"));
+        assert!(
+            error.message.contains(wanted),
+            "{src:?}: {:?} should contain {wanted:?}",
+            error.message
+        );
+    }
+}
+
+#[test]
+fn no_grammar_rule_name_reaches_a_syntax_error_message() {
+    let broken = [
+        "range(0, 3).map(double",
+        "range(0 3).return",
+        "x = ",
+        "struct { a: i32 }",
+        "range(0,3).map(.return",
+        "enum E {",
+        "fn f( -> i32 { 1 }",
+        "struct S { a: int[1, ] }",
+        "range(0, 3).write_file(\"o.csv\", csv, compression=zip)",
+        "read_file(\"a.csv\", csv, struct=).return",
+        "select_all(range(0, 3)",
+        "x = range(0, 3)\nx.",
+        "enum E { A = }",
+        "range(0, =).return",
+    ];
+    for src in broken {
+        for d in marigold_check(src)
+            .iter()
+            .filter(|d| d.code == "syntax-error")
+        {
+            let outside_code: String = d
+                .message
+                .split('`')
+                .step_by(2)
+                .collect::<Vec<_>>()
+                .join(" ");
+            for word in outside_code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {
+                assert!(
+                    !(word.contains('_')
+                        && word.chars().all(|c| c.is_ascii_lowercase() || c == '_')),
+                    "{src:?}: the rule name `{word}` is in {:?}",
+                    d.message
+                );
+            }
+            assert!(!d.message.contains("EOI"), "{src:?}: {:?}", d.message);
+        }
+    }
+}
+
+#[test]
+fn three_or_more_expectations_are_joined_with_commas_and_a_final_or() {
+    let diags = marigold_check("struct Pair {\n    a: u32");
+    let error = diags.iter().find(|d| d.code == "syntax-error").unwrap();
+    assert_eq!(
+        error.message,
+        "expected an `int[min, max]` type, a `uint[min, max]` type, or a field type"
+    );
+    let diags = marigold_check("range(0, 3).permutations(2).return");
+    assert!(diags.iter().all(|d| d.code != "syntax-error"), "{diags:?}");
+}
+
+#[test]
+fn trailing_garbage_names_the_end_of_the_program() {
+    for src in [
+        "range(0, 3).return 7",
+        "range(0, 3).return)",
+        "range(0, 3).return }",
+    ] {
+        let diags = marigold_check(src);
+        let error = diags.iter().find(|d| d.code == "syntax-error").unwrap();
+        assert_eq!(
+            error.message,
+            "expected the end of the program or a stream, a stream variable, a struct, an enum or a fn",
+            "{src}"
+        );
+    }
+}
+
+#[test]
+fn a_block_comment_that_is_never_closed_says_so() {
+    for (src, at) in [
+        ("range(0,3).return /* x", 18),
+        ("/* outer /* inner */ range(0,3).return", 0),
+        ("range(0,3).return\n/* /*/", 18),
+    ] {
+        let diags = marigold_check(src);
+        let error = diags
+            .iter()
+            .find(|d| d.code == "syntax-error")
+            .unwrap_or_else(|| panic!("{src:?}: {diags:?}"));
+        assert_eq!(
+            error.message,
+            "this block comment is never closed (block comments nest, so every `/*` needs its own `*/`)",
+            "{src:?}"
+        );
+        assert_eq!(
+            (error.range.start, error.range.end),
+            (at, at + 2),
+            "{src:?}"
+        );
+    }
+}
+
+#[test]
+fn an_unclosed_block_comment_is_reported_wherever_pest_stops_before_it() {
+    let message = "this block comment is never closed (block comments nest, so every `/*` needs its own `*/`)";
+    for (src, at) in [
+        ("range(0, 3) /* oops\n.return", 12),
+        ("range(0, /* oops\n3).return", 9),
+        ("x = range(0, 3) /* a /* b */\nx.return", 16),
+        ("struct S { a: u8 /* open\n}", 17),
+        (
+            "fn f(x: i32) -> i32 { x } /* open\nrange(0, 3).map(f).return",
+            26,
+        ),
+        ("range(0, 3).retur // a /* in a line comment\n", 0),
+        ("range(0, 3).retur(\"a/*b\")", 0),
+        ("range(0, 3).retur /* \" */ /* open", 26),
+        ("range(0, 3).retur /* // */ /* open", 27),
+        (
+            "fn f(c: char) -> bool { c == '\"' }\nrange(0, 3).retur /* open",
+            53,
+        ),
+    ] {
+        let diags = marigold_check(src);
+        let error = diags.iter().find(|d| d.code == "syntax-error").unwrap();
+        if at == 0 {
+            assert_ne!(error.message, message, "{src:?}");
+            continue;
+        }
+        assert_eq!(error.message, message, "{src:?}");
+        assert_eq!(
+            (error.range.start, error.range.end),
+            (at, at + 2),
+            "{src:?}"
+        );
+    }
+    for src in [
+        "range(0, 3) /* closed */ .retur",
+        "x = read_file(\"a/*b\", csv, struct=S).retur",
+    ] {
+        let diags = marigold_check(src);
+        let error = diags.iter().find(|d| d.code == "syntax-error").unwrap();
+        assert_ne!(error.message, message, "{src:?}");
+    }
+}
+
+#[test]
+fn an_input_cut_off_after_range_open_paren_names_the_number_or_name_once() {
+    let diags = marigold_check("range(");
+    let error = diags.iter().find(|d| d.code == "syntax-error").unwrap();
+    assert_eq!(error.message, "expected a number or a name");
+}
+
+const NEVER_CLOSED: &str =
+    "this block comment is never closed (block comments nest, so every `/*` needs its own `*/`)";
+
+fn never_closed_at(src: &str) -> Option<usize> {
+    marigold_check(src)
+        .iter()
+        .find(|d| d.message == NEVER_CLOSED)
+        .map(|d| d.range.start)
+}
+
+#[test]
+fn the_unclosed_comment_scan_starts_at_the_error_not_at_the_start_of_the_chunk() {
+    let src = "fn f(c: char) -> bool { c == '\"' }\n/* c */ range(0, 3).retur /* open";
+    assert_eq!(never_closed_at(src), Some(src.rfind("/* open").unwrap()));
+}
+
+#[test]
+fn a_line_comment_hides_its_own_opener_but_not_a_later_line() {
+    let src = "range(0, 3).retur // c /* y\n/* open";
+    assert_eq!(never_closed_at(src), Some(src.rfind("/* open").unwrap()));
+    assert_eq!(never_closed_at("range(0, 3).retur // c /* y"), None);
+}
+
+#[test]
+fn an_unterminated_string_is_not_scanned_for_comments() {
+    assert_eq!(never_closed_at("range(0, 3).retur(\"abc /* open"), None);
+}
+
+#[test]
+fn a_quote_that_rust_lexes_differently_never_produces_a_false_never_closed() {
+    for src in [
+        "fn f(x: i32) i32 { let s = \"\\\"/*\"; x }\nrange(0, 3).map(f).return",
+        "fn f(x: i32) i32 { let c = '\"'; let s = \"/*\"; x }\nrange(0, 3).map(f).return",
+        "fn f(x: i32) -> { r#\"a\"/*\"# }\nrange(0, 3).map(f).return",
+        "fn f(x: i32) i32 { x }\nrange(0, 3).map(f).retur(\"\\\"/*\")",
+    ] {
+        assert_eq!(never_closed_at(src), None, "{src:?}");
+    }
+}

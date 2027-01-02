@@ -150,12 +150,9 @@
 //!
 //! The hints print the flags of [`flags`] after [`RenderOptions::command`]: `--only d1,d3`
 //! (comma-separated ids), `--detail summary|snippet|context|raw` (or `0`-`3`), `--limit N` and
-//! `--show-noise`. These flags are not accepted by any command-line tool yet: `marigold build`
-//! gains them in the follow-up (T6) that calls this module, and until then the hints are
-//! documentation of what the caller must implement.
-//!
-//! The command-line parser of the caller must accept exactly this grammar, so that every printed
-//! hint runs as printed:
+//! `--show-noise`. `marigold build` and `marigold run` accept them (see `marigold build
+//! --help`). The command-line parser of a caller must accept exactly this grammar, so that every
+//! printed hint runs as printed:
 //!
 //! ```text
 //! --only <id>[,<id>]...        ids are `d` and a number; the list is comma-separated, no blanks
@@ -174,7 +171,8 @@
 //!   the hints to be runnable it must carry everything the user needs to repeat the run: the
 //!   path of the file, `--format json` when the JSON output was asked for, and so on. This
 //!   module appends flags to it and does nothing else with it.
-//! * The caller owns shell quoting (T6): `command` is printed and put in the JSON as given
+//! * The caller owns shell quoting (`marigold build` quotes the file name for the shell it runs
+//!   under): `command` is printed and put in the JSON as given
 //!   (the human output only escapes control characters and folds newlines to blanks), so a
 //!   path with blanks must already be quoted in it.
 //! * Paths in rustc's text are shown as rustc wrote them: `rendered` (level `raw`), `generated.file`
@@ -1510,7 +1508,11 @@ fn backticked(s: &str) -> Option<&str> {
 fn stage_kind(k: SegmentKind) -> bool {
     matches!(
         k,
-        SegmentKind::StreamMap | SegmentKind::StreamFilter | SegmentKind::StreamFilterMap
+        SegmentKind::StreamMap
+            | SegmentKind::StreamFilter
+            | SegmentKind::StreamFilterMap
+            | SegmentKind::StreamFold
+            | SegmentKind::StreamKeepFirstN
     )
 }
 
@@ -1572,6 +1574,8 @@ fn stage_word(k: SegmentKind) -> &'static str {
     match k {
         SegmentKind::StreamMap => "map",
         SegmentKind::StreamFilter => "filter",
+        SegmentKind::StreamFold => "fold",
+        SegmentKind::StreamKeepFirstN => "keep_first_n",
         _ => "filter_map",
     }
 }
@@ -2485,6 +2489,13 @@ impl<'a> Report<'a> {
         }
         if !hidden.is_empty() {
             text.push_str(&format!("; hidden: {}", hidden.join(", ")));
+        }
+        let filtered: usize = sel.filtered.iter().map(|&i| self.entries[i].repeats).sum();
+        if filtered > 0 {
+            text.push_str(&format!(
+                "; not selected by --only: {}",
+                plural(filtered, "diagnostic", "diagnostics")
+            ));
         }
         let mut out = vec![fit(Line::plain(text), width)];
         if approx {

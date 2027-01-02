@@ -908,7 +908,7 @@ impl PestAstBuilder {
         ));
 
         #[cfg(any(feature = "tokio", feature = "async-std"))]
-        return Ok(format!("map(|v| async move {{ if {filter_fn}(v) {{ Some(v) }} else {{ None }} }}).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)).filter_map(|v| v)"));
+        return Ok(format!("map(|v| async move {{ if {filter_fn}(v) {{ Some(v) }} else {{ None }} }}).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)).filter_map(|v| ::marigold::marigold_impl::futures::future::ready(v))"));
     }
 
     fn build_filter_map_fn(pair: Pair<Rule>) -> Result<String, String> {
@@ -918,15 +918,9 @@ impl PestAstBuilder {
             .ok_or_else(|| "Missing filter_map function".to_string())?
             .as_str();
 
-        #[cfg(not(any(feature = "tokio", feature = "async-std")))]
-        return Ok(format!(
+        Ok(format!(
             "filter_map(|v| ::marigold::marigold_impl::futures::future::ready({filter_map_fn}(v)))"
-        ));
-
-        #[cfg(any(feature = "tokio", feature = "async-std"))]
-        return Ok(format!(
-            "filter_map(|v| async move {{ {filter_map_fn}(v) }})"
-        ));
+        ))
     }
 
     fn build_permutations_fn(pair: Pair<Rule>) -> Result<String, String> {

@@ -1141,7 +1141,7 @@ fn errors_are_exactly_the_errors_of_marigold_parse() {
         "range(0,",
         "range(0, 1).retur",
         "x = range(0,3)\nrange(0,1).retur",
-        "// comment\nrange(0,1).return",
+        "/* unterminated comment\nrange(0,1).return",
         "range(Color).return",
         "enum E { A }\nrange(Nope).return",
         "struct T { f: int[10, 5] }\nrange(0,1).return",

@@ -36,8 +36,9 @@
 //! # Equality with macro-generated code
 //!
 //! Ids and content hashes depend on the program text only through the normalised text: every
-//! ASCII whitespace character outside double-quoted string literals is dropped and everything
-//! else is kept verbatim. Tokenising a program, as the `m!` macro does before it hands the text to
+//! ASCII whitespace character and every comment outside double-quoted string literals is dropped
+//! (rustc strips comments before the `m!` macro sees the program) and everything else is kept
+//! verbatim. Tokenising a program, as the `m!` macro does before it hands the text to
 //! the code generator, can change which whitespace separates tokens but never the non-whitespace
 //! characters or the contents of string literals, so the normalised text, the occurrence indices
 //! and the ordinals are identical. The ids that `marigold_parse_instrumented` embeds in generated
@@ -88,7 +89,21 @@ impl Fnv {
 fn normalise(src: &str) -> String {
     let mut out = String::with_capacity(src.len());
     let mut in_string = false;
-    for c in src.chars() {
+    let mut chars = src.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
+        if !in_string && c == '/' {
+            let rest = &src[at + 1..];
+            if rest.starts_with('/') {
+                while chars.next_if(|&(_, next)| next != '\n').is_some() {}
+                continue;
+            }
+            if rest.starts_with('*') {
+                let end = crate::sub_spans::block_comment_len(&src[at..])
+                    .map_or(src.len(), |len| at + len);
+                while chars.next_if(|&(i, _)| i < end).is_some() {}
+                continue;
+            }
+        }
         if c == '"' {
             in_string = !in_string;
         }

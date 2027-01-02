@@ -1,7 +1,7 @@
 async {
     use ::marigold::marigold_impl::*;
     let returning_stream_0 = Box::pin({use ::marigold::marigold_impl::*; ::marigold::marigold_impl::futures::prelude::stream::select_all::select_all([::marigold::marigold_impl::run_stream::run_stream(::marigold::marigold_impl::futures::stream::iter(0..10).map(|v| async move {double(v)}).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2))),
-::marigold::marigold_impl::run_stream::run_stream(::marigold::marigold_impl::futures::stream::iter(0..20).map(|v| async move { if is_even(v) { Some(v) } else { None } }).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)).filter_map(|v| v))]).map(|v| async move { if is_odd(v) { Some(v) } else { None } }).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)).filter_map(|v| v)});
+::marigold::marigold_impl::run_stream::run_stream(::marigold::marigold_impl::futures::stream::iter(0..20).map(|v| async move { if is_even(v) { Some(v) } else { None } }).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)).filter_map(|v| ::marigold::marigold_impl::futures::future::ready(v)))]).map(|v| async move { if is_odd(v) { Some(v) } else { None } }).buffered(std::cmp::max(2 * (::marigold::marigold_impl::num_cpus::get() - 1), 2)).filter_map(|v| ::marigold::marigold_impl::futures::future::ready(v))});
 
         /// silly function that uses generics to infer the output type (StreamItem) via generics, so that
         /// we can provide the streams as an array of Pin<Box<dyn Stream<Item=StreamItem>>>.

@@ -99,7 +99,9 @@ Information:
   which case it can be ignored.
 - `undefined-fn`: a function named in `map`, `filter`, `fold` and the like
   is not declared with `fn` in this program. Fix it unless the name is a
-  Rust item in scope inside `m!()`, in which case it can be ignored.
+  Rust item in scope inside `m!()`, in which case it can be ignored there;
+  `marigold build` and `marigold run` still fail on it (E0425), because
+  they need the function to exist.
 - `undefined-struct`: `struct=T` names a struct that is not declared. Fix
   it unless the name is a Rust item in scope inside `m!()`.
 - `resolver-diagnostics-truncated`: more than 50 redeclaration or
