@@ -221,11 +221,15 @@ pub(crate) fn message_impls(program: Pairs<'_, Rule>) -> Result<HashMap<String, 
                     .collect();
                 declarations.insert(name, Declaration::Enum(enum_values(name, variants)));
             }
-            Rule::grpc_serve_output => uses_protobuf = true,
-            Rule::grpc_serve_input => {
+            Rule::grpc_serve_output | Rule::grpc_send_output => uses_protobuf = true,
+            rule @ (Rule::grpc_serve_input | Rule::grpc_call_input) => {
                 uses_protobuf = true;
                 if let Some(item) = pair.into_inner().nth(1) {
-                    named.push(("std.net.grpc.serve", item.as_str()));
+                    let construct = match rule {
+                        Rule::grpc_serve_input => "std.net.grpc.serve",
+                        _ => "std.net.grpc.call",
+                    };
+                    named.push((construct, item.as_str()));
                 }
             }
             _ => {}
@@ -337,6 +341,20 @@ mod tests {
         ] {
             let error = error(&format!("{declarations}\n{SOURCE}"));
             assert!(error.contains(reason), "{declarations}: {error}");
+        }
+    }
+
+    #[test]
+    fn clients_need_numbers_too() {
+        let call = "std.net.grpc.call(\"http://h:1/p.S/M\", struct=R).return";
+        let error = error(&format!("struct R {{ a: u8 }}\n{call}"));
+        assert!(
+            error.contains("std.net.grpc.call") && error.contains("has no number"),
+            "{error}"
+        );
+        for program in [call, "range(0, 1).std.net.grpc.send(\"http://h:1/p.S/M\")"] {
+            let code = generated(&format!("struct R {{ a: u8 = 3 }}\n{program}"));
+            assert!(code.contains("impl Message for R"), "{program}: {code}");
         }
     }
 

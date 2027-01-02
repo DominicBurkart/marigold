@@ -195,8 +195,8 @@ reply, and `std.net.grpc.send` sends a stream as one client-streaming call.
 
 ```marigold
 struct Reading {
-    sensor: u32,
-    value: i64
+    sensor: u32 = 1,
+    value: i64 = 2
 }
 
 std.net.grpc.call("http://localhost:50052/demo.Collector/Watch", struct=Reading)
@@ -209,7 +209,8 @@ always verified. `request=name` names a function without arguments that makes th
 request message; without it an empty message is sent. The other options are
 `timeout_ms` (30000, for the whole call), `max_message_bytes` (65536),
 `ca_cert` (a PEM file of extra certificates to trust) and, on `send`, `buffer`
-(64). A call's replies are `Result` items, calls are not retried, and `send`
+(64). The replies, the request and the items sent are protobuf messages, so
+their fields are numbered as above. A call's replies are `Result` items, calls are not retried, and `send`
 reports a failure on standard error.
 
 ### Static Analysis

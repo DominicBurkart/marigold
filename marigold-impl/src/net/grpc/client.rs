@@ -50,7 +50,7 @@ use tonic::{Status, Streaming};
 use super::codec::{AbortableCodec, RawCodec};
 use super::{describe, Error};
 use crate::net::tls::pki_types::ServerName;
-use crate::protobuf::Message;
+use crate::protobuf::{Field, Message};
 
 const DEFAULT_MAX_MESSAGE_BYTES: usize = 64 * 1024;
 const DEFAULT_DEADLINE: Duration = Duration::from_secs(30);
@@ -58,6 +58,10 @@ const DEFAULT_BUFFER: usize = 64;
 
 /// The request of a `std.net.grpc.call` that names none: a message without fields.
 pub struct Empty {}
+
+impl Message for Empty {
+    const FIELDS: &'static [Field] = &[];
+}
 
 impl Serialize for Empty {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {

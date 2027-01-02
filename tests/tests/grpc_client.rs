@@ -289,9 +289,9 @@ async fn a_marigold_program_calls_and_sends() {
 
     let sensors = m! {
         struct Reading {
-            sensor: u32,
-            value: i64,
-            label: string_16
+            sensor: u32 = 1,
+            value: i64 = 2,
+            label: string_16 = 3
         }
 
         fn sensor_of(r: Reading) -> u32 {
