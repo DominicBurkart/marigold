@@ -73,7 +73,10 @@ fn report_skip(reason: &str, out: &mut dyn std::io::Write) {
 
 fn settle(what: &str, outcome: Result<Tally, Failure>, require: bool) -> Result<Tally, String> {
     match outcome {
-        Ok(tally) => Ok(tally),
+        Ok(tally) => {
+            accept(what, &tally);
+            Ok(tally)
+        }
         Err(Failure::Disagreement(message)) => panic!("{what}: {message}"),
         Err(Failure::Tool(message)) if require => {
             panic!("{REQUIRE} is set and a tool failed on {what}: {message}")
@@ -500,7 +503,6 @@ fn rows_agree_with_the_line_table_llvm_builds_from_the_same_assembly() {
             Err(reason) => return report_skip(&reason, &mut std::io::stderr()),
         };
         eprintln!("asm_dwarf_crosscheck {flags:?}: {tally:?}");
-        accept(&what, &tally);
     }
 }
 
@@ -1073,11 +1075,14 @@ fn text_llvm_dwarfdump_did_not_print_before_is_an_error_naming_the_line() {
 
 #[test]
 fn the_outcomes_of_the_cross_check_are_settled_by_who_is_at_fault() {
+    let enough = || Tally {
+        expected: 1,
+        compared: 1,
+        rows: 1,
+        with_loc: 1,
+    };
     for require in [false, true] {
-        assert_eq!(
-            settle("build", Ok(Tally::default()), require),
-            Ok(Tally::default())
-        );
+        assert_eq!(settle("build", Ok(enough()), require), Ok(enough()));
     }
     let skipped = settle("build", Err(Failure::Tool("llvm-mc failed".into())), false);
     assert_eq!(skipped, Err("build: llvm-mc failed".to_string()));
@@ -1131,6 +1136,12 @@ fn a_tally_that_is_not_enough_is_a_failure() {
             with_loc: 1,
         },
     );
+}
+
+#[test]
+#[should_panic(expected = "build: too little compared")]
+fn a_checked_build_that_compared_too_little_is_a_failure() {
+    let _ = settle("build", Ok(Tally::default()), false);
 }
 
 #[test]

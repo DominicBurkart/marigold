@@ -130,7 +130,7 @@ g("X26 the skip is never printed", "            report_skip(&reason, &mut std::i
 g("X27 the build test settles as not required", "let tally = match settle(&what, outcome, require) {", "let tally = match settle(&what, outcome, false) {")
 g("X28 the hand-written test settles as not required", 'settle("the hand-written listing", outcome, require)', 'settle("the hand-written listing", outcome, false)')
 g("X29 a skip of the build test is silent", "            Err(reason) => return report_skip(&reason, &mut std::io::stderr()),\n        };\n        eprintln!", "            Err(_) => return,\n        };\n        eprintln!")
-g("X30 the build test does not check that enough was compared", "        accept(&what, &tally);\n", "")
+g("X30 a settled build is not checked for having compared enough", "            accept(what, &tally);\n", "")
 g("X31 accept takes anything", "    assert!(enough(tally),", "    assert!(true || enough(tally),")
 
 CAND = "    fn candidate(&mut self, line: usize, s: &'a str) {\n"
