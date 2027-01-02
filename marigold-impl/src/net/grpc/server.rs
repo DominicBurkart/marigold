@@ -1,4 +1,4 @@
-//! gRPC servers as Marigold sources.
+//! gRPC servers as Marigold sources and sinks.
 //!
 //! # Source: [`listen`]
 //!
@@ -31,13 +31,41 @@
 //!
 //! An `Err` item means the server itself failed; the stream ends after it.
 //!
-//! The server speaks plaintext unless [`InputOptions::tls`] is given. It does not
-//! authenticate callers, so choose the address to listen on accordingly.
+//! # Output: [`publish`]
+//!
+//! Serves one server-streaming method and sends the pipeline's items to its callers. The
+//! request message is ignored.
+//!
+//! * **Start.** Nothing is taken from the pipeline until a caller is connected (or as many
+//!   as [`OutputOptions::subscribers`] asks for), so nothing is lost for want of one, and
+//!   a pipeline with a slow or absent caller waits.
+//! * **Several callers** each receive every item taken while they are connected. A caller
+//!   that joins late misses the earlier items.
+//! * **Slow callers** set the pace, until one leaves no room for an item for
+//!   [`OutputOptions::send_timeout`]: it is then disconnected with `RESOURCE_EXHAUSTED`.
+//! * **No caller left.** The pipeline pauses until another connects.
+//! * **End.** When the pipeline ends, callers receive what is queued and status `OK`, later
+//!   calls are refused and the server stops. If the pipeline is abandoned or panics,
+//!   callers receive `ABORTED` instead. A finite pipeline without a caller waits for one,
+//!   unless [`OutputOptions::idle_timeout`] is set.
+//! * **Limits.** An item may encode to at most [`OutputOptions::max_message_bytes`]
+//!   (64 KiB); at most [`OutputOptions::max_in_flight`] (1024) callers are connected; a
+//!   call has [`OutputOptions::deadline`] (30 s), after which it ends with
+//!   `DEADLINE_EXCEEDED`.
+//! * **Errors** (a bad target, an address in use, an item that cannot be sent, no caller
+//!   in time) are returned, never panics.
+//!
+//! Delivery is at most once: items queued for a caller that disconnects are lost.
+//!
+//! Servers speak plaintext unless given a certificate ([`InputOptions::tls`],
+//! [`OutputOptions::tls`]). They do not authenticate callers, so choose the address to
+//! listen on accordingly.
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -45,7 +73,9 @@ use std::time::Duration;
 use futures::future::BoxFuture;
 use futures::stream::{Stream, StreamExt};
 use serde::de::DeserializeOwned;
-use tokio::sync::{mpsc, oneshot, watch};
+use serde::Serialize;
+use tokio::sync::mpsc::error::SendTimeoutError;
+use tokio::sync::{mpsc, oneshot, watch, Notify};
 use tokio::task::JoinHandle;
 use tokio_rustls::TlsAcceptor;
 use tonic::body::Body;
@@ -583,4 +613,410 @@ async fn answer<T: DeserializeOwned + Message>(
     (&mut pending.answer)
         .await
         .map_err(|_| Status::aborted("the pipeline stopped before answering"))?
+}
+
+const OUTCOME_ABORTED: u8 = 0;
+const OUTCOME_COMPLETE: u8 = 1;
+const OUTCOME_LAGGED: u8 = 2;
+const DEFAULT_SEND_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Options for [`publish`].
+#[derive(Debug, Clone, Default)]
+pub struct OutputOptions {
+    subscribers: Option<usize>,
+    idle_timeout: Option<Duration>,
+    send_timeout: Option<Duration>,
+    buffer: Option<usize>,
+    max_message_bytes: Option<usize>,
+    max_in_flight: Option<usize>,
+    deadline: Option<Duration>,
+    tls: Option<(PathBuf, PathBuf)>,
+}
+
+impl OutputOptions {
+    /// Take the first item from the pipeline only once this many callers are connected
+    /// (default 1; 0 is treated as 1).
+    pub fn subscribers(mut self, callers: usize) -> Self {
+        self.subscribers = Some(callers);
+        self
+    }
+
+    /// Give up with [`Error::NoCaller`] if the output needs a caller and none is connected
+    /// for this long. By default it waits for ever.
+    pub fn idle_timeout(mut self, timeout: Duration) -> Self {
+        self.idle_timeout = Some(timeout);
+        self
+    }
+
+    /// Disconnect a caller that does not make room for an item within this time
+    /// (default 30 seconds).
+    pub fn send_timeout(mut self, timeout: Duration) -> Self {
+        self.send_timeout = Some(timeout);
+        self
+    }
+
+    /// How many items may wait for each caller (default 64).
+    pub fn buffer(mut self, messages: usize) -> Self {
+        self.buffer = Some(messages);
+        self
+    }
+
+    /// The largest item, encoded, that is sent (default 64 KiB).
+    pub fn max_message_bytes(mut self, bytes: usize) -> Self {
+        self.max_message_bytes = Some(bytes);
+        self
+    }
+
+    /// How many callers may be connected at once (default 1024).
+    pub fn max_in_flight(mut self, calls: usize) -> Self {
+        self.max_in_flight = Some(calls);
+        self
+    }
+
+    /// How long a call may stay open (default 30 seconds).
+    pub fn deadline(mut self, deadline: Duration) -> Self {
+        self.deadline = Some(deadline);
+        self
+    }
+
+    /// Serve TLS with this PEM certificate chain and private key.
+    pub fn tls(mut self, certificate: impl Into<PathBuf>, key: impl Into<PathBuf>) -> Self {
+        self.tls = Some((certificate.into(), key.into()));
+        self
+    }
+}
+
+/// A listening server-streaming method, waiting to be given a pipeline with
+/// [`Output::forward`]. Dropping it stops the server.
+pub struct Output {
+    hub: ClosingHub,
+    running: Running,
+    local_addr: SocketAddr,
+    subscribers: usize,
+    idle_timeout: Option<Duration>,
+    send_timeout: Duration,
+    max_message_bytes: usize,
+}
+
+/// Listen on `target`, of the form `host:port/package.Service/Method`.
+pub async fn publish(target: &str, options: OutputOptions) -> Result<Output, Error> {
+    let (address, path) = split_target(target)?;
+    let hub = Arc::new(Hub {
+        callers: Mutex::new(Some(Vec::new())),
+        joined: Notify::new(),
+        buffer: options.buffer.unwrap_or(DEFAULT_BUFFER).max(1),
+        max_callers: options.max_in_flight.unwrap_or(DEFAULT_MAX_IN_FLIGHT),
+        deadline: options.deadline.unwrap_or(DEFAULT_DEADLINE),
+    });
+    let service = OutputService {
+        path: path.into(),
+        hub: hub.clone(),
+    };
+    let running = Running::start(&address, options.tls, service, |server| async move {
+        if let Err(error) = server.await {
+            tracing::error!("{error}");
+        }
+    })
+    .await?;
+    Ok(Output {
+        local_addr: running.local_addr,
+        hub: ClosingHub(hub),
+        running,
+        subscribers: options.subscribers.unwrap_or(1).max(1),
+        idle_timeout: options.idle_timeout,
+        send_timeout: options.send_timeout.unwrap_or(DEFAULT_SEND_TIMEOUT),
+        max_message_bytes: options
+            .max_message_bytes
+            .unwrap_or(DEFAULT_MAX_MESSAGE_BYTES),
+    })
+}
+
+impl Output {
+    /// The address listened on, which tells the port chosen for port 0.
+    pub fn local_addr(&self) -> SocketAddr {
+        self.local_addr
+    }
+
+    /// Send every item of `items` to the callers, and return once `items` has ended and
+    /// the callers have been answered.
+    ///
+    /// On an error, or if this future is dropped, no more items are taken and callers
+    /// receive `ABORTED`.
+    pub async fn forward<S>(self, items: S) -> Result<(), Error>
+    where
+        S: Stream,
+        S::Item: Message + Serialize,
+    {
+        let sent = self.send_all(items).await;
+        let callers = self.hub.0.close();
+        if sent.is_ok() {
+            for caller in &callers {
+                caller.outcome.store(OUTCOME_COMPLETE, Ordering::SeqCst);
+            }
+        }
+        drop(callers);
+        self.running.stop(self.send_timeout).await;
+        sent
+    }
+
+    async fn send_all<S>(&self, items: S) -> Result<(), Error>
+    where
+        S: Stream,
+        S::Item: Message + Serialize,
+    {
+        let mut items = std::pin::pin!(items);
+        self.wait_for_callers(self.subscribers).await?;
+        while let Some(item) = items.next().await {
+            let message: Bytes = crate::protobuf::to_vec(&item)
+                .map_err(|e| Error::Encode(e.to_string()))?
+                .into();
+            if message.len() > self.max_message_bytes {
+                return Err(Error::Encode(format!(
+                    "an item of {} bytes is over the limit of {}",
+                    message.len(),
+                    self.max_message_bytes
+                )));
+            }
+            while !self.deliver(&message).await {
+                self.wait_for_callers(1).await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn wait_for_callers(&self, wanted: usize) -> Result<(), Error> {
+        loop {
+            let joined = self.hub.0.joined.notified();
+            if self.hub.0.connected() >= wanted {
+                return Ok(());
+            }
+            match self.idle_timeout {
+                None => joined.await,
+                Some(idle) => {
+                    // The timer runs only while nobody is connected.
+                    let waited = tokio::time::timeout(idle, joined).await;
+                    if waited.is_err() && self.hub.0.connected() == 0 {
+                        return Err(Error::NoCaller(idle));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Queue `message` for every connected caller. False if there was none to take it.
+    async fn deliver(&self, message: &Bytes) -> bool {
+        let callers = self.hub.0.callers();
+        let sends = callers.into_iter().map(|caller| async move {
+            match caller
+                .sender
+                .send_timeout(message.clone(), self.send_timeout)
+                .await
+            {
+                Ok(()) => true,
+                Err(SendTimeoutError::Timeout(_)) => {
+                    caller.outcome.store(OUTCOME_LAGGED, Ordering::SeqCst);
+                    self.hub.0.remove(&caller);
+                    false
+                }
+                Err(SendTimeoutError::Closed(_)) => {
+                    self.hub.0.remove(&caller);
+                    false
+                }
+            }
+        });
+        futures::future::join_all(sends)
+            .await
+            .into_iter()
+            .any(|sent| sent)
+    }
+}
+
+/// Closes the hub when the output is dropped, so that callers are not left waiting for a
+/// pipeline that no longer exists.
+struct ClosingHub(Arc<Hub>);
+
+impl Drop for ClosingHub {
+    fn drop(&mut self) {
+        self.0.close();
+    }
+}
+
+/// A caller of the output method.
+#[derive(Clone)]
+struct Caller {
+    sender: mpsc::Sender<Bytes>,
+    /// Why the queue was closed, read when the caller has drained it.
+    outcome: Arc<AtomicU8>,
+}
+
+struct Hub {
+    /// `None` once the pipeline has finished.
+    callers: Mutex<Option<Vec<Caller>>>,
+    joined: Notify,
+    buffer: usize,
+    max_callers: usize,
+    deadline: Duration,
+}
+
+impl Hub {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Vec<Caller>>> {
+        self.callers.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn join(&self) -> Result<(mpsc::Receiver<Bytes>, Arc<AtomicU8>), Status> {
+        let (sender, receiver) = mpsc::channel(self.buffer);
+        let outcome = Arc::new(AtomicU8::new(OUTCOME_ABORTED));
+        let mut guard = self.lock();
+        let callers = guard
+            .as_mut()
+            .ok_or_else(|| Status::unavailable("the stream has already ended"))?;
+        callers.retain(|c| !c.sender.is_closed());
+        if callers.len() >= self.max_callers {
+            return Err(Status::resource_exhausted("too many callers"));
+        }
+        callers.push(Caller {
+            sender,
+            outcome: outcome.clone(),
+        });
+        drop(guard);
+        self.joined.notify_one();
+        Ok((receiver, outcome))
+    }
+
+    fn callers(&self) -> Vec<Caller> {
+        self.lock().clone().unwrap_or_default()
+    }
+
+    fn connected(&self) -> usize {
+        self.lock().as_mut().map_or(0, |callers| {
+            callers.retain(|c| !c.sender.is_closed());
+            callers.len()
+        })
+    }
+
+    fn remove(&self, caller: &Caller) {
+        if let Some(callers) = self.lock().as_mut() {
+            callers.retain(|c| !c.sender.same_channel(&caller.sender));
+        }
+    }
+
+    fn close(&self) -> Vec<Caller> {
+        self.lock().take().unwrap_or_default()
+    }
+}
+
+struct OutputService {
+    path: Arc<str>,
+    hub: Arc<Hub>,
+}
+
+impl Clone for OutputService {
+    fn clone(&self) -> Self {
+        OutputService {
+            path: self.path.clone(),
+            hub: self.hub.clone(),
+        }
+    }
+}
+
+impl Service<http::Request<Body>> for OutputService {
+    type Response = http::Response<Body>;
+    type Error = Infallible;
+    type Future = BoxFuture<'static, Result<Self::Response, Infallible>>;
+
+    fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, request: http::Request<Body>) -> Self::Future {
+        if request.uri().path() != &*self.path {
+            return unimplemented();
+        }
+        let handler = Subscribe {
+            hub: self.hub.clone(),
+        };
+        Box::pin(async move { Ok(Grpc::new(RawCodec).server_streaming(handler, request).await) })
+    }
+}
+
+type Responses = Pin<Box<dyn Stream<Item = Result<Bytes, Status>> + Send>>;
+
+/// Handles one call of the output method. The request message is ignored.
+struct Subscribe {
+    hub: Arc<Hub>,
+}
+
+impl Service<tonic::Request<Bytes>> for Subscribe {
+    type Response = Response<Responses>;
+    type Error = Status;
+    type Future = futures::future::Ready<Result<Response<Responses>, Status>>;
+
+    fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<Result<(), Status>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, _: tonic::Request<Bytes>) -> Self::Future {
+        let deadline = tokio::time::Instant::now() + self.hub.deadline;
+        futures::future::ready(
+            self.hub
+                .join()
+                .map(|(receiver, outcome)| Response::new(responses(receiver, outcome, deadline))),
+        )
+    }
+}
+
+/// The queued messages, then the status that says why there are no more.
+fn responses(
+    receiver: mpsc::Receiver<Bytes>,
+    outcome: Arc<AtomicU8>,
+    deadline: tokio::time::Instant,
+) -> Responses {
+    Box::pin(futures::stream::unfold(Some(receiver), move |receiver| {
+        let outcome = outcome.clone();
+        async move {
+            let mut receiver = receiver?;
+            let status = match tokio::time::timeout_at(deadline, receiver.recv()).await {
+                Ok(Some(message)) => return Some((Ok(message), Some(receiver))),
+                Err(_) => Status::deadline_exceeded("the call reached its deadline"),
+                Ok(None) => match outcome.load(Ordering::SeqCst) {
+                    OUTCOME_COMPLETE => return None,
+                    OUTCOME_LAGGED => Status::resource_exhausted(
+                        "the caller did not read fast enough and was disconnected",
+                    ),
+                    _ => Status::aborted("the pipeline stopped before it finished"),
+                },
+            };
+            Some((Err(status), None))
+        }
+    }))
+}
+
+/// [`publish`] and [`Output::forward`], as the `std.net.grpc.serve` sink does. The returned
+/// stream yields nothing and ends when the sink is done. A failure is reported on standard
+/// error, since a Marigold sink has no items to carry it.
+///
+/// The stream's item type is the caller's choice, so that a program can have sinks beside
+/// streams that return items.
+pub fn sink<S, Out>(
+    items: S,
+    target: &'static str,
+    options: OutputOptions,
+) -> Pin<Box<dyn Stream<Item = Out> + Send>>
+where
+    S: Stream + Send + 'static,
+    S::Item: Message + Serialize + Send,
+    Out: Send + 'static,
+{
+    Box::pin(
+        futures::stream::once(async move {
+            let sent = match publish(target, options).await {
+                Ok(output) => output.forward(items).await,
+                Err(error) => Err(error),
+            };
+            if let Err(error) = sent {
+                eprintln!("marigold: std.net.grpc.serve(\"{target}\"): {error}");
+            }
+        })
+        .filter_map(|()| futures::future::ready(None::<Out>)),
+    )
 }

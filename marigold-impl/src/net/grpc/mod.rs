@@ -26,6 +26,10 @@ pub enum Error {
     Tls(crate::net::tls::TlsError),
     /// The server stopped with an error.
     Serve(String),
+    /// An item could not be sent as a message.
+    Encode(String),
+    /// No caller connected within this time, so items could not be delivered.
+    NoCaller(std::time::Duration),
 }
 
 impl fmt::Display for Error {
@@ -35,6 +39,8 @@ impl fmt::Display for Error {
             Error::Bind(m) => write!(f, "could not listen: {m}"),
             Error::Tls(e) => write!(f, "TLS error: {e}"),
             Error::Serve(m) => write!(f, "gRPC server failed: {m}"),
+            Error::Encode(m) => write!(f, "could not send an item: {m}"),
+            Error::NoCaller(wait) => write!(f, "no caller connected within {wait:?}"),
         }
     }
 }
