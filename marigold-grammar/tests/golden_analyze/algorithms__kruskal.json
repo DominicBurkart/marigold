@@ -5,14 +5,14 @@
         "description": "input.ok_or_panic().combinations(1).map(...).keep_first_n(65536, ...).fold(...).map(...).return",
         "cardinality": "1",
         "time_class": "O(?)",
-        "exact_time": "O(? + 4C(n,1))",
+        "exact_time": "O(? + 3C(n,1))",
         "space_class": "O(?)",
         "exact_space": "O(?)",
         "collects_input": true
       }
     ],
     "program_time": "O(?)",
-    "program_exact_time": "O(? + 4C(n,1))",
+    "program_exact_time": "O(? + 3C(n,1))",
     "program_space": "O(?)",
     "program_exact_space": "O(?)",
     "program_cardinality": "1"
@@ -29,7 +29,7 @@
         "description": "input.ok_or_panic().combinations(1).map(...).keep_first_n(65536, ...).fold(...).map(...).return",
         "cardinality": "1",
         "time_class": "O(?)",
-        "exact_time": "O(? + 4C(n,1))",
+        "exact_time": "O(? + 3C(n,1))",
         "space_class": "O(?)",
         "exact_space": "O(?)",
         "collects_input": true

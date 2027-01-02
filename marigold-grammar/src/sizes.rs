@@ -150,8 +150,9 @@ pub struct EvaluatedRange {
 ///
 /// Every resolution, whether produced by the analysis or by [`Resolution::checked`], satisfies:
 ///
-/// - `lo` and `hi` contain only constants, named sizes, `min` and the combinatorial
-///   constructors, all non-decreasing in every size, so widening an input never narrows a stage.
+/// - `lo` and `hi` contain only constants, named sizes, `min`, the combinatorial constructors,
+///   exponentials and factorials, all non-decreasing in every size, so widening an input never
+///   narrows a stage.
 /// - `lo <= hi` under every binding, as shown by the rules listed on [`Resolution::checked`].
 /// - `hi` is `None` only with [`ReasonCode::UnboundInput`] or
 ///   [`ReasonCode::UndeclaredStreamVariable`] among the reasons.
@@ -221,7 +222,10 @@ fn monotone_only(expression: &Symbolic) -> bool {
         | Symbolic::PermutationsWithReplacement { n, .. }
         | Symbolic::Combinations { n, .. } => monotone_only(n),
         Symbolic::Min(a, b) => monotone_only(a) && monotone_only(b),
-        Symbolic::Filtered(_) | Symbolic::Unknown | Symbolic::Sum(_) => false,
+        Symbolic::Exponential { exponent: n, .. } | Symbolic::Factorial(n) => monotone_only(n),
+        Symbolic::Filtered(_) | Symbolic::Unknown | Symbolic::Sum(_) | Symbolic::Product(_) => {
+            false
+        }
     }
 }
 
@@ -234,12 +238,16 @@ fn floor(expression: &Symbolic) -> Option<BigUint> {
             Symbolic::Permutations { n, .. }
             | Symbolic::PermutationsWithReplacement { n, .. }
             | Symbolic::Combinations { n, .. }
-            | Symbolic::Filtered(n) => sizes(n, bindings),
+            | Symbolic::Filtered(n)
+            | Symbolic::Factorial(n)
+            | Symbolic::Exponential { exponent: n, .. } => sizes(n, bindings),
             Symbolic::Min(a, b) => {
                 sizes(a, bindings);
                 sizes(b, bindings);
             }
-            Symbolic::Sum(parts) => parts.iter().for_each(|part| sizes(part, bindings)),
+            Symbolic::Sum(parts) | Symbolic::Product(parts) => {
+                parts.iter().for_each(|part| sizes(part, bindings))
+            }
             Symbolic::Constant(_) | Symbolic::Unknown => {}
         }
     }
@@ -255,9 +263,11 @@ fn names_a_size(expression: &Symbolic) -> bool {
         Symbolic::Filtered(n)
         | Symbolic::Permutations { n, .. }
         | Symbolic::PermutationsWithReplacement { n, .. }
-        | Symbolic::Combinations { n, .. } => names_a_size(n),
+        | Symbolic::Combinations { n, .. }
+        | Symbolic::Factorial(n)
+        | Symbolic::Exponential { exponent: n, .. } => names_a_size(n),
         Symbolic::Min(a, b) => names_a_size(a) || names_a_size(b),
-        Symbolic::Sum(parts) => parts.iter().any(names_a_size),
+        Symbolic::Sum(parts) | Symbolic::Product(parts) => parts.iter().any(names_a_size),
     }
 }
 
@@ -284,6 +294,17 @@ fn provably_at_most(lo: &Symbolic, hi: &Symbolic) -> bool {
         | (Symbolic::Combinations { n: a, k: j }, Symbolic::Combinations { n: b, k }) => {
             j == k && provably_at_most(a, b)
         }
+        (
+            Symbolic::Exponential {
+                base: j,
+                exponent: a,
+            },
+            Symbolic::Exponential {
+                base: k,
+                exponent: b,
+            },
+        ) => j == k && provably_at_most(a, b),
+        (Symbolic::Factorial(a), Symbolic::Factorial(b)) => provably_at_most(a, b),
         _ => false,
     }
 }
@@ -301,7 +322,7 @@ fn provably_at_most(lo: &Symbolic, hi: &Symbolic) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum InvalidResolution {
-    /// A bound contains `?`, a filtered term or a sum.
+    /// A bound contains `?`, a filtered term, a sum or a product.
     NonMonotoneBound,
     /// `lo <= hi` could not be shown under every binding.
     LowerAboveUpper,
@@ -318,7 +339,7 @@ impl fmt::Display for InvalidResolution {
         match self {
             InvalidResolution::NonMonotoneBound => write!(
                 f,
-                "a resolution bound may contain only constants, sizes, min and the combinatorial constructors"
+                "a resolution bound may contain only constants, sizes, min, the combinatorial constructors, exponentials and factorials"
             ),
             InvalidResolution::LowerAboveUpper => write!(
                 f,
@@ -385,15 +406,15 @@ impl Resolution {
     /// Builds a resolution from its bounds and reasons, sorting and deduplicating the reasons
     /// and folding constant bounds to numbers. It is rejected unless:
     ///
-    /// - neither bound contains `?`, a filtered term or a sum
+    /// - neither bound contains `?`, a filtered term, a sum or a product
     ///   ([`InvalidResolution::NonMonotoneBound`]);
     /// - `lo <= hi` is shown under every binding by one of these rules, applied recursively
     ///   ([`InvalidResolution::LowerAboveUpper`]): the bounds are equal as written; `lo` is a
     ///   number no greater than `hi` with every size at 0; `hi` is `min(a, b)` with `lo <= a` and
-    ///   `lo <= b`; `lo` is `min(a, b)` with `a <= hi` or `b <= hi`; or both are the same
-    ///   combinatorial constructor with the same `k` and the inner `lo` is at most the inner
-    ///   `hi`. Other pairs, such as `$m` and `$n`, are rejected even when they happen to be
-    ///   ordered;
+    ///   `lo <= b`; `lo` is `min(a, b)` with `a <= hi` or `b <= hi`; both are the same
+    ///   combinatorial constructor with the same `k`, or exponentials with the same base, or
+    ///   factorials, and the inner `lo` is at most the inner `hi`. Other pairs, such as `$m` and
+    ///   `$n`, are rejected even when they happen to be ordered;
     /// - a missing `hi` comes with [`ReasonCode::UnboundInput`] or
     ///   [`ReasonCode::UndeclaredStreamVariable`] ([`InvalidResolution::OpenBoundWithoutCause`]);
     /// - equal bounds come with no reasons ([`InvalidResolution::ReasonOnDeterminedCount`]) and
